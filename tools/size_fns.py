@@ -18,9 +18,10 @@ _ROOT = Path(__file__).resolve().parents[1]
 SRC = _ROOT / "firmware" / "src" if (_ROOT / "firmware" / "src").is_dir() else _ROOT / "src"   # either layout
 # the stores and the console: main loop only, never called by sound code
 SIZE_FILES = ["storage.c", "upreset.c", "settings_persist.c", "console.c",
-              # ChoralRoot's UI, screens and stores (not cr_engine.c, cr_out.c, cr_loop.c: they tick in the audio ISR)
+              # ChoralRoot's UI, screens and stores (plus event-rate chord/loop/MIDI/sense/OTA handlers, zero per-sample DSP)
               "cr_ui.c", "cr_edit.c", "cr_draw.c", "cr_gfx.c", "cr_pages.c", "cr_bank.c", "cr_name.c", "cr_settings.c",
               "cr_anim.c", "cr_shim.c", "cr_favs.c", "cr_prog.c", "cr_op1.c",
+              "cr_sense.c", "ota_hw.c", "cr_midi.c", "cr_engine.c", "cr_loop.c", "cr_out.c",
               # Main-loop display, idle buffer synth, OTA protocol & panel scan (never audio ISR or flash-off RAM)
               "gfx.c", "grain_src.c", "ota.c", "panel.c", "params.c", "lcd.c",
               # Boot/main-loop-only helpers (zero ISR callers)
@@ -125,7 +126,10 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               "cr_set_param_ex", "cr_set_param", "cr_set_sticky", "cr_set_tempo", "cr_pad_arm", "cr_pad_armed",
               "cr_pad_up", "cr_pad_down", "cr_pad_stop_all", "cr_pad_get", "cr_pad_set", "cr_scale_mask",
               "cr_scale_bits", "cr_scale_minor", "cr_perform_shown", "cr_perform_pos", "cr_perform_stepping",
-              "cr_op_box", "op_dsp_fx_clear", "cu_g_at", "cu_g_vis", "cu_g_of", "cu_opt_next", "cu_opt_root", "cu_opt_enter",
+              "cr_op_box", "op_dsp_fx_clear",
+              "op_tape_sat", "op_clip24", "op_svf_step", "op_dsp_fx_run", "op_dsp_block",
+              "xf_coefs", "xq_coefs", "ds_strike",
+              "cu_g_at", "cu_g_vis", "cu_g_of", "cu_opt_next", "cu_opt_root", "cu_opt_enter",
               "cu_mroot", "cu_mroot_allup", "cu_mroot_flush", "cu_options_list"]
 DEF = re.compile(
     r"^(?:(?:static|void|int|unsigned|uint\w*|int\w*|const|GS_FAM|GS_API|BLE_API)\b\s*|"
