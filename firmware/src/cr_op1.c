@@ -52,11 +52,20 @@ static const op_vibe_t OP_VIBES[10] RES2_PRESET = {
     {"Cosmic Swell",   66, 94, 34, 90, 48, 96, 10},
 };
 
+typedef struct {
+    uint8_t m[OP_M_N];
+    uint8_t p[OP_P_N];
+    uint8_t lfo[OP_L_N];
+    uint8_t toy;
+} op_scene_t;
+
 static struct {
     uint8_t sculpt_on;       /* 1: KNOB 1..4 are OP-1 Sculpt macros on non-Playground home views */
     uint8_t kmode;           /* OP_KMODE_SCULPT / PUNCH / MOTION / PLAY */
     uint8_t toy;             /* OP_TOY_* (0..7) */
     uint8_t prev_view;       /* view to return to on OPT + EDIT toggle */
+    uint8_t scene;           /* active OP-1 Scene slot 0..3 (A..D) */
+    op_scene_t sc[4];        /* 4 instant Scene Snapshots (A/B/C/D) */
     uint8_t m[OP_M_N];       /* base Sculpt macros 0..100 */
     uint8_t eff[OP_M_N];     /* live modulated Sculpt macros 0..100 (base + MOTION LFO) */
     uint8_t p[OP_P_N];       /* Punch-In FX: stut 0..6, brake 0..100, crush 0..100, freeze 0..100 */
@@ -140,6 +149,18 @@ static void cu_op_init(void)
     cu_op.focus = 4;
     cu_op.last_perf_pos = -1;
     cu_op.rng = 0x51A7F00Du;
+    /* Pre-seed 4 MPC-ready studio scenes (A Warm Verse, B Wide Chorus, C Glitch Chop, D Frozen Cloud) */
+    {
+        static const op_scene_t DEF_SC[4] = {
+            {{58, 42, 44, 42}, {0, 0, 0, 0},  {0, 40, 1, 4}, OP_TOY_TAPE},
+            {{84, 72, 22, 76}, {0, 0, 0, 0},  {3, 48, 0, 4}, OP_TOY_ORBIT},
+            {{78, 66, 56, 30}, {2, 0, 44, 0}, {0, 40, 2, 0}, OP_TOY_NITRO},
+            {{46, 82, 36, 92}, {0, 0, 0, 92}, {2, 64, 1, 5}, OP_TOY_DNA},
+        };
+        for (k = 0; k < 4u; k++)
+            cu_op.sc[k] = DEF_SC[k];
+        cu_op.scene = 0;
+    }
     cu_op_sync_dsp();
 }
 
@@ -499,6 +520,59 @@ static void cu_op_reset(void)
     cu_trace("op1: reset\n");
 }
 
+static void cu_op_scene_load(uint32_t idx)
+{
+    static const uint8_t SCOL[4] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN, CR_COL_PURPLE};
+    uint32_t k;
+    char msg[16];
+    const op_scene_t *sc;
+    cu_op_init();
+    idx &= 3u;
+    cu_op.scene = (uint8_t)idx;
+    sc = &cu_op.sc[idx];
+    cu_op.toy = (uint8_t)(sc->toy % OP_TOY_N);
+    for (k = 0; k < 4u; k++) {
+        cu_op.m[k] = sc->m[k];
+        cu_op.p[k] = sc->p[k];
+        cu_op.lfo[k] = sc->lfo[k];
+    }
+    cu_op.lfo_cur = 0;
+    for (k = 0; k < OP_M_N; k++)
+        cu_op_apply(k);
+    cu_op_sync_dsp();
+    cu_op.hit = 230;
+    cu_op.spark = 180;
+    cu_cpy(msg, "Scene A", sizeof msg);
+    msg[6] = (char)('A' + idx);
+    cu_message(msg, SCOL[idx]);
+    cu_op_cc_out(9u, idx * 32u + 16u);
+}
+
+static void cu_op_scene_save(void)
+{
+    uint32_t k;
+    char msg[16];
+    op_scene_t *sc;
+    cu_op_init();
+    sc = &cu_op.sc[cu_op.scene & 3u];
+    sc->toy = cu_op.toy;
+    for (k = 0; k < 4u; k++) {
+        sc->m[k] = cu_op.m[k];
+        sc->p[k] = cu_op.p[k];
+        sc->lfo[k] = cu_op.lfo[k];
+    }
+    cu_op.spark = 220;
+    cu_cpy(msg, "Scene A Saved", sizeof msg);
+    msg[6] = (char)('A' + (cu_op.scene & 3u));
+    cu_message(msg, CR_COL_YELLOW);
+}
+
+static void cu_op_scene_next(void)
+{
+    cu_op_init();
+    cu_op_scene_load((cu_op.scene + 1u) & 3u);
+}
+
 /* Poll incoming MPC Q-Link MIDI CCs from cr_out.c lock-free ring (called from cu_midi_poll) */
 static void cu_op_midi_poll(void)
 {
@@ -523,6 +597,8 @@ static void cu_op_midi_poll(void)
             cu_op_sync_dsp();
             if (k == OP_P_FREEZE)
                 cu_op_apply_space_val((int32_t)cu_op.eff[OP_M_SPACE]);
+        } else if (cc == 9u) {
+            cu_op_scene_load(v >> 5);
         } else if (cc == 118u && v >= 64u) {
             cu_op_spark();
         } else if (cc == 119u && v >= 64u) {
@@ -691,8 +767,12 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                           : -1);
     cu_scope(s);
 
-    /* Header: Toy badge + mode tag + current preset on right */
-    cu_cpy(s->mid, OP_TOY_NAME[cu_op.toy % OP_TOY_N], sizeof s->mid);
+    /* Header: Scene [A..D] + Toy badge + mode tag + current preset on right */
+    {
+        char scb[4] = {(char)('A' + (cu_op.scene & 3u)), '\267', 0, 0};
+        cu_cpy(s->mid, scb, sizeof s->mid);
+    }
+    cu_cat(s->mid, OP_TOY_NAME[cu_op.toy % OP_TOY_N], sizeof s->mid);
     cu_cat(s->mid, cu_op.kmode == OP_KMODE_PUNCH ? " \267 PUNCH"
                  : cu_op.kmode == OP_KMODE_MOTION ? " \267 LFO"
                  : cu_op.kmode == OP_KMODE_PLAY ? " \267 PLAY" : " \267 OP1", sizeof s->mid);

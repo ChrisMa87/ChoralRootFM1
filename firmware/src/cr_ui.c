@@ -569,6 +569,8 @@ static void cu_op_toy_next(void);
 static void cu_op_spark(void);
 static void cu_op_dice(void);
 static void cu_op_reset(void);
+static void cu_op_scene_save(void);
+static void cu_op_scene_next(void);
 static void cu_op_midi_poll(void);
 
 static struct {
@@ -6170,6 +6172,15 @@ static void cu_btn_press(uint32_t b)
         }
         if ((cu.bheld & octs) == octs && (cu.bheld & CU_BIT(BT_HOME)))
             cu.swallow |= CU_BIT(BT_HOME);        /* (HOME was down first: the same) */
+        else if ((cu.bheld & octs) != octs && cu.armed == BT_OPT && cs.view == V_PLAY &&
+                 cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+            cu.combo = 1;
+            cu.swallow |= CU_BIT(b);
+            if (b == B_OCTDN)
+                cu_op_scene_save();                /* OPT + OCT- (Playground): save current OP-1 Scene A..D */
+            else
+                cu_op_scene_next();                /* OPT + OCT+ (Playground): jump to next OP-1 Scene A..D */
+        }
         return;
     }
     if (b == BT_HOME) {                           /* (its release: home; a held button's release: no tap) */
@@ -6270,7 +6281,9 @@ static void cu_btn_release(uint32_t b)
     uint32_t octs = CU_BIT(B_OCTDN) | CU_BIT(B_OCTUP);
     cu.bheld &= ~CU_BIT(b);
     if (b == B_OCTDN || b == B_OCTUP) {
-        if (!cu.oct_chord && !(b == B_OCTDN && cu.oct_mod))
+        if (cu.swallow & CU_BIT(b))
+            cu.swallow &= ~CU_BIT(b);
+        else if (!cu.oct_chord && !(b == B_OCTDN && cu.oct_mod))
             cu_oct_tap(b);
         if (b == B_OCTDN)
             cu.oct_mod = 0;

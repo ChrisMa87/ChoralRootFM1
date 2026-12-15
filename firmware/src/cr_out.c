@@ -948,7 +948,7 @@ static void cr_midi_in(void)
                 continue;                        /* MIDI Keys' or MIDI Roots' channel: the FM-1's keys / roots, nothing
                                                   * else */
             if ((cr_cc_mode & 1u) && (status & 0xF0u) == 0xB0u && en[0] && (status & 0x0Fu) == (ch[0] & 15u) &&
-                ((d1 >= 12u && d1 <= 15u) || (d1 >= 114u && d1 <= 119u))) {
+                (d1 == 9u || (d1 >= 12u && d1 <= 15u) || (d1 >= 114u && d1 <= 119u))) {
                 cr_op_cc_post(d1, d2);
                 continue;                        /* OP-1 MPC Q-Link MIDI CC (Sculpt / Punch-In / Spark / Dice) */
             }

@@ -97,6 +97,19 @@
         <button id="bChordView" onclick="toggleView()">View: Playground</button>
         <button onclick="resetAll()">Reset</button>
       </div>
+      <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="row">
+          <button id="sc0" class="active" onclick="loadScene(0)">Scene A</button>
+          <button id="sc1" onclick="loadScene(1)">Scene B</button>
+          <button id="sc2" onclick="loadScene(2)">Scene C</button>
+          <button id="sc3" onclick="loadScene(3)">Scene D</button>
+          <button class="accent" onclick="saveScene()">💾 SAVE</button>
+        </div>
+        <div class="row">
+          <button id="bMidi" onclick="connectMidi()">🎹 WEB MIDI</button>
+          <button id="bAutoLoop" class="punch" onclick="exportMpcLoop()">🎛️ 4-BAR MPC WAV</button>
+        </div>
+      </div>
       <div class="section-lbl" id="knobBanner">4 Color-Coded OP-1 Knobs — SCULPT MODE</div>
       <div class="knobs">
         <div class="knob-card k0" id="kc0">
@@ -208,7 +221,13 @@ const st = {
   tapeSpd: 255, focus: 4, hotKnob: -1, hotUntil: 0,
   phase: 0, level: 0, hit: 0, spark: 0, blink: 0, seed: 17,
   chordIdx: 0, sounding: false, arpPos: -1, toast: "", toastUntil: 0, toastCol: C.yellow,
-  vibe: 0, wave: new Float32Array(240), recording: false,
+  vibe: 0, wave: new Float32Array(240), recording: false, scene: 0,
+  scenes: [
+    { m: [58, 42, 44, 42], p: [0, 0, 0, 0],  lfo: [0, 40, 1, 4], toy: 0 },
+    { m: [84, 72, 22, 76], p: [0, 0, 0, 0],  lfo: [3, 48, 0, 4], toy: 1 },
+    { m: [78, 66, 56, 30], p: [2, 0, 44, 0], lfo: [0, 40, 2, 0], toy: 7 },
+    { m: [46, 82, 36, 92], p: [0, 0, 0, 92], lfo: [2, 64, 1, 5], toy: 6 },
+  ],
 };
 
 let actx, masterGain, stutterGain, filter, drive, delay, delayFb, delayWet, analyser, wowOsc, wowGain, recNode;
@@ -681,6 +700,69 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
+function loadScene(idx) {
+  st.scene = idx & 3;
+  const sc = st.scenes[st.scene];
+  st.toy = sc.toy;
+  st.m = [...sc.m]; st.eff = [...sc.m];
+  st.p = [...sc.p]; st.lfo = [...sc.lfo];
+  st.hit = 230; st.spark = 180;
+  for (let i = 0; i < 4; i++) document.getElementById("sc" + i).classList.toggle("active", i === st.scene);
+  syncKnobUI(); updateAudio();
+  toast("Scene " + String.fromCharCode(65 + st.scene), KCOL[st.scene]);
+}
+function saveScene() {
+  st.scenes[st.scene] = { m: [...st.m], p: [...st.p], lfo: [...st.lfo], toy: st.toy };
+  st.spark = 220;
+  toast("Scene " + String.fromCharCode(65 + st.scene) + " Saved!", C.yellow);
+}
+async function connectMidi() {
+  if (!navigator.requestMIDIAccess) { toast("Web MIDI benötigt Chrome/Edge", C.red); return; }
+  try {
+    const midi = await navigator.requestMIDIAccess();
+    let count = 0;
+    for (const inp of midi.inputs.values()) {
+      count++;
+      inp.onmidimessage = (ev) => {
+        const [sb, d1, d2] = ev.data;
+        const type = sb & 0xF0;
+        if (type === 0x90 && d2 > 0) { triggerChord(d1 % 8); }
+        else if (type === 0xB0) {
+          if (d1 === 9) loadScene(d2 >> 5);
+          else if (d1 >= 12 && d1 <= 15) { st.m[d1 - 12] = Math.round(d2 * 100 / 127); st.eff[d1 - 12] = st.m[d1 - 12]; syncKnobUI(); updateAudio(); }
+          else if (d1 === 114) { st.p[0] = Math.min(6, Math.floor(d2 * 7 / 128)); syncKnobUI(); updateAudio(); }
+          else if (d1 >= 115 && d1 <= 117) { st.p[d1 - 114] = Math.round(d2 * 100 / 127); syncKnobUI(); updateAudio(); }
+          else if (d1 === 118 && d2 >= 64) doSpark();
+          else if (d1 === 119 && d2 >= 64) doDice();
+        }
+      };
+    }
+    document.getElementById("bMidi").classList.add("active");
+    toast(count ? ("MIDI Verbunden (" + count + ")") : "Kein MIDI-Gerät erkannt", count ? C.green : C.orange);
+  } catch (e) { toast("MIDI Zugriff abgelehnt", C.red); }
+}
+let autoLoopTimer = null;
+function exportMpcLoop() {
+  ensureAudio();
+  if (autoLoopTimer) return;
+  if (st.recording) toggleRec();
+  const btn = document.getElementById("bAutoLoop");
+  btn.classList.add("rec-on"); btn.textContent = "⏳ REC 4 BARS...";
+  let step = 0;
+  toggleRec(); // start stereo WAV capture
+  triggerChord(0);
+  autoLoopTimer = setInterval(() => {
+    step++;
+    if (step < 4) { triggerChord(step); }
+    else {
+      clearInterval(autoLoopTimer); autoLoopTimer = null;
+      if (st.recording) toggleRec(); // auto-save WAV!
+      btn.classList.remove("rec-on"); btn.textContent = "🎛️ 4-BAR MPC WAV";
+      toast("4-Bar MPC Loop .WAV gespeichert!", C.green);
+    }
+  }, 1875); // 4 chords @ 96 BPM (1 bar = 1875 ms -> exact 4-bar 7.5s loop!)
+}
+
 syncKnobUI();
 requestAnimationFrame(loop);
 </script>

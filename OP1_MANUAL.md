@@ -14,6 +14,8 @@ Deine Custom-Firmware für den **M-VAVE FM-1** (Version `ChoralRoot 0.46-OP1`, I
 | **`OPT + FX`** *(im Playground)* | Wechselt alle **8 OP-1 Visual Toys**: `TAPE` → `ORBIT` → `WAVE` → `COW` → `PRISM` → `SKIER` → `DNA` → `NITRO` |
 | **`OPT + ARP`** *(Playground / Sculpt)* | **⚡ SPARK / MUTATE**: 10 kuratierte OP-1 × MPC Sample-Vibes mit musikalischer Variation |
 | **`OPT + KEY (SEL)`** *(Playground / Sculpt)* | **🎲 DICE Roulette**: Zufällige Synth-Engine + Preset + frischer OP-1 Vibe in 1 Klick! |
+| **`OPT + OCT-`** *(im Playground)* | **💾 Scene Save**: Speichert aktuellen Sculpt + Punch-In + Motion LFO + Toy in den aktiven Scene-Slot **`A–D`** |
+| **`OPT + OCT+`** *(im Playground)* | **🎬 Scene Recall**: Springt direkt zur nächsten OP-1 Scene **`A → B → C → D`** (4 fertige Verse/Chorus/Glitch/Cloud-Szenen ab Boot!) |
 | **`OPT + BASS`** *(Playground / Sculpt)* | **✨ Clean Reset**: Schaltet Punch-In FX & Motion LFO aus & setzt Sculpt sauber zurück (perfekt für den Drop!) |
 
 ---
@@ -46,6 +48,7 @@ Unter *Options > MIDI CC* (`In` oder `In + Out`) lässt sich dein FM-1 direkt ü
 
 | MIDI CC (Chord-Kanal) | FM-1 OP-1 Funktion |
 | :--- | :--- |
+| **CC 9** | **🎬 OP-1 Scene A–D** (`0–31` = A, `32–63` = B, `64–95` = C, `96–127` = D — automatisierbar in der MPC!) |
 | **CC 12** | `TONE` (0..100 %) |
 | **CC 13** | `MORPH` (0..100 %) |
 | **CC 14** | `DIRT` (Tape Flutter + Sat + Vinyl) |
@@ -68,14 +71,13 @@ Zusätzlich zu den 6 Original-Progressionen sind jetzt 4 neue MPC-Sample-Packs d
 
 ---
 
-## 5. Firmware bauen & flashen (WSL2)
+## 5. Fertige Firmware direkt flashen (lokaler Web-Installer)
+Die verifizierten `.fwsc`-Pakete liegen bereits fertig in `build/release-0.46-op1/`:
+- **`choralroot-0.46-op1.fwsc`** *(Dual-Core — Standard, empfohlen)*
+- **`choralroot-0.46-op1-1core.fwsc`** *(Single-Core — Fallback)*
+
+Lokalen Web-Installer starten (PowerShell):
 ```powershell
-# Einmalig in Admin-PowerShell (danach Neustart):
-wsl --install -d Ubuntu
+.\venv\Scripts\python.exe -m http.server 8000 --directory ChoralRootFM1\build\site
 ```
-```bash
-# Im Ubuntu-Terminal:
-cd /mnt/c/Users/chris/Documents/Antigravity/ChoralRootFM1
-bash build_op1_wsl.sh
-```
-Danach `http://localhost:8000/webapp/installer/` in Chrome/Edge öffnen, Backup speichern und **Install** klicken!
+Dann in **Chrome oder Edge** `http://localhost:8000/webapp/installer/` öffnen, FM-1 per USB-C anschließen, zuerst ein **Backup** speichern und **Install** klicken! *(Boot-Stub `baee55ed` bleibt 100 % unverändert, SAFE MODE & Rückweg zur Original-Firmware bleiben vollständig erhalten.)*
