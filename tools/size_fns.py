@@ -24,7 +24,9 @@ SIZE_FILES = ["storage.c", "upreset.c", "settings_persist.c", "console.c",
               # Main-loop display, idle buffer synth, OTA protocol & panel scan (never audio ISR or flash-off RAM)
               "gfx.c", "grain_src.c", "ota.c", "panel.c", "params.c", "lcd.c",
               # Boot/main-loop-only helpers (zero ISR callers)
-              "ble/ble_vm.c", "usb_host_desc.h", "cr_bootguard.h", "master.c",
+              "ble/ble_vm.c", "ble/ble_prim.c", "ble/ble_aes.c", "ble/ble_midi.c",
+              "ble/ble_smp.c", "ble/ble_host.c", "ble/ble_att.c", "ble/ble_store.c",
+              "usb_host_desc.h", "cr_bootguard.h", "master.c",
               # the flash diet (HISTORY 3y131): the stores, the backup, the pool, the layouts: main loop too
               "cr_backup.c", "cr_layout.c", "upool.c", "fm6_store.c", "fm6_bank.c", "cz_store.c", "cz_bank.c",
               "cz_legacy.h", "prophet_patch.c"]
@@ -64,6 +66,7 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               "cr_ble_boot", "cr_ble_poll", "cr_ble_status", "cr_ble_set", "cr_ble_forget", "cr_ble_debug",
               "crbl_flash_read", "crbl_quiet", "crbl_start", "cr_ble_start_boot", "cr_ble_set_test", "cr_ble_supplies",
               "cr_ble_running", "cr_ble_will_start", "cr_ble_test", "cr_ble_on",
+              "ble_hw_wl82_start", "ble_hw_wl82_attach",
               # Boot-only Dual-Core, Power & BLE RF Calibration helpers (never run in audio/BLE ISR)
               "cr_rails_record", "cr_rails_now", "cr_rails_init", "cr_rails_stock", "cr_c1_stack_used",
               "cr_prof_calibrate", "cr_c1_bar_decide", "cr_c1_bar_boot", "cr_c1_boot", "cr_c1_power_on",

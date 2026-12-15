@@ -573,9 +573,13 @@ static void cu_op_scene_save(void);
 static void cu_op_scene_next(void);
 static void cu_op_world_step(int32_t s);
 static int cu_op_in_env(void);
+static int cu_op_in_fx(void);
 static int cu_op_in_tape(void);
 static int cu_op_in_lab(void);
 static int cu_op_in_play(void);
+static void cu_op_fx_step(int32_t s);
+static void cu_op_fx_toggle(void);
+static void cu_op_preset_step(int32_t s);
 static void cu_op_glide_step(int32_t s);
 static void cu_op_env_shape_next(void);
 static int cu_op_fx_live(void);
@@ -4136,6 +4140,7 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
         if (cs.view == V_PLAY && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
             if (cu_op_in_lab()) { cu_op_scene_save(); break; }
             if (cu_op_in_env()) { cu_op_env_shape_next(); break; }
+            if (cu_op_in_fx()) { cu_op_fx_toggle(); break; }
             if (cu_op_in_play()) { cu_latch_toggle(); break; }
         }
         if (cu.page == PG_SAVE && ce.del_ask)
@@ -6752,6 +6757,10 @@ static void cu_knob(uint32_t role, int32_t s)
             cu_op_eng_step(s);                    /* OP-1 LAB world: PRESETS switches Synth Engine directly! */
             break;
         }
+        if (cs.view == V_PLAY && cu_op_in_fx()) {
+            cu_op_fx_step(s);                     /* OP-1 FX world: PRESETS cycles OP-1 FX Engines! */
+            break;
+        }
         {
             uint32_t n = pool_count(trk[CR_PART_CHORD].eng_req % NENGINES);
             if (cuf_n(0, trk[CR_PART_CHORD].eng_req))   /* the favourites filter: the chord part's favourites, wrapping */
@@ -6765,6 +6774,10 @@ static void cu_knob(uint32_t role, int32_t s)
     case EN_ALGO:                                  /* OFF, then the bass part's engine's pool, wrapping */
         if (cs.view == V_PLAY && cu_op_in_env()) {
             cu_op_glide_step(s);
+            break;
+        }
+        if (cs.view == V_PLAY && cu_op_in_fx()) {
+            cu_op_preset_step(s);                 /* OP-1 FX world: ALGORITHM browses 16 Signature Presets! */
             break;
         }
         if (cs.view == V_PLAY && (cu_op_in_lab() || cu_op_in_tape())) {

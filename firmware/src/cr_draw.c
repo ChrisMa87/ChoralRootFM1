@@ -4471,8 +4471,8 @@ static void cr_op_lab_stage(const cr_screen_t *s)
     cr_text_fit(P8(82), P8(105), TN[toy], 13, 1, CR_L, CR_NAMED[CR_COL_ORANGE], T_SURF, P8(54));
 
     cv_rrect(144, 75, 80, 37, 5, T_SURF, T_BG);
-    cr_text(P8(150), P8(88), "VIBE", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
-    cr_text_fit(P8(150), P8(105), s->sub[0] ? s->sub : "Tape Lo-Fi", 12, 1, CR_L, CR_WHITE, T_SURF, P8(70));
+    cr_text(P8(150), P8(88), "PRESET", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
+    cr_text_fit(P8(150), P8(105), s->sub[0] ? s->sub : "Dilla Rhodes", 12, 1, CR_L, CR_WHITE, T_SURF, P8(70));
 
     /* Giant Interactive DICE / SPARK / UNDO Studio Bar + Zero-Combo Hints */
     {
@@ -4537,24 +4537,154 @@ static void cr_op_play_stage(const cr_screen_t *s)
     }
 }
 
-/* 6-World OP-1 Top Tab Bar (SYN / ENV / TAPE / LFO / LAB / PLAY) + HOLD/LOCK + Stereo VU + FX Overlays */
+/* Dedicated World 2: 6 Animated OP-1 FX Engines (CWO / NITRO / PHONE / PUNCH / SPRING / PHASE) */
+static void cr_op_fx_engine_stage(const cr_screen_t *s)
+{
+    static const char *const EN[6] = {"CWO", "NTR", "PHN", "PNC", "SPR", "PHS"};
+    static const uint8_t EC[6] = {CR_COL_ORANGE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_RED, CR_COL_YELLOW, CR_COL_PURPLE};
+    uint32_t fxe = s->rt_from[0] < 7u ? s->rt_from[0] : 0u, on = s->rt_from[1], fm = s->rt_from[2];
+    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
+    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
+    int32_t p0 = s->cell[0][0].pct, p1 = s->cell[0][1].pct, p2 = s->cell[0][2].pct, p3 = s->cell[0][3].pct;
+    uint16_t ac = (fxe && on) ? cr_rgb(EC[(fxe - 1u) % 6u], CR_WHITE) : T_MID;
+
+    cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
+
+    /* Top 6-Engine Pill Bar + ON/BYP */
+    for (i = 0; i < 6; i++) {
+        int32_t tx = 15 + i * 28;
+        int act = (fxe == (uint32_t)(i + 1));
+        uint16_t tc = act ? ac : T_SURF;
+        cv_rrect(tx, 47, 26, 12, 3, tc, T_BG);
+        cr_text(P8(tx + 13), P8(56), EN[i], 8, 1, CR_C, 4096, act ? T_BG : T_MID, tc, 0);
+    }
+    cv_rrect(185, 47, 33, 12, 3, (fxe && on) ? ac : T_SURF, T_BG);
+    cr_text(P8(201), P8(56), !fxe ? "OFF" : on ? "ON" : "BYP", 8, 1, CR_C, 4096,
+            (fxe && on) ? T_BG : CR_RED, (fxe && on) ? ac : T_SURF, 0);
+
+    if (fxe == 0u) {
+        /* 0: Studio Bypass Rack */
+        cr_text(P8(117), P8(94), "OP-1 FX ENGINE", 14, 1, CR_C, 4096, CR_WHITE, T_BG, 0);
+        cr_text(P8(117), P8(112), "PRES: Engine \267 ALGO: Presets", 10, 0, CR_C, 4096, CR_NAMED[CR_COL_ORANGE], T_BG, 0);
+        cr_text(P8(117), P8(128), "SAVE: Toggle \267 Turn K1-K4", 10, 0, CR_C, 4096, T_MID, T_BG, 0);
+    } else if (fxe == 1u) {
+        /* 1: OP-1 CWO (Wireframe Cow + Frequency Shift Halo + Comb Bars) */
+        int32_t cx = 74, cy = 108, ear = (fm >> 5) + (hit >> 6);
+        int16_t pts[14] = {
+            (int16_t)((cx - 24) * 16), (int16_t)((cy - 22) * 16),
+            (int16_t)((cx - 12) * 16), (int16_t)((cy - 18) * 16),
+            (int16_t)((cx + 12) * 16), (int16_t)((cy - 18) * 16),
+            (int16_t)((cx + 24) * 16), (int16_t)((cy - 22) * 16),
+            (int16_t)((cx + 18) * 16), (int16_t)((cy + 14) * 16),
+            (int16_t)((cx - 18) * 16), (int16_t)((cy + 14) * 16),
+            (int16_t)((cx - 24) * 16), (int16_t)((cy - 22) * 16)
+        };
+        if (on) cr_arc(cx * 16, cy * 16, (34 + (p0 >> 5)) * 16, 20, (ph * 3u) & 65535u, 36000u, 1, 0, 0, CR_YELLOW);
+        cr_poly(pts, 7u, 28, 0, 0, ac);
+        cv_rrect(cx - 32, cy - 16 - ear, 10, 7, 2, ac, T_BG);
+        cv_rrect(cx + 22, cy - 16 - ear, 10, 7, 2, ac, T_BG);
+        cr_disc((cx - 8) * 16, (cy - 4) * 16, 48, on ? CR_YELLOW : T_MID);
+        cr_disc((cx + 8) * 16, (cy - 4) * 16, 48, on ? CR_YELLOW : T_MID);
+        cv_rrect(cx - 12, cy + 4, 24, 12, 4, T_SURF, ac);
+        for (i = 0; i < 6; i++) {
+            int32_t bh = 10 + (((p2 + i * 24 + (int32_t)fm) * 44) >> 8);
+            if (bh > 64) bh = 64;
+            cr_fill(128 + i * 14, 144 - bh, 9, bh, (i & 1) ? ac : CR_YELLOW);
+        }
+    } else if (fxe == 2u) {
+        /* 2: OP-1 NITRO (Pressurized Bottle + Dynamic Acid SVF Spectrum Curve) */
+        int32_t cutx = 108 + (fm * 100) / 255, res = 10 + (p1 * 34) / 255, tp = p3;
+        int16_t fpts[10] = {
+            (int16_t)(98 * 16), (int16_t)((tp >= 140 ? 92 : 142) * 16),
+            (int16_t)((cutx - 14) * 16), (int16_t)((tp >= 86 && tp < 140 ? 142 : 92) * 16),
+            (int16_t)(cutx * 16), (int16_t)((tp >= 210 ? 144 : (92 - res)) * 16),
+            (int16_t)((cutx + 14) * 16), (int16_t)((tp >= 86 && tp < 140 ? 92 : 142) * 16),
+            (int16_t)(214 * 16), (int16_t)(142 * 16)
+        };
+        cv_rrect(24, 72, 44, 72, 10, T_SURF, ac);
+        cr_fill(34, 65, 24, 7, ac);
+        {
+            int32_t fh = 10 + (fm * 54) / 255;
+            cr_fill(30, 140 - fh, 32, fh, on ? CR_NAMED[CR_COL_GREEN] : T_MID);
+        }
+        cr_fill(98, 142, 118, 1, T_LINE);
+        cr_poly(fpts, 5u, 32, 0, 0, on ? CR_YELLOW : T_MID);
+        cr_disc(cutx * 16, (92 - (tp >= 210 ? 0 : res)) * 16, 64, ac);
+    } else if (fxe == 3u) {
+        /* 3: OP-1 PHONE (Retro Handset + Coiled Cord + Glitch Waves) */
+        int16_t hnd[8] = {38 * 16, 128 * 16, 56 * 16, 86 * 16, 104 * 16, 76 * 16, 122 * 16, 118 * 16};
+        int16_t crd[24];
+        cr_poly(hnd, 4u, 72, 0, 0, ac);
+        cr_disc(40 * 16, 130 * 16, 12 * 16, ac);
+        cr_disc(122 * 16, 120 * 16, 12 * 16, ac);
+        for (i = 0; i < 12; i++) {
+            uint32_t a = (ph * 2u + (uint32_t)i * 10922u) & 65535u;
+            crd[i * 2] = (int16_t)((132 + i * 7) * 16);
+            crd[i * 2 + 1] = (int16_t)((126 - ((cr_sin(a) * (10 + (p1 >> 4))) >> 14)) * 16);
+        }
+        cr_poly(crd, 12u, 24, 0, 0, on ? CR_WHITE : T_MID);
+        for (i = 0; i < 3; i++)
+            cr_arc(178 * 16, 92 * 16, (12 + i * 10 + ((int32_t)fm >> 5)) * 16, 20, 44000u, 24000u, 1, 0, 0, (i == 1) ? CR_YELLOW : ac);
+    } else if (fxe == 4u) {
+        /* 4: OP-1 PUNCH (Boxing Piston + Shockwave + Sub Wall) */
+        int32_t arm = 36 + (fm * 58) / 255 + (hit >> 4);
+        int32_t bh = 18 + (p1 * 64) / 255;
+        if (arm > 118) arm = 118;
+        cr_fill(18, 106, arm, 12, T_LINE);
+        cv_rrect(18 + arm, 88, 34, 48, 10, ac, T_BG);
+        if (on && (hit > 30 || fm > 80)) {
+            cr_arc((56 + arm) * 16, 112 * 16, (18 + (hit >> 5)) * 16, 22, 54000u, 22000u, 1, 0, 0, CR_YELLOW);
+            cr_arc((56 + arm) * 16, 112 * 16, (28 + (lvl >> 5)) * 16, 18, 54000u, 22000u, 1, 0, 0, CR_NAMED[CR_COL_ORANGE]);
+        }
+        cr_fill(194, 150 - bh, 18, bh, on ? CR_NAMED[CR_COL_BLUE] : T_SURF);
+        cr_fill(172, 150 - (p2 * 70) / 255, 16, (p2 * 70) / 255, CR_YELLOW);
+    } else if (fxe == 5u) {
+        /* 5: OP-1 SPRING TANK (Suspended Vibrating Metallic Coils) */
+        int16_t pts[36];
+        int32_t span = 160 - (p0 * 32) / 255, x0 = 117 - span / 2;
+        int32_t amp = 14 + (fm >> 4) + (hit >> 5);
+        cr_disc(x0 * 16, 108 * 16, 80, T_LINE);
+        cr_disc((x0 + span) * 16, 108 * 16, 80, T_LINE);
+        for (i = 0; i < 18; i++) {
+            int32_t wob = (cr_sin((ph * 4u + (uint32_t)i * 8192u) & 65535u) * amp) >> 14;
+            pts[i * 2] = (int16_t)((x0 + (i * span) / 17) * 16);
+            pts[i * 2 + 1] = (int16_t)((108 + ((i & 1) ? 18 : -18) + wob / 2) * 16);
+        }
+        cr_poly(pts, 18u, 28, 0, 0, on ? CR_YELLOW : T_MID);
+        cr_arc(117 * 16, 108 * 16, (22 + (lvl >> 4)) * 16, 16, 0, 65536u, 0, 0, 0, ac);
+    } else {
+        /* 6: OP-1 PHASE (Twin 90-deg Quadrature Radars + Stereo Sweep) */
+        int32_t y, c1x = 68, c2x = 166, cy = 106;
+        uint32_t a1 = (ph * (1u + (uint32_t)(p0 >> 6))) & 65535u;
+        uint32_t a2 = (a1 + 16384u) & 65535u;
+        int32_t rr = 22 + (p1 * 12) / 255;
+        cr_arc(c1x * 16, cy * 16, rr * 16, 24, 0, 65536u, 0, 0, 0, CR_NAMED[CR_COL_BLUE]);
+        cr_arc(c2x * 16, cy * 16, rr * 16, 24, 0, 65536u, 0, 0, 0, CR_NAMED[CR_COL_ORANGE]);
+        cr_op_seg(c1x * 16, cy * 16, c1x * 16 + ((cr_cos(a1) * (rr * 16)) >> 14), cy * 16 + ((cr_sin(a1) * (rr * 16)) >> 14), 32, CR_YELLOW);
+        cr_op_seg(c2x * 16, cy * 16, c2x * 16 + ((cr_cos(a2) * (rr * 16)) >> 14), cy * 16 + ((cr_sin(a2) * (rr * 16)) >> 14), 32, ac);
+        y = 106 - (((int32_t)fm - 128) * 18) / 128;
+        cr_fill(98, y, 38, 3, CR_WHITE);
+    }
+}
+
+/* 7-World OP-1 Top Tab Bar (SYN / ENV / FX / TAPE / LFO / LAB / PLAY) + HOLD/LOCK + Stereo VU + FX Overlays */
 static void cr_op_punch_overlay(const cr_screen_t *s)
 {
-    static const char *const TABS[6] = {"SYN", "ENV", "TAPE", "LFO", "LAB", "PLAY"};
+    static const char *const TABS[7] = {"SYN", "ENV", "FX", "TAPE", "LFO", "LAB", "PLAY"};
     uint32_t kmode = s->wv[15], tspd = s->wv[16], stut = s->wv[17], crush = s->wv[18], frz = s->wv[19], lfo = s->wv[13];
     uint32_t pkl = s->rt_order[0], pkr = s->rt_order[1], sc = s->rt_order[2] & 3u, i;
     uint32_t hold = (s->wv[12] >> 6) & 1u, lock = (s->wv[12] >> 5) & 1u;
     if (!cr_in_strip(25, 168)) return;
 
-    /* 1. Top 6-Tab OP-1 World Bar (turn SELECT to glide between all 6 worlds — zero shift combos!) */
+    /* 1. Top 7-Tab OP-1 World Bar (turn SELECT to glide between all 7 worlds — zero shift combos!) */
     if (cr_in_strip(25, 40)) {
-        uint16_t tcol[6] = {CR_NAMED[CR_COL_BLUE], CR_NAMED[CR_COL_ORANGE], CR_RED,
+        uint16_t tcol[7] = {CR_NAMED[CR_COL_BLUE], CR_NAMED[CR_COL_ORANGE], cr_rgb(CR_COL_ORANGE, CR_YELLOW), CR_RED,
                             cr_rgb(CR_COL_PURPLE, CR_WHITE), CR_YELLOW, CR_NAMED[CR_COL_GREEN]};
-        for (i = 0; i < 6u; i++) {
-            int32_t tx = 3 + (int32_t)i * 39;
+        for (i = 0; i < 7u; i++) {
+            int32_t tx = 3 + (int32_t)i * 34;
             int act = (i == kmode);
-            cv_rrect(tx, 26, 37, 12, 3, act ? tcol[i] : T_SURF, T_BG);
-            cr_text(P8(tx + 18), P8(35), TABS[i], 9, 1, CR_C, 4096, act ? T_BG : T_MID, act ? tcol[i] : T_SURF, 0);
+            cv_rrect(tx, 26, 32, 12, 3, act ? tcol[i] : T_SURF, T_BG);
+            cr_text(P8(tx + 16), P8(35), TABS[i], 8, 1, CR_C, 4096, act ? T_BG : T_MID, act ? tcol[i] : T_SURF, 0);
         }
     }
 
@@ -4574,14 +4704,20 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
         cr_fill(234, vy, 3, 9, pkr >= thr ? lc : T_SURF);
     }
 
-    /* 4. Compact 4-Scene A B C D pills top-left on SYN World */
+    /* 4. Compact 4-Scene A B C D pills + Active FX Engine Badge on SYN World */
     if (kmode == 0u) {
+        static const char *const FXT[7] = {"", "CWO", "NTR", "PHN", "PNC", "SPR", "PHS"};
+        uint32_t fx_act = s->rt_from[3];
         for (i = 0; i < 4u; i++)
             cr_fill(8 + (int32_t)i * 9, 41, 7, 3, i == sc ? CR_YELLOW : T_SURF);
+        if (fx_act > 0u && fx_act < 7u) {
+            cv_rrect(192, 42, 30, 11, 2, CR_NAMED[CR_COL_ORANGE], T_BG);
+            cr_text(P8(207), P8(50), FXT[fx_act], 8, 1, CR_C, 4096, T_BG, CR_NAMED[CR_COL_ORANGE], 0);
+        }
     }
 
     /* 5. Active LFO / Freeze / Tape-Head / Brake / Crush telemetry overlays */
-    if (lfo > 0u && kmode != 3u) {
+    if (lfo > 0u && kmode != 4u) {
         int32_t lv = (int32_t)lfo - 128;
         int32_t lx = 220, ly = 54 - (lv * 9) / 128;
         cr_fill(lx - 1, 44, 2, 20, T_SURF);
@@ -4592,7 +4728,7 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
         cr_fill(2, 40, 224, 2, fc);
         cr_fill(2, 162, 224, 2, fc);
     }
-    if (stut > 0u && kmode != 2u) {
+    if (stut > 0u && kmode != 3u) {
         uint32_t n = (stut >= 5u) ? 4u : (2u + stut * 2u);
         uint32_t active = (s->wv[11] >> 1) % n;
         int32_t bw = 180 / (int32_t)n;
@@ -4619,15 +4755,17 @@ static void cr_p_playground(const cr_screen_t *s)
     uint32_t kmode = s->wv[15];
     if (cr_in_strip(25, 168)) {
         if (kmode == 1u) {
-            cr_op_env_stage(s);     /* ENV world: dedicated OP-1 Animated ADSR + Glide Studio! */
+            cr_op_env_stage(s);       /* ENV world: dedicated OP-1 Animated ADSR + Glide Studio! */
         } else if (kmode == 2u) {
-            cr_op_tape(s);          /* TAPE world: dedicated OP-1 4-Track Tape Machine! */
+            cr_op_fx_engine_stage(s); /* FX world: 6 Animated OP-1 FX Engines (CWO/NITRO/PHONE/PUNCH/SPRING/PHASE)! */
         } else if (kmode == 3u) {
-            cr_op_lfo_stage(s);     /* LFO world: dedicated OP-1 Element LFO Oscilloscope! */
+            cr_op_tape(s);            /* TAPE world: dedicated OP-1 4-Track Tape Machine! */
         } else if (kmode == 4u) {
-            cr_op_lab_stage(s);     /* LAB world: 4 Scene Pads + Engine/Toy/Vibe Cards + Dice/Undo Studio! */
+            cr_op_lfo_stage(s);       /* LFO world: dedicated OP-1 Element LFO Oscilloscope! */
         } else if (kmode == 5u) {
-            cr_op_play_stage(s);    /* PLAY world: Dedicated OP-1 Harmony & Tombola Arp Stage! */
+            cr_op_lab_stage(s);       /* LAB world: 4 Scene Pads + Engine/Toy/Preset Cards + Dice/Undo Studio! */
+        } else if (kmode == 6u) {
+            cr_op_play_stage(s);      /* PLAY world: Dedicated OP-1 Harmony & Tombola Arp Stage! */
         } else {
             switch (s->wv[0]) {
             case 1u: cr_op_orbit(s); break;
