@@ -571,6 +571,7 @@ static void cu_op_dice(void);
 static void cu_op_reset(void);
 static void cu_op_scene_save(void);
 static void cu_op_scene_next(void);
+static void cu_op_world_step(int32_t s);
 static void cu_op_midi_poll(void);
 
 static struct {
@@ -6732,6 +6733,10 @@ static void cu_knob(uint32_t role, int32_t s)
         cu_trace("sound: part 1 pos %u %s\n", (unsigned)cs.bass_sound, cs.bass_sound ? psnd[1].name : "off");
         break;
     case EN_SELECT:
+        if (cs.view == V_PLAY) {                  /* OP-1 Studio OS: SELECT glides across SYN / TAPE / LFO / LAB / PLAY! */
+            cu_op_world_step(s);
+            break;
+        }
         if (cr_route.clock_in && crl.ext_on) {    /* (GitHub issue 39) the clock's tempo, shown, not changed: a turn
                                                    * here made it jump to 119 / 121 and back with the next pulse */
             cu_popup_num(cs.bpm, 0, "bpm", "clock in", CR_COL_WHITE, 20, 300, 14);
@@ -10385,7 +10390,7 @@ static void cr_ui_init(void)
     cs.ch[CR_STREAM_RAW] = 0;                     /* (Orchid: raw chord off; Options turns it on, channel 3) */
     cs.fx_on = 1;
     cs.fx_page = CU_FXPG_SENDS;                   /* the FX layer opens on its first page, the Sends */
-    cs.view = V_CHORD;
+    cs.view = V_PLAY;                             /* OP-1 Studio OS boots straight into the 5-World Playground! */
     cu.armed = NB;
     cu.opt_sel = O_STYLE;
     /* the parts' default levels (LEVEL steps 0.5 dB; Felucca's 104 is -4 dB): the chord -6 dB, the bass -6 dB, so a

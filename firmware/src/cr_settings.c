@@ -109,7 +109,7 @@ void cr_settings_defaults(cr_settings_t *s)
     }
     s->clock_mode = CRS_CLOCK_OUT;                 /* Orchid sends clock */
     s->palette = CRS_PALETTE_MOD;
-    s->view = CRS_DC_ON;                           /* Options > Dual Core On (0.22, the owner, 2026-10-13: "Lets also
+    s->view = (uint8_t)(CRS_DC_ON | 6u);           /* OP-1 Studio OS: boot straight into OP-1 Playground + Dual Core On */
                                                     * default to using Dual Core. If users have issues, then they can
                                                     * switch to 1 core"): a unit with no record, Reset Settings. A
                                                     * record that is there keeps what it holds: its Off cannot be
@@ -1151,6 +1151,9 @@ static void css_capture(cr_session_t *x)
     x->prog_vel = cs.prog_vel;
     x->prog_hum = cs.prog_hum;
     x->prog_tr = cs.prog_tr;
+#ifdef CU_HOT_OP1
+    cu_op_sess_save(x->rsv_end);
+#endif
     css_drum_get(&x->drum);
     for (i = 0; i < (uint32_t)CR_PM_COUNT * 4u; i++)
         x->bpar[i / 4u][i % 4u] = CU_BPAR_SLOT[i / 4u][i % 4u] >= 0 ? cs.bpar[i / 4u][CU_BPAR_SLOT[i / 4u][i % 4u]] : 0;
@@ -1207,6 +1210,9 @@ static void css_apply(const cr_session_t *x)
     css_drum_put(x);                               /* the beat's preset and the drums (cu_loop_conf posts them) */
     cu.octave = x->octave;                         /* (cu_post_kbd follows: the split key's note moves with it) */
     cu_prog_apply(x->prog_on, x->prog_sel, x->prog_win, x->prog_vel, x->prog_hum, x->prog_tr);   /* the progressions (sanitized) */
+#ifdef CU_HOT_OP1
+    cu_op_sess_load(x->rsv_end);
+#endif
     cs.loop_rate = (uint8_t)((int)x->loop_rate + (int)CRL_RATE_1);   /* (cu_loop_conf posts it with the looper's) */
     if (x->bass_on) {                              /* v15: the bass comes back on, on its sound (ALGORITHM's place:
                                                     * cu_pos_sync) */

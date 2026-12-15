@@ -3393,80 +3393,88 @@ static void cr_op_tape(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], snd = s->wv[12];
-    int32_t wobx = (cr_sin((ph * 3u) & 65535u) * dirt) >> 19;   /* +-3 px tape wow wobble */
+    uint32_t spark = s->wv[9], snd = s->wv[12] & 1u, arp = (s->wv[12] >> 7) & 1u;
+    uint32_t stut = s->wv[17], tspd = s->wv[16], frz = s->wv[19];
+    int32_t wobx = (cr_sin((ph * 3u) & 65535u) * dirt) >> 19;
     int32_t woby = (cr_cos((ph * 2u) & 65535u) * dirt) >> 20;
     uint16_t shell = dirt > 140 ? CR_RGB(48, 36, 30) : T_SURF;
-    uint16_t accent = snd ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_BLUE];
+    uint16_t accent = tspd < 100u ? CR_RED : stut == 8u ? cr_rgb(CR_COL_MAGENTA, CR_RED)
+                    : stut == 7u ? CR_NAMED[CR_COL_BLUE] : stut == 9u ? CR_YELLOW
+                    : frz >= 180u ? CR_NAMED[CR_COL_GREEN] : (snd ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_BLUE]);
+    const char *tag = tspd < 100u ? "STOP!" : stut == 7u ? "HALF -8" : stut == 8u ? "< REV"
+                    : stut == 9u ? "OCT+8" : stut == 5u ? "PUMP" : stut == 6u ? "CHOP"
+                    : stut > 0u ? "STUT" : frz >= 180u ? "FREEZ" : arp ? "ARP" : "4TRK";
     int32_t ri;
 
-    if (!cr_in_strip(28, 168)) return;
+    if (!cr_in_strip(40, 166)) return;
 
-    /* Cassette body + inner recessed bay */
-    cv_rrect(12, 33, 216, 128, 8, shell, T_BG);
-    cv_rrect(16, 37, 208, 120, 6, T_BG, shell);
+    /* Cassette body + inner recessed bay (sits cleanly under 5-tab bar, left of VU meter) */
+    cv_rrect(10, 41, 214, 120, 8, shell, T_BG);
+    cv_rrect(14, 45, 206, 112, 6, T_BG, shell);
 
-    /* Top cassette label strip with live chord name */
-    cv_rrect(24, 42, 192, 22, 3, snd ? accent : T_SURF, T_BG);
-    if (s->name.root[0]) {
-        char cn[24];
-        uint32_t n = 0, i;
-        for (i = 0; s->name.root[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.root[i];
-        for (i = 0; s->name.quality[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.quality[i];
-        for (i = 0; s->name.sup[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.sup[i];
-        cn[n] = 0;
-        cr_text_fit(P8(32), P8(58), cn, 15, 1, CR_L, snd ? T_BG : CR_WHITE, snd ? accent : T_SURF, P8(120));
-    } else {
-        cr_text(P8(32), P8(58), "OP-1 TAPE", 13, 1, CR_L, 4096, CR_WHITE, T_SURF, 0);
+    /* Top cassette label strip with live chord name + active tape-head transport badge */
+    cv_rrect(22, 49, 190, 20, 3, (snd || stut || tspd < 220u || frz >= 180u) ? accent : T_SURF, T_BG);
+    {
+        int lit = (snd || stut || tspd < 220u || frz >= 180u);
+        uint16_t fg = lit ? T_BG : CR_WHITE, bg = lit ? accent : T_SURF;
+        if (s->name.root[0]) {
+            char cn[24];
+            uint32_t n = 0, i;
+            for (i = 0; s->name.root[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.root[i];
+            for (i = 0; s->name.quality[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.quality[i];
+            for (i = 0; s->name.sup[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.sup[i];
+            cn[n] = 0;
+            cr_text_fit(P8(28), P8(64), cn, 14, 1, CR_L, fg, bg, P8(118));
+        } else {
+            cr_text(P8(28), P8(64), "OP-1 TAPE", 12, 1, CR_L, 4096, fg, bg, 0);
+        }
+        cr_text(P8(206), P8(63), tag, 11, 1, CR_R, 4096, lit ? T_BG : T_MID, bg, 0);
     }
-    cr_text(P8(208), P8(57), s->wv[15] ? "ARP \267 A" : "4TRK \267 A", 11, 1, CR_R, 4096,
-            snd ? T_BG : T_MID, snd ? accent : T_SURF, 0);
 
     /* Tape bridge & center window between reels */
-    cr_fill(72, 93, 96, 10, T_SURF);
-    if (dirt > 20) {
-        int32_t glow = 20 + dirt * 70 / 255;
-        cr_fill(120 - glow / 2, 96, glow, 4, dirt > 160 ? CR_RED : CR_YELLOW);
+    cr_fill(70, 96, 94, 10, T_SURF);
+    if (dirt > 20 || stut >= 7u) {
+        int32_t glow = 24 + (stut >= 7u ? 56 : dirt * 64 / 255);
+        cr_fill(117 - glow / 2, 99, glow, 4, stut >= 7u ? accent : (dirt > 160 ? CR_RED : CR_YELLOW));
     }
 
-    /* Dual spinning reels */
+    /* Dual spinning reels (physically slow, stop, reverse, or double-spin with tape DSP!) */
     for (ri = 0; ri < 2; ri++) {
-        int32_t cx = (ri == 0 ? 68 : 172) + (ri == 0 ? wobx : -wobx);
-        int32_t cy = 96 + (ri == 0 ? woby : -woby);
-        int32_t spool = 22 + (ri == 0 ? (tone * 5 / 255) : (morph * 5 / 255)) + (hit >> 6);
-        uint16_t rc = ri == 0 ? CR_NAMED[CR_COL_BLUE] : CR_NAMED[CR_COL_ORANGE];
+        int32_t cx = (ri == 0 ? 66 : 168) + (ri == 0 ? wobx : -wobx);
+        int32_t cy = 100 + (ri == 0 ? woby : -woby);
+        int32_t spool = 21 + (ri == 0 ? (tone * 5 / 255) : (morph * 5 / 255)) + (hit >> 6);
+        uint16_t rc = stut >= 7u || tspd < 100u ? accent : (ri == 0 ? CR_NAMED[CR_COL_BLUE] : CR_NAMED[CR_COL_ORANGE]);
         uint32_t k, rph = (ph + (ri ? 21845u : 0u)) & 65535u;
         cr_arc(cx * 16, cy * 16, spool * 16, 48, 0, 65536u, 0, 0, 0, rc);
         cr_arc(cx * 16, cy * 16, (spool - 6) * 16, 20, rph, 48000u, 1, 0, 0, T_LINE);
-        cr_disc(cx * 16, cy * 16, 11 * 16, T_SURF);
+        cr_disc(cx * 16, cy * 16, 10 * 16, T_SURF);
         cr_disc(cx * 16, cy * 16, 4 * 16, T_BG);
         for (k = 0; k < 3u; k++) {
             uint32_t a = (rph + k * 21845u) & 65535u;
             int32_t ca = cr_cos(a), sa = cr_sin(a);
             cr_op_seg(cx * 16 + ((ca * 64) >> 14), cy * 16 + ((sa * 64) >> 14),
-                      cx * 16 + ((ca * 160) >> 14), cy * 16 + ((sa * 160) >> 14), 28, CR_WHITE);
+                      cx * 16 + ((ca * 150) >> 14), cy * 16 + ((sa * 150) >> 14), 28, CR_WHITE);
         }
     }
 
     /* Live oscilloscope tape ribbon along the bottom window */
     {
-        int32_t ymid = 138 * 16, amp = (12 + (lvl >> 5)) * 16, x;
+        int32_t ymid = 141 * 16, amp = (11 + (lvl >> 5)) * 16, x;
         int32_t r0 = cr_row0() * 16, r1 = cr_row1() * 16;
-        uint16_t wc = spark ? CR_YELLOW : (dirt > 150 ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_GREEN]);
-        cr_fill(26, 138, 188, 1, T_LINE);
-        if (cr_in_strip(122, 155)) {
-            for (x = 0; x < 180; x += 2) {
-                int32_t idx = (x * (int32_t)CR_WAVE_N) / 180;
+        uint16_t wc = spark ? CR_YELLOW : (stut >= 7u ? accent : dirt > 150 ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_GREEN]);
+        cr_fill(24, 141, 186, 1, T_LINE);
+        if (cr_in_strip(126, 156)) {
+            for (x = 0; x < 176; x += 2) {
+                int32_t idx = (x * (int32_t)CR_WAVE_N) / 176;
                 int32_t sv = s->wave[idx];
                 int32_t py = ymid - (sv * amp) / 127;
                 int32_t h16 = 32 + (dirt >> 3);
                 if (py + h16 > r0 && py - h16 < r1)
-                    cr_frect((30 + x) * 16, py - h16 / 2, 32, h16, wc);
-                /* Space ghost echo specks */
+                    cr_frect((28 + x) * 16, py - h16 / 2, 32, h16, wc);
                 if (space > 64 && (x & 7) == 0) {
                     int32_t gy = ymid + (sv * amp) / 180;
                     if (gy > r0 && gy < r1)
-                        cr_frect((30 + x) * 16, gy, 24, 24, CR_NAMED[CR_COL_BLUE]);
+                        cr_frect((28 + x) * 16, gy, 24, 24, CR_NAMED[CR_COL_BLUE]);
                 }
             }
         }
@@ -3602,7 +3610,7 @@ static void cr_op_wave(const cr_screen_t *s)
     {
         int32_t my = (cy + 16) * 16, amp = (9 + (lvl * 8 / 255)) * 16, x;
         int32_t r0 = cr_row0() * 16, r1 = cr_row1() * 16;
-        uint16_t mc = s->wv[12] ? CR_NAMED[CR_COL_GREEN] : CR_WHITE;
+        uint16_t mc = (s->wv[12] & 1u) ? CR_NAMED[CR_COL_GREEN] : CR_WHITE;
         if (cr_in_strip(cy, cy + 34)) {
             for (x = 0; x < 76; x += 2) {
                 int32_t idx = (x * (int32_t)CR_WAVE_N) / 76;
@@ -3622,7 +3630,7 @@ static void cr_op_cow(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t blink = s->wv[11], snd = s->wv[12];
+    uint32_t blink = s->wv[11], snd = s->wv[12] & 1u;
     int32_t hop = (hit * 8) / 255 + (lvl >> 6);
     int32_t suny = 92 - (tone * 42) / 255;
     int32_t cx = 104, cy = 114 - hop;
@@ -4001,70 +4009,186 @@ static void cr_op_nitro(const cr_screen_t *s)
     cr_disc(cutx * 16, (74 - (morph * 18 / 140)) * 16, 48, CR_YELLOW);
 }
 
-/* Punch-In FX & Living Motion LFO Overlays across ALL 8 OP-1 toys */
+/* Dedicated World 2: OP-1 Element LFO Live Oscilloscope */
+static void cr_op_lfo_stage(const cr_screen_t *s)
+{
+    static const char *const DST[6] = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL"};
+    uint32_t shp = s->rt_from[0], dep = s->rt_from[1], dst = s->rt_from[2], lfo = s->wv[13];
+    uint32_t lph = s->lm_pos, i;
+    int32_t cy = 104, amp = 8 + (int32_t)(dep * 34u / 100u);
+    uint16_t purp = cr_rgb(CR_COL_PURPLE, CR_WHITE);
+    int16_t pts[42];
+
+    cv_rrect(10, 42, 214, 118, 6, T_SURF, T_BG);
+    cv_rrect(13, 45, 208, 112, 4, T_BG, T_SURF);
+    /* Scope studio grid */
+    cr_fill(16, cy, 202, 1, T_LINE);
+    cr_fill(16, cy - 26, 202, 1, T_SURF);
+    cr_fill(16, cy + 26, 202, 1, T_SURF);
+    for (i = 1u; i < 4u; i++)
+        cr_fill(16 + (int32_t)i * 50, 50, 1, 102, T_SURF);
+
+    /* 21-point live scrolling LFO shape plot */
+    for (i = 0; i <= 20u; i++) {
+        uint32_t a = (i * 3276u + (lfo ? lph : 0u)) & 65535u;
+        int32_t v;
+        if (shp == 0u) v = cr_sin(a) >> 7;
+        else if (shp == 1u) v = (cr_sin(a) + (cr_sin((a * 3u) & 65535u) >> 1)) >> 8;
+        else if (shp == 2u) v = ((int32_t)((((a >> 13) * 53u) & 7u) - 3)) * 34;
+        else if (shp == 3u) { int32_t q = cr_sin(a) >> 7; v = (q * q * (q < 0 ? -1 : 1)) >> 7; }
+        else v = (a & 32767u) < 8192u ? 115 : -75;
+        pts[i * 2u] = (int16_t)((18 + (int32_t)i * 10) * 16);
+        pts[i * 2u + 1u] = (int16_t)((cy - (v * amp) / 128) * 16);
+    }
+    cr_poly(pts, 21u, 32, 0, 0, lfo ? purp : T_MID);
+
+    /* Live glowing playhead orb */
+    {
+        int32_t px = 18 + (int32_t)((lph * 200u) >> 16);
+        int32_t lv = lfo ? ((int32_t)lfo - 128) : 0;
+        int32_t py = cy - (lv * amp) / 128;
+        cr_fill(px, 50, 1, 102, T_LINE);
+        cr_disc(px * 16, py * 16, lfo ? 80 : 56, lfo ? CR_YELLOW : T_MID);
+    }
+    cr_text(P8(20), P8(58), lfo ? "LFO ON" : "LFO OFF", 11, 1, CR_L, 4096, lfo ? CR_YELLOW : T_MID, T_BG, 0);
+    cr_text(P8(214), P8(58), DST[dst < 6u ? dst : 5u], 11, 1, CR_R, 4096, purp, T_BG, 0);
+}
+
+/* Dedicated World 3: OP-1 Sound Lab (4 Scene Pads A-D + Toy/Vibe Cards + Dice Roulette!) */
+static void cr_op_lab_stage(const cr_screen_t *s)
+{
+    static const char *const TN[8] = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
+    static const uint8_t SC[4] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN, CR_COL_YELLOW};
+    uint32_t sc = s->rt_order[2] & 3u, mr = s->rt_order[3], i;
+    uint32_t toy = s->wv[0] & 7u, hit = s->wv[4], spark = s->wv[9];
+
+    /* 4 Big Illuminated Scene Pads [A] [B] [C] [D] */
+    for (i = 0; i < 4u; i++) {
+        int32_t x = 10 + (int32_t)i * 54;
+        uint16_t col = CR_NAMED[SC[i]];
+        char lb[2] = {(char)('A' + i), 0};
+        int act = (i == sc);
+        cv_rrect(x, 42, 49, 30, 5, act ? col : T_SURF, T_BG);
+        cr_text(P8(x + 24), P8(63), lb, 16, 1, CR_C, 4096, act ? T_BG : col, act ? col : T_SURF, 0);
+        if (act && mr)
+            cr_fill(x + 4, 68, (int32_t)((20u - mr) * 41u / 20u), 2, CR_WHITE);
+    }
+
+    /* Studio Cards: Active Toy (left) & Active MPC Vibe (right) */
+    cv_rrect(10, 78, 102, 36, 5, T_SURF, T_BG);
+    cr_text(P8(18), P8(91), "VISUAL TOY", 10, 0, CR_L, 4096, T_MID, T_SURF, 0);
+    cr_text(P8(18), P8(108), TN[toy], 14, 1, CR_L, 4096, CR_NAMED[CR_COL_ORANGE], T_SURF, 0);
+
+    cv_rrect(118, 78, 106, 36, 5, T_SURF, T_BG);
+    cr_text(P8(126), P8(91), "MPC VIBE", 10, 0, CR_L, 4096, T_MID, T_SURF, 0);
+    cr_text_fit(P8(126), P8(108), s->sub[0] ? s->sub : "Tape Lo-Fi", 13, 1, CR_L, CR_WHITE, T_SURF, P8(92));
+
+    /* Giant Interactive DICE Studio Bar + Quick Hints */
+    {
+        uint16_t dcol = spark ? CR_YELLOW : cr_rgb(CR_COL_MAGENTA, CR_RED);
+        cv_rrect(10, 120, 214, 38, 6, T_SURF, T_BG);
+        cv_rrect(18, 127, 24, 24, 4, dcol, T_SURF);
+        cr_disc((25 + (hit >> 7)) * 16, 134 * 16, 36, T_BG);
+        cr_disc((35 - (hit >> 7)) * 16, 144 * 16, 36, T_BG);
+        cr_disc(30 * 16, 139 * 16, 36, T_BG);
+        cr_text(P8(50), P8(136), "DICE ROULETTE", 12, 1, CR_L, 4096, dcol, T_SURF, 0);
+        cr_text(P8(50), P8(151), "K4+: Roll  \267  OPT+OCT-: Save", 10, 0, CR_L, 4096, T_MID, T_SURF, 0);
+    }
+}
+
+/* 5-World OP-1 Top Tab Bar (SYN / TAPE / LFO / LAB / PLAY) + Stereo VU Meter + FX Overlays */
 static void cr_op_punch_overlay(const cr_screen_t *s)
 {
-    uint32_t tspd = s->wv[16], stut = s->wv[17], crush = s->wv[18], frz = s->wv[19], lfo = s->wv[13];
-    if (!cr_in_strip(28, 168)) return;
+    static const char *const TABS[5] = {"SYN", "TAPE", "LFO", "LAB", "PLAY"};
+    uint32_t kmode = s->wv[15], tspd = s->wv[16], stut = s->wv[17], crush = s->wv[18], frz = s->wv[19], lfo = s->wv[13];
+    uint32_t pkl = s->rt_order[0], pkr = s->rt_order[1], sc = s->rt_order[2] & 3u, i;
+    if (!cr_in_strip(25, 168)) return;
 
-    /* Living MOTION LFO orb top-right when active */
-    if (lfo > 0u) {
-        int32_t lv = (int32_t)lfo - 128; /* -127..+127 */
-        int32_t lx = 216, ly = 44 - (lv * 9) / 128;
-        cr_fill(lx - 1, 34, 2, 20, T_SURF);
-        cr_disc(lx * 16, ly * 16, 48, cr_rgb(CR_COL_PURPLE, CR_WHITE));
+    /* 1. Top 5-Tab OP-1 World Bar (turn SELECT to glide between worlds — zero shift combos!) */
+    if (cr_in_strip(25, 40)) {
+        uint16_t tcol[5] = {CR_NAMED[CR_COL_BLUE], CR_RED, cr_rgb(CR_COL_PURPLE, CR_WHITE), CR_YELLOW, CR_NAMED[CR_COL_GREEN]};
+        for (i = 0; i < 5u; i++) {
+            int32_t tx = 5 + (int32_t)i * 46;
+            int act = (i == kmode);
+            cv_rrect(tx, 26, 44, 12, 3, act ? tcol[i] : T_SURF, T_BG);
+            cr_text(P8(tx + 22), P8(36), TABS[i], 10, 1, CR_C, 4096, act ? T_BG : T_MID, act ? tcol[i] : T_SURF, 0);
+        }
     }
-    /* FREEZE: glowing ice-green aura frame */
+
+    /* 2. Live 8-Segment Dual Stereo Tape LED VU Meter on right edge (x = 229..237) */
+    for (i = 0; i < 8u; i++) {
+        int32_t vy = 152 - (int32_t)i * 13;
+        uint32_t thr = (i + 1u) * 28u;
+        uint16_t lc = i >= 6u ? CR_RED : i >= 4u ? CR_YELLOW : CR_NAMED[CR_COL_GREEN];
+        cr_fill(229, vy, 3, 9, pkl >= thr ? lc : T_SURF);
+        cr_fill(234, vy, 3, 9, pkr >= thr ? lc : T_SURF);
+    }
+
+    /* 3. Compact 4-Scene A B C D pills top-left on Toy worlds (SYN & PLAY) */
+    if (kmode == 0u || kmode == 4u) {
+        for (i = 0; i < 4u; i++)
+            cr_fill(8 + (int32_t)i * 9, 41, 7, 3, i == sc ? CR_YELLOW : T_SURF);
+    }
+
+    /* 4. Active LFO / Freeze / Tape-Head / Brake / Crush telemetry overlays */
+    if (lfo > 0u && kmode != 2u) {
+        int32_t lv = (int32_t)lfo - 128;
+        int32_t lx = 220, ly = 54 - (lv * 9) / 128;
+        cr_fill(lx - 1, 44, 2, 20, T_SURF);
+        cr_disc(lx * 16, ly * 16, 44, cr_rgb(CR_COL_PURPLE, CR_WHITE));
+    }
     if (frz > 20u) {
         uint16_t fc = frz >= 190u ? CR_NAMED[CR_COL_GREEN] : CR_NAMED[CR_COL_BLUE];
-        cr_fill(2, 30, 236, 2, fc);
-        cr_fill(2, 162, 236, 2, fc);
-        cr_fill(2, 30, 2, 134, fc);
-        cr_fill(236, 30, 2, 134, fc);
+        cr_fill(2, 40, 224, 2, fc);
+        cr_fill(2, 162, 224, 2, fc);
     }
-    /* STUTTER / PUMP / CHOP: rhythmic blocks across top edge of stage */
-    if (stut > 0u) {
-        uint32_t n = stut >= 5u ? 4u : (2u + stut * 2u), i;
+    if (stut > 0u && kmode != 1u) {
+        uint32_t n = stut >= 5u ? 4u : (2u + stut * 2u);
         uint32_t active = (s->wv[11] >> 1) % n;
-        int32_t bw = 200 / (int32_t)n;
-        uint16_t bc = stut == 5u ? CR_NAMED[CR_COL_GREEN] : stut == 6u ? cr_rgb(CR_COL_MAGENTA, CR_RED) : CR_NAMED[CR_COL_BLUE];
+        int32_t bw = 180 / (int32_t)n;
+        uint16_t bc = stut == 8u ? cr_rgb(CR_COL_MAGENTA, CR_RED) : stut == 9u ? CR_YELLOW
+                    : stut == 5u ? CR_NAMED[CR_COL_GREEN] : CR_NAMED[CR_COL_BLUE];
         for (i = 0; i < n; i++)
-            cr_fill(20 + (int32_t)i * bw, 30, bw - 3, 4, i == active ? CR_YELLOW : bc);
+            cr_fill(46 + (int32_t)i * bw, 41, bw - 3, 3, i == active ? CR_YELLOW : bc);
     }
-    /* BRAKE: tape motor speed bar along bottom edge of stage */
     if (tspd < 245u) {
         int32_t sw = (int32_t)tspd * 200 / 255;
-        cr_fill(20, 162, 200, 3, T_SURF);
-        if (sw > 0) cr_fill(20, 162, sw, 3, tspd < 40u ? CR_RED : CR_NAMED[CR_COL_ORANGE]);
+        cr_fill(14, 162, 200, 3, T_SURF);
+        if (sw > 0) cr_fill(14, 162, sw, 3, tspd < 40u ? CR_RED : CR_NAMED[CR_COL_ORANGE]);
     }
-    /* CRUSH: retro CRT scanline ticks on sides */
     if (crush > 50u) {
         int32_t y;
-        for (y = 36; y < 160; y += 12) {
-            int32_t len = 4 + ((y + s->wv[1]) & 7);
-            cr_fill(4, y, len, 2, CR_RED);
-            cr_fill(236 - len, y + 4, len, 2, CR_NAMED[CR_COL_ORANGE]);
-        }
+        for (y = 46; y < 158; y += 14)
+            cr_fill(3, y, 4 + ((y + s->wv[1]) & 5), 2, CR_RED);
     }
 }
 
 static void cr_p_playground(const cr_screen_t *s)
 {
-    if (cr_in_strip(28, 168)) {
-        switch (s->wv[0]) {
-        case 1u: cr_op_orbit(s); break;
-        case 2u: cr_op_wave(s); break;
-        case 3u: cr_op_cow(s); break;
-        case 4u: cr_op_prism(s); break;
-        case 5u: cr_op_skier(s); break;
-        case 6u: cr_op_dna(s); break;
-        case 7u: cr_op_nitro(s); break;
-        default: cr_op_tape(s); break;
+    uint32_t kmode = s->wv[15];
+    if (cr_in_strip(25, 168)) {
+        if (kmode == 1u) {
+            cr_op_tape(s);          /* TAPE world: dedicated OP-1 4-Track Tape Machine! */
+        } else if (kmode == 2u) {
+            cr_op_lfo_stage(s);     /* LFO world: dedicated OP-1 Element LFO Oscilloscope! */
+        } else if (kmode == 3u) {
+            cr_op_lab_stage(s);     /* LAB world: 4 Scene Pads + Toy/Vibe Cards + Dice Studio! */
+        } else {
+            switch (s->wv[0]) {
+            case 1u: cr_op_orbit(s); break;
+            case 2u: cr_op_wave(s); break;
+            case 3u: cr_op_cow(s); break;
+            case 4u: cr_op_prism(s); break;
+            case 5u: cr_op_skier(s); break;
+            case 6u: cr_op_dna(s); break;
+            case 7u: cr_op_nitro(s); break;
+            default: cr_op_tape(s); break;
+            }
+            if (s->wv[0] != 0u && s->name.root[0])
+                cr_name(&s->name, P8(44), P8(60), 20, 72, 4096);
         }
-        if (s->wv[0] != 0u && s->name.root[0])
-            cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
         if (s->wv[9])
-            cr_op_sparks(120, 98, s->wv[9], s->wv[14]);
+            cr_op_sparks(116, 102, s->wv[9], s->wv[14]);
         cr_op_punch_overlay(s);
     }
     cr_kr_cells(s, cr_kr_rowy(s), CR_KR_ROW);
@@ -4358,7 +4482,7 @@ static uint32_t cr_ed_row_strips(const cr_screen_t *s, uint32_t r)
  * old and new rows, and the band: its lit segment follows it) */
 static uint32_t cr_ed_strips(const cr_screen_t *s, const uint32_t *row, uint32_t wv, uint32_t hot)
 {
-    uint32_t m = 0, r, band = s->kind == CR_K_PLAYGROUND ? cr_strips_of(26, 168)
+    uint32_t m = 0, r, band = s->kind == CR_K_PLAYGROUND ? cr_strips_of(24, 168)
                                                          : s->kind == CR_K_EDIT8 && s->wide && !s->tall ? cr_strips_of(20, 122) : (1u << CR_NSTRIP) - 1u;
     if (s->kind != CR_K_EDIT8 && s->kind != CR_K_STACK && s->kind != CR_K_KNOBROW && s->kind != CR_K_PLAYGROUND) return (1u << CR_NSTRIP) - 1u;
     for (r = 0; r < CR_ED_ROWS; r++)
