@@ -22,7 +22,7 @@ SIZE_FILES = ["storage.c", "upreset.c", "settings_persist.c", "console.c",
               "cr_ui.c", "cr_edit.c", "cr_draw.c", "cr_gfx.c", "cr_pages.c", "cr_bank.c", "cr_name.c", "cr_settings.c",
               "cr_anim.c", "cr_shim.c", "cr_favs.c", "cr_prog.c", "cr_op1.c",
               # Main-loop display, idle buffer synth, OTA protocol & panel scan (never audio ISR or flash-off RAM)
-              "gfx.c", "grain_src.c", "ota.c", "panel.c",
+              "gfx.c", "grain_src.c", "ota.c", "panel.c", "params.c", "lcd.c",
               # the flash diet (HISTORY 3y131): the stores, the backup, the pool, the layouts: main loop too
               "cr_backup.c", "cr_layout.c", "upool.c", "fm6_store.c", "fm6_bank.c", "cz_store.c", "cz_bank.c",
               "cz_legacy.h", "prophet_patch.c"]
@@ -55,6 +55,10 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               "uh_connect", "uh_task",
               "cr_ble_boot", "cr_ble_poll", "cr_ble_status", "cr_ble_set", "cr_ble_forget", "cr_ble_debug",
               "crd_kit_load",
+              "get_desc", "ep0_service", "usb_start", "usb_stop", "usb_replug", "usb_retry",
+              "ua_cfg_build", "ua_cap_config", "ua_set_interface", "ua_control_get", "ua_control_setup", "ua_control_data",
+              "splash", "cr_panel_setup", "dbg_boot", "fm1_fault", "hexs",
+              "crm_cc_eng", "crm_cc_slot", "crm_cc_block", "crm_cc_of", "crm_cc_val", "crm_cc_out", "crm_echo_note", "crm_echo_hit",
               # cr_engine.c's chord naming (display only: the screen's snapshot and the UI, never a voice; HISTORY 3y318)
               "crx_str", "crx_cat", "crx_app", "crx_figure", "crx_name_std", "cr_chord_name", "crx_degree",
               "cr_chord_numeral", "cr_chord_solfege", "cr_note_name", "crx_recog_at", "crx_recog", "cr_chord_recognise",

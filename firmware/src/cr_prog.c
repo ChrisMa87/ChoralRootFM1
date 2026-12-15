@@ -86,11 +86,17 @@ int crp_valid(const uint8_t *b, uint32_t n)
 #define CRPG_FAC_N 10u
 #define CRPG_FAC_KEYS 8u
 #define CRPG_FAC_BASE 48u
-static const char CRPG_FAC_NAME[CRPG_FAC_N][CRPG_NAME + 1u] = {
+#ifndef RES2_PRESET
+#define RES2_PRESET
+#endif
+#ifndef CR_RES2_GONE
+#define CR_RES2_GONE(p) 0
+#endif
+static const char CRPG_FAC_NAME[CRPG_FAC_N][CRPG_NAME + 1u] RES2_PRESET = {
     "Pop Four", "Jazz ii-V-I", "Neo Soul", "Gospel Walk", "Minor Epic", "Dorian Days",
     "Lo-Fi Tape", "Dilla Soul", "Deep House", "Ambient Cin"};
 /* per progression, per key: n, then n notes ascending (the bass 36..47, the upper voices 52..72) */
-static const uint8_t CRPG_FAC[] = {
+static const uint8_t CRPG_FAC[] RES2_PRESET = {
     /* 1 Pop Four: C, G/B, Am, F, C/E, G, Fmaj7, Gsus4 */
     5, 36, 52, 55, 60, 64,   5, 47, 55, 59, 62, 67,   5, 45, 52, 57, 60, 64,   5, 41, 53, 57, 60, 65,
     5, 40, 55, 60, 64, 67,   5, 43, 55, 59, 62, 67,   5, 41, 53, 57, 60, 64,   5, 43, 55, 60, 62, 67,
@@ -133,6 +139,11 @@ uint32_t crp_factory(uint8_t *b)
     b[3] = (uint8_t)(CRPG_MAGIC >> 24);
     b[4] = CRPG_VERSION;
     b[5] = CRPG_N;
+    if (CR_RES2_GONE(CRPG_FAC)) {
+        b[6] = (uint8_t)at;
+        b[7] = (uint8_t)(at >> 8);
+        return at;
+    }
     for (p = 0; p < CRPG_FAC_N; p++) {
         uint8_t *d = b + CRPG_HDR + p * CRPG_DIRENT;
         for (i = 0; i < CRPG_NAME && CRPG_FAC_NAME[p][i]; i++)
