@@ -192,6 +192,7 @@ static void cr_sense_probe_hook(uint32_t col, uint32_t v, uint32_t pressed);
 #define CR_RES2 1
 #define AF_RES2 __attribute__((section(".res2.kern")))
 #define RES2_PRESET __attribute__((section(".res2.preset")))
+#define RES_PRESET_SMK __attribute__((section(".res2.preset")))
 #define RES2_FM6 __attribute__((section(".res2.fm6")))
 #define RES2_DRUM __attribute__((section(".res2.drum")))
 #define CRD_RES RES2_DRUM        /* the drums' six kits (cr_drum_kits.h) */
