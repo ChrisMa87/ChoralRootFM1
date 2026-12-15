@@ -158,7 +158,7 @@ static void cu_op_apply_space_val(int32_t v)
     int32_t dly = v < 22 ? 0 : cu_op_clamp(((v - 22) * 86) / 78, 0, 92);
     int32_t rev = v == 0 && !frz ? 0 : cu_op_clamp(14 + (v * 102) / 100 + (frz * 70) / 100, 0, 127);
     cu_send_set(0, P_CHOR, chor);
-    cu_send_set(0, P_DELAY, dly);
+    cu_send_set(0, P_DLY, dly);
     cu_send_set(0, P_REV, rev);
     xfp[XP_RSIZE] = (int16_t)cu_op_clamp(34 + (v * 90) / 100 + (frz >> 1), 0, 127);
     xfp[XP_RDECAY] = (int16_t)(frz >= 75 ? 127 : cu_op_clamp(24 + (v * 86) / 100 + (frz * 52) / 100, 0, 126));
