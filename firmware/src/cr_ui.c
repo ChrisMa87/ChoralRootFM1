@@ -572,6 +572,9 @@ static void cu_op_reset(void);
 static void cu_op_scene_save(void);
 static void cu_op_scene_next(void);
 static void cu_op_world_step(int32_t s);
+static int cu_op_in_lab(void);
+static int cu_op_home_tap(void);
+static void cu_op_eng_step(int32_t s);
 static void cu_op_midi_poll(void);
 
 static struct {
@@ -4103,6 +4106,10 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
             cu_edit_open(0);
         break;
     case BT_SAVE:                                 /* naming and saving the sound (on a bass page: the bass) */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu_layer() && !cu.opt_open && cu_op_in_lab()) {
+            cu_op_scene_save();                   /* OP-1 LAB world: 1-tap SAVE locks active Scene A..D! */
+            break;
+        }
         if (cu.page == PG_SAVE && ce.del_ask)
             ce.del_ask = 0;                       /* "delete?": no */
         else if (cu.page == PG_SAVE && !ce.save_step && ce.save_choice >= CU_SAVE_FAV)
@@ -4186,6 +4193,8 @@ static void cu_home_tap(void)
     }
     if (cu.lock || cu.opt_open || cu.page)
         cu_close_all();
+    else if (cs.view == V_PLAY && cu_op_home_tap())
+        return;                                   /* OP-1 Studio OS: 1-tap HOME returns to SYN World first! */
     else if (!cs.view_lock)                       /* home already: the next view, unless the view is locked */
         cs.view = (uint8_t)((cs.view + 1u) % V_N);
 }
@@ -6711,6 +6720,10 @@ static void cu_knob(uint32_t role, int32_t s)
                  (unsigned)cu_send_pct(cu_send(0, CU_FX[cs.fx_sel].send)));
         break;
     case EN_PRESET:                                /* the chord part's engine's pool, wrapping */
+        if (cs.view == V_PLAY && cu_op_in_lab()) {
+            cu_op_eng_step(s);                    /* OP-1 LAB world: PRESETS switches Synth Engine directly! */
+            break;
+        }
         {
             uint32_t n = pool_count(trk[CR_PART_CHORD].eng_req % NENGINES);
             if (cuf_n(0, trk[CR_PART_CHORD].eng_req))   /* the favourites filter: the chord part's favourites, wrapping */
@@ -6722,6 +6735,12 @@ static void cu_knob(uint32_t role, int32_t s)
         }
         break;
     case EN_ALGO:                                  /* OFF, then the bass part's engine's pool, wrapping */
+        if (cs.view == V_PLAY && cu_op_in_lab()) {
+            if (!(cr_route.clock_in && crl.ext_on))
+                cu_set_tempo((int32_t)cs.bpm + s);
+            cu_popup_num(cs.bpm, 0, "", "bpm", CR_COL_WHITE, 20, 300, 14);
+            break;
+        }
         {
             int32_t n = (int32_t)pool_count(trk[CR_PART_BASS].eng_req % NENGINES) + 1;
             v = ((int32_t)cs.bass_sound + s % n + n) % n;
@@ -9950,7 +9969,8 @@ static void cr_build_screen(cr_screen_t *s, uint32_t now)
      * them back), or the screensaver: no input (a key, a button,
      * a knob, a MIDI message in) for CR_IDLE_MS, 3 minutes; a loop playing alone does not keep the screen awake, and any
      * input brings the view back at once (docs/INTEGRATION.md, the splash and the screensaver) */
-    if ((!sn->ci.valid && cu.last_input == cu_boot_ms) || now - cu.last_input >= CR_IDLE_MS) {
+    if (((!sn->ci.valid && cu.last_input == cu_boot_ms) && (cs.view != V_PLAY || now - cu_boot_ms < CR_SPLASH_MS)) ||
+        now - cu.last_input >= CR_IDLE_MS) {
         cu_stripes(s);
         cu_dial(s, now);
         return;

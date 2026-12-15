@@ -138,8 +138,9 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
     {
         int32_t is_repeat = (stut >= OP_ST_8 && stut <= OP_ST_64);
         int32_t is_grain = (stut >= OP_ST_HALF && stut <= OP_ST_OCT);
+        int32_t brk_active = (brk != 0u) || (op_dsp.rate_q12 < 4060);
         int32_t tgt_rate = brk ? (brk >= 95u ? 0 : (int32_t)(100u - brk) * 41) : 4096;
-        int32_t want_tape = (is_repeat || is_grain || brk) ? 4096 : 0;
+        int32_t want_tape = (is_repeat || is_grain || brk_active) ? 4096 : 0;
         uint32_t eff_crush = crsh;
         uint32_t sr_div, qshift, dust_prob, wob_depth;
         /* Quarter-note phase step per sample in Q24: (bpm / 60) / 44100 * 2^24 ~= bpm * 6341 */
@@ -201,7 +202,7 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
             /* 1. Feed micro-tape ring at FS/3 while not frozen in stutter/brake */
             if (++op_dsp.dec_cnt >= 3u) {
                 op_dsp.dec_cnt = 0;
-                if (!is_repeat && !brk) {
+                if (!is_repeat && !brk_active) {
                     op_tape_buf[op_dsp.wpos & OP_TAPE_MASK] = op_dsp_sat16((l + r) >> 3);
                     op_dsp.wpos = (op_dsp.wpos + 1u) & OP_TAPE_MASK;
                 }
@@ -221,10 +222,10 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                 else if (dw < 0) op_dsp.wet_q12 += (dw - 63) >> 6;
             }
 
-            /* 3. Tape-Head FX: Micro-Stutter, Dual-Head HALF / REV / OCT+, or Vinyl Motor Brake */
+            /* 3. Tape-Head FX: Micro-Stutter, Dual-Head HALF / REV / OCT+, or Vinyl Motor Brake (incl. spin-up!) */
             if (op_dsp.wet_q12 > 8) {
-                int32_t tl = 0, tr = 0;
-                if (brk) {
+                int32_t tl = l, tr = r;
+                if (brk_active) {
                     uint32_t step = (uint32_t)((op_dsp.rate_q12 * 1365) >> 12);
                     int32_t s = op_tape_rd(op_dsp.rpos_q12);
                     if (op_dsp.rate_q12 < 512)
@@ -288,9 +289,9 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                         tr = (tr * 174 + r * 82) >> 8;
                     }
                 } else {
-                    /* Smooth tail decay when releasing tape mode */
-                    tl = op_dsp.lp_l;
-                    tr = op_dsp.lp_r;
+                    /* Click-free release crossfade directly into dry signal */
+                    tl = l;
+                    tr = r;
                 }
                 {
                     int32_t w = op_dsp.wet_q12, dw = 4096 - w;

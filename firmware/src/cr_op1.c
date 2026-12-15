@@ -92,6 +92,7 @@ static struct {
     uint32_t rng;            /* xorshift32 PRNG */
     uint32_t last_chord_sig; /* detect chord changes for hit impulse */
     int8_t last_perf_pos;    /* detect arp step for hit impulse */
+    uint8_t last_beat;       /* detect drum/loop beat for automatic toy dance */
     uint8_t init_done;
 } cu_op;
 
@@ -174,7 +175,7 @@ static int cu_op_active(void)
 {
     cu_op_init();
     if (cs.view == V_PLAY)
-        return cu_op.kmode != OP_KMODE_PLAY;
+        return 1;
     return cu_op.sculpt_on != 0u;
 }
 
@@ -472,6 +473,50 @@ static void cu_op_world_step(int32_t s)
     cu_hot.until = 0;
 }
 
+static int cu_op_in_lab(void)
+{
+    cu_op_init();
+    return cu_op.kmode == OP_KMODE_LAB;
+}
+
+static int cu_op_home_tap(void)
+{
+    cu_op_init();
+    if (cu_op.kmode != OP_KMODE_SCULPT) {
+        cu_op.kmode = OP_KMODE_SCULPT;
+        cu_op.hit = 180;
+        cu_hot.until = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* Direct zero-combo Synth Engine Switcher on PRESETS knob inside LAB World! */
+static void cu_op_eng_step(int32_t s)
+{
+    uint32_t neng = 0, cur, nxt, e, pos, n;
+    char msg[24];
+    cu_op_init();
+    cu_engine_at(0, &neng);
+    if (!neng)
+        return;
+    cur = (uint32_t)cu_engine_rank(trk[CR_PART_CHORD].eng_req % NENGINES);
+    nxt = (uint32_t)(((int32_t)cur + (s > 0 ? 1 : -1) + (int32_t)neng) % (int32_t)neng);
+    e = cu_engine_at(nxt, 0);
+    cu_pos_sync();
+    n = pool_count(e);
+    pos = cs.pool_pos[0][eng_rank(e)];
+    if (pos >= n)
+        pos = n > 1u ? 1u : 0u;
+    cu_pool_load(0, e, pos);
+    cu_sends_to_fx();
+    cu_op.hit = 220;
+    cu_op.spark = 160;
+    cu_cpy(msg, "ENG \267 ", sizeof msg);
+    cu_cat(msg, ENGINES[e % NENGINES]->name, sizeof msg);
+    cu_message(msg, CR_COL_BLUE);
+}
+
 static void cu_op_knob(uint32_t knob, int32_t s)
 {
     int32_t step, nv;
@@ -526,8 +571,42 @@ static void cu_op_knob(uint32_t knob, int32_t s)
             cu_op_apply_vibe((uint32_t)(((int32_t)cu_op.vibe + (s > 0 ? 1 : 9)) % 10), 0);
         } else {
             if (s > 0) cu_op_dice();
-            else cu_op_reset();
+            else cu_op_spark();
         }
+        cu_hot_set(CU_HOT_OP1, knob);
+        return;
+    }
+
+    if (cs.view == V_PLAY && cu_op.kmode == OP_KMODE_PLAY) {
+        if (knob == 0u) {
+            cr_post(CRE_VOICING, 0, 0, s);
+        } else if (knob == 1u) {
+            int32_t cur = cs.perform_on ? (int32_t)(cs.perf_sel % 7u) + 1 : 0;
+            nv = cu_op_clamp(cur + (s > 0 ? 1 : -1), 0, 7);
+            if (nv == 0) {
+                if (cs.perform_on) cu_perf_toggle();
+            } else {
+                cu_perf_pick((uint32_t)(nv - 1));
+                if (!cs.perform_on) cu_perf_toggle();
+            }
+        } else if (knob == 2u) {
+            if (!cs.perform_on) cu_perf_toggle();
+            cu_param_turn(0, cu_perf_mode(0), CU_PERF_MAIN[cu_perf_mode(0)], s, 0);
+        } else {
+            if (!cs.bass_on) {
+                if (s > 0) {
+                    if (!cs.bass_sound) cs.bass_sound = (uint16_t)(cu_part_pos(1) + 1u);
+                    cs.bass_on = 1;
+                    cr_post(CRE_BASS, 0, 0, 1);
+                }
+            } else if (s < 0 && cr_snap.bass_voicing <= -2) {
+                cs.bass_on = 0;
+                cr_post(CRE_BASS, 0, 0, 0);
+            } else {
+                cr_post(CRE_BASS_VOICING, 0, 0, s);
+            }
+        }
+        cu_op.hit = 150;
         cu_hot_set(CU_HOT_OP1, knob);
         return;
     }
@@ -800,6 +879,21 @@ static void cu_op_tick(uint32_t now)
         cu_op.hit = 190;
     cu_op.last_perf_pos = (int8_t)sn->perf_pos;
 
+    /* Automatic Beat-Bounce synced to ChoralRoot Looper & Drum Machine! */
+    {
+        uint8_t bt = (uint8_t)(sn->lbeat & 15u);
+        int run = (sn->lstate == CRL_PLAYING || sn->lcap == CRL_CAP_REC || sn->lcap == CRL_CAP_OD);
+#if CR_DRUMS
+        if (crl.drum_run) {
+            run = 1;
+            if (crd_now) bt = (uint8_t)((crd_now - 1u) >> 3);
+        }
+#endif
+        if (run && bt != cu_op.last_beat && cu_op.hit < 150u)
+            cu_op.hit = 150u;
+        cu_op.last_beat = bt;
+    }
+
     if (cu_op.hit) {
         uint32_t dec = dt / 2u;
         cu_op.hit = cu_op.hit > dec ? (uint8_t)(cu_op.hit - dec) : 0u;
@@ -848,14 +942,33 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                           : -1);
     cu_scope(s);
 
-    /* Crisp OP-1 Header: Active Toy + Engine/Preset on right */
-    cu_cpy(s->mid, "OP-1 \267 ", sizeof s->mid);
-    cu_cat(s->mid, OP_TOY_NAME[cu_op.toy % OP_TOY_N], sizeof s->mid);
-    s->mid_col = OP_TOY_COL[cu_op.toy % OP_TOY_N];
+    /* Crisp OP-1 Header: Active Engine + Toy on left, Preset Name on right */
+    {
+        const char *en = ENGINES[trk[CR_PART_CHORD].eng_req % NENGINES]->name;
+        cu_cpy(s->title, en, sizeof s->title);
+        cu_cpy(s->mid, en, sizeof s->mid);
+        cu_cat(s->mid, " \267 ", sizeof s->mid);
+        cu_cat(s->mid, OP_TOY_NAME[cu_op.toy % OP_TOY_N], sizeof s->mid);
+        s->mid_col = OP_TOY_COL[cu_op.toy % OP_TOY_N];
+    }
     cu_cpy(s->right, psnd[0].name, sizeof s->right);
     s->right_col = CR_COL_MID;
     if (!CR_RES2_GONE(OP_VIBES))
         cu_cpy(s->sub, OP_VIBES[cu_op.vibe % 10u].name, sizeof s->sub);
+    if (cs.key_on) {
+        cu_cpy(s->label, CU_NOTE[cs.tonic % 12u], sizeof s->label);
+        cu_cat(s->label, " ", sizeof s->label);
+        cu_cat(s->label, cr_scale_name(cs.scale), sizeof s->label);
+    } else {
+        cu_cpy(s->label, "FREE KEY", sizeof s->label);
+    }
+    /* Pack live ChoralRoot Looper 4-Track Tape telemetry (0 extra struct bytes!) */
+    s->lm_ed = sn->lstate;
+    s->lm_bar = sn->lcap;
+    s->lm_nlane = sn->lnlayers;
+    s->lm_steps = (uint8_t)(sn->lring > 255u ? 255u : sn->lring);
+    s->lm_bars = (uint8_t)(sn->lbar > 99u ? 99u : sn->lbar);
+    s->lm_beats = (uint8_t)(sn->lbeat > 9u ? 9u : sn->lbeat);
 
     /* Pack visualizer, 5-World Mode, Tape-Head FX, LFO & Stereo VU telemetry (0 extra struct bytes!) */
     s->wv[0] = cu_op.toy;
@@ -976,7 +1089,9 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
         }
         cu_hot_row(s, CU_HOT_OP1);
     } else {
-        char b[12];
+        char b[12], pv[8], psub[12];
+        uint32_t pm = cu_perf_mode(0);
+        int32_t pp = CU_PERF_MAIN[pm];
         cr_cell_t *c0 = &s->cell[0][0], *c1 = &s->cell[0][1], *c2 = &s->cell[0][2], *c3 = &s->cell[0][3];
         c0->flags = c1->flags = c2->flags = c3->flags = CR_CF_ON | CR_CF_PCT;
         c0->glyph = CR_G_SHIFT;
@@ -985,20 +1100,34 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
         cu_cpy(c0->value, sn->voicing ? b : "0", sizeof c0->value);
         c0->pct = (uint8_t)((uint32_t)(sn->voicing + 12) * 255u / 24u);
 
-        c1->glyph = CR_G_BAR;
-        cu_cpy(c1->label, "BASS", sizeof c1->label);
-        cu_int(b, sn->bass_voicing, 1, sizeof b);
-        cu_cpy(c1->value, sn->bass_voicing ? b : "0", sizeof c1->value);
-        c1->pct = (uint8_t)((uint32_t)(sn->bass_voicing + 2) * 255u / 6u);
+        c1->glyph = CR_G_ARROW;
+        cu_cpy(c1->label, "MODE", sizeof c1->label);
+        cu_cpy(c1->value, cs.perform_on ? CU_PERF[cs.perf_sel % 7u].short_name : "off", sizeof c1->value);
+        c1->pct = (uint8_t)(cs.perform_on ? ((cs.perf_sel % 7u) + 1u) * 36u : 0u);
 
-        c2->glyph = CR_G_ARROW;
-        cu_cpy(c2->label, "PERF", sizeof c2->label);
-        cu_cpy(c2->value, sn->perform_on ? CU_PERF[cu_pf_sel(0)].short_name : "off", sizeof c2->value);
-        c2->pct = (uint8_t)(sn->perform_on ? 192u : 0u);
+        c2->glyph = CR_G_ECHOES;
+        cu_cpy(c2->label, "RATE", sizeof c2->label);
+        if (pp >= 0) {
+            int32_t v = cu_pf_par(0)[pm][pp];
+            int32_t span = CU_PAR[pp].max - CU_PAR[pp].min;
+            cu_param_text((uint32_t)pp, v, pv, psub);
+            cu_cpy(c2->value, (pp == CR_P_DIV || pp == CR_P_DIR) ? psub : pv, sizeof c2->value);
+            c2->pct = span > 0 ? (uint8_t)((uint32_t)(v - CU_PAR[pp].min) * 255u / (uint32_t)span) : 128u;
+        } else {
+            cu_cpy(c2->value, "-", sizeof c2->value);
+        }
+        c2->pct2 = 200u;
 
-        c3->glyph = CR_G_MIX;
-        cu_cpy(c3->label, CU_FX[cs.fx_sel].name, sizeof c3->label);
-        cu_op_pct_text(c3->value, sizeof c3->value, cu_send_pct(cu_send(0, CU_FX[cs.fx_sel].send)));
-        c3->pct = (uint8_t)((uint32_t)cu_send(0, CU_FX[cs.fx_sel].send) * 255u / 127u);
+        c3->glyph = CR_G_BAR;
+        cu_cpy(c3->label, "BASS", sizeof c3->label);
+        if (!cs.bass_on) {
+            cu_cpy(c3->value, "off", sizeof c3->value);
+            c3->pct = 0;
+        } else {
+            cu_int(b, sn->bass_voicing, 1, sizeof b);
+            cu_cpy(c3->value, sn->bass_voicing ? b : "0", sizeof c3->value);
+            c3->pct = (uint8_t)((uint32_t)(sn->bass_voicing + 2) * 255u / 6u);
+        }
+        cu_hot_row(s, CU_HOT_OP1);
     }
 }
