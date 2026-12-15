@@ -44,7 +44,7 @@ LOCAL_INTER = os.path.expanduser("~/Library/Fonts/Inter.ttc")   # 4.001: 0 Regul
 # printed them, a sound's name cannot hold them (cr_name.c CN_SET; the stores keep ASCII 32..126), 5.1 KB of flash
 EXTRAS = [0xB0, 0xB7, 0x2026]           # deg . (Latin-1), ...
 CODE = {0x2026: 0x85}                  # characters outside Latin-1 -> their one-byte code in the firmware
-PHASES, PHASES_L = 4, 2                # horizontal phases per glyph (aa_raster.raster_font): S M, L
+PHASES, PHASES_L = 2, 2                # OP-1 Studio OS: 2 horizontal subpixel phases (0.5 px AA, ~7.7 KB XIP + ~5.8 KB RES saved)
 # faces stored Huffman-coded (--huff): M and L. S, the most drawn and the least compressible (-15 %), stays
 # 2 px per byte, so the labels draw at full speed
 HUFF = [("M", "L")]
