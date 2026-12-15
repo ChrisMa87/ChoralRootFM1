@@ -276,6 +276,10 @@ static int kn_list(const param_desc_t *d)
     uint32_t k = 0, n = (uint32_t)(d->max - d->min + 1);
     if (d->fmt == F_ENUM || d->fmt == F_ONOFF || d->fmt == F_NOTE)
         return 1;
+#if FELUCCA_QUAD
+    if (d->names == N_QUAD_RA_TAG)
+        return 1;
+#endif
     if (!d->names || d->max < d->min)
         return 0;
     while (d->names[k])

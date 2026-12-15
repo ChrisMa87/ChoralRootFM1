@@ -344,6 +344,13 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
             str_cpy(val, va_mpos_str(v), 6);
         }
 #endif
+#if FELUCCA_QUAD
+        else if (d->names == N_QUAD_RA_TAG) {
+            static const param_desc_t D_QRA = {"", F_FIX2, 0, 1600, 0, 0, 0};
+            param_format(&D_QRA, (clamp(v, 0, 63) + 1) * 25, val, unit);
+            return;
+        }
+#endif
         else if (d->names) {                          /* F_INT with a 0-terminated name list: the range */
             uint32_t k = 0;                           /* split evenly over the names (engine desc hooks) */
             while (d->names[k])

@@ -2588,13 +2588,10 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
         } else if (s->kr_band == 7u) {
             cr_op_key_stage(s);
         } else {
-            if (s->kr_band == 1u || s->kr_band == 3u)
+            if (s->kr_band == 3u)
                 cr_op_box(6, CR_PY0 + 2, 228, ry - CR_PY0 - 4, 6, 2, T_SURF);
             if (s->label[0]) cr_text_fit(P8(12), P8(CR_PY0 + 15), s->label, 11, 0, CR_L, T_DIM, T_BG, P8(216));
-            if (s->kr_band == 1u) {                  /* the keyboard (KEY): the 224 px strip, <= 56 px tall, centred */
-                int32_t avail = ry - CR_PY0 - 20 - 6, kh = avail < 56 ? avail : 56;
-                cr_keyboard(s, CR_PY0 + 20 + (avail - kh) / 2, kh);
-            } else if (s->kr_band == 3u && n > 0) {  /* a vertical picker (KEY page 3): the neighbours above / below + 12 pads */
+            if (s->kr_band == 3u && n > 0) {  /* a vertical picker (KEY page 3): the neighbours above / below + 12 pads */
                 int32_t y0 = P8(CR_PY0 + 20), y1 = P8(ry - 18), mid = (y0 + y1) / 2, bh = 27 * 282;
                 int32_t vt = mid - bh / 2, vb = mid + bh / 2, vbase = vt + bh * 4 / 5, pi;
                 uint32_t pmask = (uint32_t)s->wv[12] | ((uint32_t)s->wv[13] << 8);
