@@ -351,6 +351,21 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
             return;
         }
 #endif
+        else if (d->names == N_FM6_ALG_TAG) {
+            if (v <= 0) str_cpy(val, "PAT", 6);
+            else fmt_int(val, clamp(v, 1, 32));
+        } else if (d->names == N_FM6D_ALG_TAG) {
+            fmt_int(val, clamp(v, 0, 31) + 1);
+        } else if (d->names == N_FM6D_CRS_TAG) {
+            if (v <= 0) str_cpy(val, "0.5", 6);
+            else fmt_int(val, clamp(v, 0, 31));
+        } else if (d->names == N_FM6D_FIX_TAG) {
+            str_cpy(val, N_FM6D_FIX4[clamp(v, 0, 31) & 3], 6);
+        } else if (d->names == N_FM6_PATCH_TAG) {
+            int32_t k = clamp(v, 0, FM6_NSLOT - 1);
+            val[0] = k < 24 ? 'F' : 'B';
+            fmt_int(val + 1, k < 24 ? k + 1 : k - 23);
+        }
         else if (d->names) {                          /* F_INT with a 0-terminated name list: the range */
             uint32_t k = 0;                           /* split evenly over the names (engine desc hooks) */
             while (d->names[k])

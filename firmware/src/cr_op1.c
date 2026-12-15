@@ -350,33 +350,20 @@ static uint8_t cu_op_env_get(uint32_t k)
     static const uint8_t PID[4] = {P_ATK, P_DEC, P_SUS, P_REL};
     const track_t *t = &trk[CR_PART_CHORD];
     uint32_t e = t->eng_req % NENGINES;
-    int32_t v = 0;
+    const eng_deep_t *dp = ENGINES[e]->deep;
+    int32_t v, pg = e == ENGI_VA ? 10 : e == ENGI_PROPHET ? 7 : e == ENGI_QUAD ? 12 : -1;
     k &= 3u;
-#if FELUCCA_VA
-    if (e == ENGI_VA) {
-        v = ENGINES[ENGI_VA]->deep->get(t, 10u, k);
+    if (pg >= 0 && dp && dp->get) {
+        v = dp->get(t, (uint32_t)pg, k);
         return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
     }
-#endif
-#if FELUCCA_PROPHET
-    if (e == ENGI_PROPHET) {
-        v = ENGINES[ENGI_PROPHET]->deep->get(t, 7u, k);
-        return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
-    }
-#endif
-#if FELUCCA_QUAD
-    if (e == ENGI_QUAD) {
-        v = ENGINES[ENGI_QUAD]->deep->get(t, 12u, k);
-        return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
-    }
-#endif
-    if (e == ENGI_FM6) {
-        v = ENGINES[ENGI_FM6]->deep->get(t, k == 2u ? 20u : 19u, k);
+    if (e == ENGI_FM6 && dp && dp->get) {
+        v = dp->get(t, k == 2u ? 20u : 19u, k);
         return (uint8_t)cu_op_clamp(k == 2u ? (v * 100) / 99 : ((99 - v) * 100) / 80, 0, 100);
     }
 #if FELUCCA_CZ
-    if (e == ENGI_CZ) {
-        v = ENGINES[ENGI_CZ]->deep->get(t, k == 2u ? 16u : 15u, k == 2u ? 1u : k);
+    if (e == ENGI_CZ && dp && dp->get) {
+        v = dp->get(t, k == 2u ? 16u : 15u, k == 2u ? 1u : k);
         return (uint8_t)cu_op_clamp(k == 2u ? (v * 100) / 99 : ((99 - v) * 100) / 76, 0, 100);
     }
 #endif
@@ -388,52 +375,41 @@ static void cu_op_env_set(uint32_t k, int32_t pct)
     static const uint8_t PID[4] = {P_ATK, P_DEC, P_SUS, P_REL};
     track_t *t = &trk[CR_PART_CHORD];
     uint32_t e = t->eng_req % NENGINES;
-    int32_t v127;
+    const eng_deep_t *dp = ENGINES[e]->deep;
+    int32_t v127, pg = e == ENGI_VA ? 10 : e == ENGI_PROPHET ? 7 : e == ENGI_QUAD ? 12 : -1;
     k &= 3u;
     pct = cu_op_clamp(pct, 0, 100);
     v127 = (pct * 127 + 50) / 100;
-#if FELUCCA_VA
-    if (e == ENGI_VA) {
-        ENGINES[ENGI_VA]->deep->set(t, 10u, k, v127);
+    if (pg >= 0 && dp && dp->set) {
+        if (e == ENGI_QUAD && (k == 1u || k == 3u) && v127 > 126)
+            v127 = 126;
+        dp->set(t, (uint32_t)pg, k, v127);
+        if (e == ENGI_PROPHET && k == 3u && v127 > 0)
+            dp->set(t, 8u, 1u, 1);
         return;
     }
-#endif
-#if FELUCCA_PROPHET
-    if (e == ENGI_PROPHET) {
-        ENGINES[ENGI_PROPHET]->deep->set(t, 7u, k, v127);
-        if (k == 3u && v127 > 0)
-            ENGINES[ENGI_PROPHET]->deep->set(t, 8u, 1u, 1);
-        return;
-    }
-#endif
-#if FELUCCA_QUAD
-    if (e == ENGI_QUAD) {
-        ENGINES[ENGI_QUAD]->deep->set(t, 12u, k, (k == 1u || k == 3u) && v127 > 126 ? 126 : v127);
-        return;
-    }
-#endif
-    if (e == ENGI_FM6) {
+    if (e == ENGI_FM6 && dp && dp->set) {
         uint32_t op;
         for (op = 0; op < 6u; op++) {
-            uint32_t pg = 19u + op * 2u;
-            if (k == 2u) ENGINES[ENGI_FM6]->deep->set(t, pg + 1u, 2u, (pct * 99) / 100);
-            else ENGINES[ENGI_FM6]->deep->set(t, pg, k, 99 - (pct * (k == 3u ? 82 : 79)) / 100);
+            uint32_t mpg = 19u + op * 2u;
+            if (k == 2u) dp->set(t, mpg + 1u, 2u, (pct * 99) / 100);
+            else dp->set(t, mpg, k, 99 - (pct * (k == 3u ? 82 : 79)) / 100);
         }
         return;
     }
 #if FELUCCA_CZ
-    if (e == ENGI_CZ) {
+    if (e == ENGI_CZ && dp && dp->set) {
         uint32_t ln;
         for (ln = 0; ln < 2u; ln++) {
-            uint32_t pg = ln ? 30u : 15u;
+            uint32_t cpg = ln ? 30u : 15u;
             if (k == 2u) {
-                ENGINES[ENGI_CZ]->deep->set(t, pg + 1u, 1u, (pct * 99) / 100);
+                dp->set(t, cpg + 1u, 1u, (pct * 99) / 100);
             } else if (k == 3u) {
                 int32_t r = 99 - (pct * 78) / 100;
-                ENGINES[ENGI_CZ]->deep->set(t, pg, 2u, r);
-                ENGINES[ENGI_CZ]->deep->set(t, pg, 3u, r);
+                dp->set(t, cpg, 2u, r);
+                dp->set(t, cpg, 3u, r);
             } else {
-                ENGINES[ENGI_CZ]->deep->set(t, pg, k, 99 - (pct * 74) / 100);
+                dp->set(t, cpg, k, 99 - (pct * 74) / 100);
             }
         }
         return;
@@ -1347,7 +1323,6 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             cu_cpy(c->label, OP_MAC_NAME[k], sizeof c->label);
             cu_op_pct_text(c->value, sizeof c->value, cu_op.eff[k]);
         }
-        cu_hot_row(s, CU_HOT_OP1);
     } else if (cu_op.kmode == OP_KMODE_ENV) {
         static const uint8_t EGLYPHS[4] = {CR_G_ARROW, CR_G_BAR, CR_G_BAR, CR_G_TAIL};
         for (k = 0; k < 4u; k++) {
@@ -1359,7 +1334,6 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             cu_cpy(c->label, OP_ENV_NAME[k], sizeof c->label);
             cu_op_pct_text(c->value, sizeof c->value, ev);
         }
-        cu_hot_row(s, CU_HOT_OP1);
     } else if (cu_op.kmode == OP_KMODE_PUNCH) {
         static const uint8_t PGLYPHS[4] = {CR_G_STEPS, CR_G_TAIL, CR_G_NOISE, CR_G_MOON};
         for (k = 0; k < 4u; k++) {
@@ -1385,7 +1359,6 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                 cu_op_pct_text(c->value, sizeof c->value, cu_op.p[2]);
             }
         }
-        cu_hot_row(s, CU_HOT_OP1);
     } else if (cu_op.kmode == OP_KMODE_MOTION) {
         static const uint8_t LGLYPHS[4] = {CR_G_SYNC, CR_G_LFO, CR_G_WAVE, CR_G_ARROW};
         for (k = 0; k < 4u; k++) {
@@ -1408,7 +1381,6 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                 cu_cpy(c->value, OP_LDEST_TXT[cu_op.lfo[3] > 5u ? 5u : cu_op.lfo[3]], sizeof c->value);
             }
         }
-        cu_hot_row(s, CU_HOT_OP1);
     } else if (cu_op.kmode == OP_KMODE_LAB) {
         static const uint8_t BGLYPHS[4] = {CR_G_DOTS, CR_G_MORPH, CR_G_MOON, CR_G_ARROW};
         char sb[4] = {'A', 0, 0, 0};
@@ -1433,7 +1405,6 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                 cu_cpy(c->value, cu_op.undo_ok ? "UNDO" : "ROLL", sizeof c->value);
             }
         }
-        cu_hot_row(s, CU_HOT_OP1);
     } else {
         char b[12], pv[8], psub[12];
         uint32_t pm = cu_perf_mode(0);
@@ -1474,6 +1445,6 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             cu_cpy(c3->value, sn->bass_voicing ? b : "0", sizeof c3->value);
             c3->pct = (uint8_t)((uint32_t)(sn->bass_voicing + 2) * 255u / 6u);
         }
-        cu_hot_row(s, CU_HOT_OP1);
     }
+    cu_hot_row(s, CU_HOT_OP1);
 }

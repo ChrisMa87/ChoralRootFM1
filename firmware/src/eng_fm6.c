@@ -1113,15 +1113,8 @@ static void fm6_sx_byte(uint8_t b)
 }
 
 /* --------------------------------------------------------- the engine --- */
-static const char *const N_FM6_ALG[] = {"PAT", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
-                                        "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25",
-                                        "26", "27", "28", "29", "30", "31", "32", 0};
-static const char *const N_FM6_PATCH[] = {
-    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17",
-    "F18", "F19", "F20", "F21", "F22", "F23", "F24",
-    "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "B11", "B12", "B13", "B14", "B15", "B16", "B17",
-    "B18", "B19", "B20", "B21", "B22", "B23", "B24", "B25", "B26", "B27", "B28", "B29", "B30", "B31", "B32", 0};
-_Static_assert(NELEM(N_FM6_PATCH) == FM6_NSLOT + 1u, "a PTCH name per slot");
+static const char *const N_FM6_ALG_TAG[2] = {"FA", 0};
+static const char *const N_FM6_PATCH_TAG[2] = {"FP", 0};
 
 /* {ALG, FB, MLVL, MRAT, MEG, VMOD, DTUN, PTCH}: F1..F8 (Felucca's) as they are, DTUN on the pad; F9..F24
  * (Melodee's) as they are */
@@ -1289,16 +1282,10 @@ static void fm6_blob_preset(track_t *t, uint32_t k)       /* factory preset k: i
  * Every value is the DX7's (0..99 and so on); the eight EDIT macros stay on top (neutral at 0). get / set run in the
  * main loop: a set is an edit of the patch (fm6_put_patch: the sounding notes follow, TRANSPOSE stops them) or of the
  * function settings. No matrix destination (mod_dst -1: "not modulatable") */
-static const char *const N_FM6D_ALG[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
-                                         "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                                         "29", "30", "31", "32", 0};
-static const char *const N_FM6D_CRS[] = {"0.5", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
-                                         "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26",
-                                         "27", "28", "29", "30", "31", 0};
-#define FM6D_FIX4 "1Hz", "10Hz", "100Hz", "1kHz"
-static const char *const N_FM6D_FIX[] = {FM6D_FIX4, FM6D_FIX4, FM6D_FIX4, FM6D_FIX4, FM6D_FIX4, FM6D_FIX4, FM6D_FIX4,
-                                         FM6D_FIX4, 0};
-#undef FM6D_FIX4
+static const char *const N_FM6D_ALG_TAG[2] = {"FD", 0};
+static const char *const N_FM6D_CRS_TAG[2] = {"FC", 0};
+static const char *const N_FM6D_FIX_TAG[2] = {"FX", 0};
+static const char *const N_FM6D_FIX4[4] = {"1Hz", "10Hz", "100Hz", "1kHz"};
 static const char *const N_FM6D_MODE[] = {"RATIO", "FIXED"};
 #define FM6D_CRV(l) l "/-L", l "/-E", l "/+E", l "/+L"
 static const char *const N_FM6D_CRV[] = {FM6D_CRV("-L"), FM6D_CRV("-E"), FM6D_CRV("+E"), FM6D_CRV("+L")};
@@ -1310,7 +1297,7 @@ static const char *const N_FM6D_DST[] = {"-", "P", "A", "PA", "E", "PE", "AE", "
 #define FD_(l, f, mn, mx, df) {l, f, mn, mx, df, 0, 0}
 #define FD_N(l, f, mx, df, n) {l, f, 0, mx, df, n, 0}
 #define FD_NONE {0, 0, 0, 0, 0, 0, 0}
-#define FD_OP {FD_("LEVEL", F_INT, 0, 99, 99), FD_N("COARSE", F_INT, 31, 1, N_FM6D_CRS), FD_("FINE", F_INT, 0, 99, 0), \
+#define FD_OP {FD_("LEVEL", F_INT, 0, 99, 99), FD_N("COARSE", F_INT, 31, 1, N_FM6D_CRS_TAG), FD_("FINE", F_INT, 0, 99, 0), \
                FD_("DETUNE", F_OFS, 0, 14, 7)}
 #define FD_OPX {FD_N("MODE", F_ENUM, 1, 0, N_FM6D_MODE), FD_("VSENS", F_INT, 0, 7, 0), FD_("AMS", F_INT, 0, 3, 0), \
                 FD_("RSCL", F_INT, 0, 7, 0)}
@@ -1325,7 +1312,7 @@ static const eng_page_t FM6_PAGES[] = {
     {"OP 1+", FD_OPX}, {"OP 2+", FD_OPX}, {"OP 3+", FD_OPX}, {"OP 4+", FD_OPX}, {"OP 5+", FD_OPX}, {"OP 6+", FD_OPX},
     {"SCALE 1", FD_SCL}, {"SCALE 2", FD_SCL}, {"SCALE 3", FD_SCL}, {"SCALE 4", FD_SCL}, {"SCALE 5", FD_SCL},
     {"SCALE 6", FD_SCL},
-    {"ALGO", {FD_N("ALG", F_INT, 31, 0, N_FM6D_ALG), FD_("FB", F_INT, 0, 7, 0),                         /* 18 FILTER */
+    {"ALGO", {FD_N("ALG", F_INT, 31, 0, N_FM6D_ALG_TAG), FD_("FB", F_INT, 0, 7, 0),                         /* 18 FILTER */
               {"TRNSP", F_OFS, 0, 48, 24, 0, "st"}, FD_("OSYNC", F_ONOFF, 0, 1, 1)}},
     {"ENV 1", FD_R(99)}, {"ENV 1+", FD_L(99, 0)}, {"ENV 2", FD_R(99)}, {"ENV 2+", FD_L(99, 0)},          /* 19 ENV */
     {"ENV 3", FD_R(99)}, {"ENV 3+", FD_L(99, 0)}, {"ENV 4", FD_R(99)}, {"ENV 4+", FD_L(99, 0)},
@@ -1444,7 +1431,7 @@ static void fm6_dset(track_t *t, uint32_t page, uint32_t col, int32_t val)
 /* COARSE of an operator in FIXED mode: the frequency's decade (1 Hz .. 1 kHz) */
 static const param_desc_t *fm6_ddesc(const track_t *t, uint32_t page, uint32_t col)
 {
-    static const param_desc_t FIX = {"COARSE", F_INT, 0, 31, 1, N_FM6D_FIX, 0};
+    static const param_desc_t FIX = {"COARSE", F_INT, 0, 31, 1, N_FM6D_FIX_TAG, 0};
     uint32_t tr = (uint32_t)(t - trk);
     if (page >= FM6_PG_OPX || col != 1u || tr >= NTRK)
         return 0;
@@ -1477,14 +1464,14 @@ static const engine_t ENG_FM6 = {
     .name = "FM6",
     .page_title = {"OPS", "PATCH"},
     .edit = {
-        {"ALG", F_INT, 0, 32, 0, N_FM6_ALG, 0},
+        {"ALG", F_INT, 0, 32, 0, N_FM6_ALG_TAG, 0},
         {"FB", F_INT, -7, 7, 0, 0, 0},
         {"MLVL", F_BIPCT, -64, 63, 0, 0, 0},
         {"MRAT", F_INT, -16, 16, 0, 0, 0},
         {"MEG", F_BIPCT, -64, 63, 0, 0, 0},
         {"VMOD", F_INT, -7, 7, 0, 0, 0},
         {"DTUN", F_PCT, 0, 127, 0, 0, 0},
-        {"PTCH", F_INT, 0, FM6_NSLOT - 1, 0, N_FM6_PATCH, 0},
+        {"PTCH", F_INT, 0, FM6_NSLOT - 1, 0, N_FM6_PATCH_TAG, 0},
     },
     .presets = FM6_PRESETS,
     .npresets = NELEM(FM6_PRESETS),

@@ -34,7 +34,7 @@ static const char *const N_QUAD_RCB[20] = {
     "14.00", "15.00", "16.00",
     0,
 };
-static const char *const N_QUAD_RA_TAG[1] = {0};
+static const char *const N_QUAD_RA_TAG[2] = {"QR", 0};
 /* N_QUAD_OFS replaced with F_FIX2 formatting in eng_quad.c to reclaim ~2.0 KB XIP flash */
 /* the base-width filter: a one-pole's coefficient (Q16) at 30 Hz x (16000 / 30)^(v / 127) (CUTOFF_HZ's scale) */
 static const uint16_t QUAD_BW_K[128] = {

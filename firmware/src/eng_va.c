@@ -80,7 +80,7 @@ enum { VD_OFF, VD_PITCH, VD_PIT1, VD_LVL1 = VD_PIT1 + 4, VD_SHP1 = VD_LVL1 + 4, 
 static const char *const N_VA_WAVE[] = {"SAW", "SQR", "TRI", "SIN", "PWM", "NOIS"};
 /* name lists of 128 values (a 0-terminated list on an F_INT 0..127 column: params.c names value v names[v]) */
 /* MORPH's position (an oscillator's SHAPE): the waves at 0 24 48 72 96 127, "A>B" between them */
-static const char *const N_VA_MPOS_TAG[1] = {0};
+static const char *const N_VA_MPOS_TAG[2] = {"VM", 0};
 static const char *va_mpos_str(int32_t v)
 {
     static const uint8_t CUT[10] = {4, 21, 28, 45, 52, 69, 76, 93, 100, 124};

@@ -10,7 +10,7 @@
 #define VA_NSYNC 42u             /* LFO SYNC since version 4: a synced RATE is an index into N_VA_SYNC (va_lfo_inc) */
 
 /* FTYPE: the four types at 0 32 64 96, "A>B" between them (127 runs back toward LP) */
-static const char *const N_VA_FTYPE_TAG[1] = {0};
+static const char *const N_VA_FTYPE_TAG[2] = {"VF", 0};
 static const char *va_ftype_str(int32_t v)
 {
     static const char *const N[8] = {"LP", "LP>BP", "BP", "BP>HP", "HP", "HP>NT", "NOTCH", "NT>LP"};
