@@ -3471,8 +3471,6 @@ static void cr_op_tape(const cr_screen_t *s)
             }
         }
     }
-
-    cr_op_sparks(120, 96, spark, s->wv[14]);
 }
 
 static void cr_op_orbit(const cr_screen_t *s)
@@ -3529,9 +3527,6 @@ static void cr_op_orbit(const cr_screen_t *s)
         }
     }
 
-    /* Corner chord readout & note count */
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(52), 22, 72, 4096);
     if (s->n_notes) {
         char nb[8];
         nb[0] = (char)('0' + (s->n_notes % 10u));
@@ -3539,10 +3534,8 @@ static void cr_op_orbit(const cr_screen_t *s)
         nb[2] = 0;
         cr_text(P8(226), P8(48), nb, 13, 1, CR_R, 4096, T_MID, T_BG, 0);
     }
-    if (spark) {
+    if (spark)
         cr_arc(cx * 16, cy * 16, (20 + (int32_t)(255u - spark) * 44 / 255) * 16, 36, 0, 65536u, 0, 0, 0, CR_YELLOW);
-        cr_op_sparks(cx, cy, spark, s->wv[14]);
-    }
 }
 
 static void cr_op_wave(const cr_screen_t *s)
@@ -3620,10 +3613,7 @@ static void cr_op_wave(const cr_screen_t *s)
         }
     }
 
-    /* Chord pill top-left */
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
-    cr_op_sparks(cx, cy, spark, s->wv[14]);
+    /* (chord pill & sparks drawn once in cr_p_playground) */
 }
 
 /* Toy 3: Iconic OP-1 Synth Cow on a Meadow (Tone = Sun height, Morph = Head/Ears, Dirt = Zaps, Space = Clouds) */
@@ -3632,7 +3622,7 @@ static void cr_op_cow(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], blink = s->wv[11], snd = s->wv[12];
+    uint32_t blink = s->wv[11], snd = s->wv[12];
     int32_t hop = (hit * 8) / 255 + (lvl >> 6);
     int32_t suny = 92 - (tone * 42) / 255;
     int32_t cx = 104, cy = 114 - hop;
@@ -3730,10 +3720,6 @@ static void cr_op_cow(const cr_screen_t *s)
             cr_poly(zap, 3, 28, 0, 0, CR_RED);
         }
     }
-
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
-    cr_op_sparks(cx + 16, cy - 8, spark, s->wv[14]);
 }
 
 /* Toy 4: True Fixed-Point 3D Isometric Rotating Wireframe Cube + Inner Crystal */
@@ -3775,7 +3761,7 @@ static void cr_op_prism(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], crush = s->wv[18];
+    uint32_t crush = s->wv[18];
     int32_t cx = 120, cy = 98;
     int32_t sz = 24 + (tone * 12) / 255 + (lvl * 6) / 255 + (hit * 5) / 255;
     int32_t jit = (dirt > 120 ? (dirt - 120) : 0) + (int32_t)(crush >> 1);
@@ -3807,10 +3793,6 @@ static void cr_op_prism(const cr_screen_t *s)
         cr_poly(dpts, 5, 24, 0, 0, CR_YELLOW);
         cr_disc(cx * 16, cy * 16, (4 + (hit >> 6)) * 16, CR_WHITE);
     }
-
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
-    cr_op_sparks(cx, cy, spark, s->wv[14]);
 }
 
 /* Toy 5: OP-1 Endless Mountain Skier (scrolling wireframe peaks, pine trees, carving skier jumping on chord hits!) */
@@ -3819,7 +3801,6 @@ static void cr_op_skier(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9];
     int32_t scroll = (int32_t)((ph >> 7) & 511u);
     int32_t hop = (hit * 14) / 255;
     int32_t carve = ((cr_sin((ph * 2u) & 65535u) * (16 + (morph * 32 / 255))) >> 14);
@@ -3901,10 +3882,6 @@ static void cr_op_skier(const cr_screen_t *s)
         /* Flowing neon scarf reacting to audio level */
         cr_op_seg((sx + lean) * 16, (sy - 6) * 16, (sx - 12 - (lvl >> 4)) * 16, (sy - 10 + (hop >> 1)) * 16, 32, CR_YELLOW);
     }
-
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
-    cr_op_sparks(sx, sy - 6, spark, s->wv[14]);
 }
 
 /* Toy 6: OP-1 3D Rotating DNA Double Helix (harmonic strand twist + racing note energy pulses!) */
@@ -3913,7 +3890,7 @@ static void cr_op_dna(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], i;
+    uint32_t i;
     int32_t cy = 100, amp = 28 + (lvl * 14) / 255 + (hit * 8) / 255;
     uint32_t twist = 2600u + (uint32_t)tone * 22u;
     uint32_t pwave = (255u - (uint32_t)hit) * 15u / 255u;
@@ -3948,10 +3925,6 @@ static void cr_op_dna(const cr_screen_t *s)
             cr_disc((x - jit) * 16, y2 * 16, (hot ? 88 : 60), hot ? CR_YELLOW : CR_NAMED[CR_COL_ORANGE]);
         }
     }
-
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
-    cr_op_sparks(120, cy, spark, s->wv[14]);
 }
 
 /* Toy 7: OP-1 NITRO — 12-Band Graphic Spectrum Bars + Sweeping Filter Curve + Peak Caps */
@@ -3960,7 +3933,7 @@ static void cr_op_nitro(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
     int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], i;
+    uint32_t i;
     int32_t basey = 148, cutx = 24 + (tone * 192) / 255;
     int16_t fcurve[26];
 
@@ -4026,10 +3999,6 @@ static void cr_op_nitro(const cr_screen_t *s)
     }
     cr_poly(fcurve, 13u, 32, 0, 0, CR_WHITE);
     cr_disc(cutx * 16, (74 - (morph * 18 / 140)) * 16, 48, CR_YELLOW);
-
-    if (s->name.root[0])
-        cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
-    cr_op_sparks(cutx, 82, spark, s->wv[14]);
 }
 
 /* Punch-In FX & Living Motion LFO Overlays across ALL 8 OP-1 toys */
@@ -4081,17 +4050,23 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
 
 static void cr_p_playground(const cr_screen_t *s)
 {
-    switch (s->wv[0]) {
-    case 1u: cr_op_orbit(s); break;
-    case 2u: cr_op_wave(s); break;
-    case 3u: cr_op_cow(s); break;
-    case 4u: cr_op_prism(s); break;
-    case 5u: cr_op_skier(s); break;
-    case 6u: cr_op_dna(s); break;
-    case 7u: cr_op_nitro(s); break;
-    default: cr_op_tape(s); break;
+    if (cr_in_strip(28, 168)) {
+        switch (s->wv[0]) {
+        case 1u: cr_op_orbit(s); break;
+        case 2u: cr_op_wave(s); break;
+        case 3u: cr_op_cow(s); break;
+        case 4u: cr_op_prism(s); break;
+        case 5u: cr_op_skier(s); break;
+        case 6u: cr_op_dna(s); break;
+        case 7u: cr_op_nitro(s); break;
+        default: cr_op_tape(s); break;
+        }
+        if (s->wv[0] != 0u && s->name.root[0])
+            cr_name(&s->name, P8(44), P8(50), 20, 72, 4096);
+        if (s->wv[9])
+            cr_op_sparks(120, 98, s->wv[9], s->wv[14]);
+        cr_op_punch_overlay(s);
     }
-    cr_op_punch_overlay(s);
     cr_kr_cells(s, cr_kr_rowy(s), CR_KR_ROW);
 }
 

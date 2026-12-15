@@ -952,6 +952,7 @@ static void p5_factory(uint32_t k,p5_patch_t *p)
 {
     const uint8_t *b=P5_FPACK+k*P5_FACTORY_BYTES;
     uint32_t pos=0,id=P5_FACTORY_ID[k]-1u;
+    if(CR_RES2_GONE(P5_FPACK)){p5_patch_init(p);return;}
     memset(p,0,sizeof *p);
     for(uint32_t i=0;i<P5_RAW_MAX;i++){
         uint32_t v=0;

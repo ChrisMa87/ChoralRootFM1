@@ -152,9 +152,12 @@ def pack(ids, bank):
             pos += width[k]
     rows = lambda v: ["    " + ",".join(map(str, v[i:i + 32])) + "," for i in range(0, len(v), 32)]
     return ([f"#define P5_FACTORY_BYTES {per}u",
-             "static const uint8_t P5_FBASE[133] = {"] + rows(base) + ["};",
-             "static const uint8_t P5_FWIDTH[133] = {"] + rows(width) + ["};",
-             f"static const uint8_t P5_FPACK[{len(data)}] = {{"] + rows(list(data)) + ["};"])
+             "#ifndef RES2_PRESET",
+             "#define RES2_PRESET",
+             "#endif",
+             "static const uint8_t P5_FBASE[133] RES2_PRESET = {"] + rows(base) + ["};",
+             "static const uint8_t P5_FWIDTH[133] RES2_PRESET = {"] + rows(width) + ["};",
+             f"static const uint8_t P5_FPACK[{len(data)}] RES2_PRESET = {{"] + rows(list(data)) + ["};"])
 
 
 def names(patches):
