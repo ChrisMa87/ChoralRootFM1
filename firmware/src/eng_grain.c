@@ -179,7 +179,7 @@ static void grain_mfine_put(int8_t *p, uint32_t k, uint32_t on)
 #define GC_SCAN {"SCAN", F_BIPCT, -64, 63, 12, 0, 0}
 #define GC_CUT {"CUT", F_CUTOFF, 0, 127, 100, 0, 0}
 #define GC_RES {"RES", F_PCT, 0, 127, 20, 0, 0}
-#define GC_FTYPE {"FTYPE", F_INT, 0, 127, 0, N_VA_FTYPE128, 0}
+#define GC_FTYPE {"FTYPE", F_INT, 0, 127, 0, N_VA_FTYPE_TAG, 0}
 #define GC_DRIVE {"DRIVE", F_PCT, 0, 127, 0, 0, 0}
 #define GC_KTRK {"KTRK", F_PCT, 0, 127, 64, 0, 0}
 #define GC_E2ATK {"ATK", F_TIME, 0, 127, 0, 0, 0}

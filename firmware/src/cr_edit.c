@@ -835,6 +835,11 @@ static void ce_cell(const track_t *t, const ce_view_t *vw, ce_ref_t r, cr_cell_t
             m = dd->get(t, r.a + 1u, (uint32_t)k);              /* (an older table: the position is OSC n+'s SHAPE) */
         c->glyph = CR_G_MORPH;
         c->pct = (uint8_t)(clamp(m, 0, 127) * 255 / 127);
+#if FELUCCA_VA
+        if (d->names == N_VA_MPOS_TAG) {
+            cu_cpy(c->value, va_mpos_str(v), sizeof c->value);
+        } else
+#endif
         if (d->fmt == F_INT && d->names && d->max > d->min) {   /* the position's name, whole ("SAW>RMP"; params.c's
                                                                  * F_INT list: n names over the range) */
             uint32_t n = 0;

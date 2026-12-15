@@ -18,10 +18,11 @@
 #define OP_WOB_N 64u
 #define OP_WOB_MASK (OP_WOB_N - 1u)
 
-/* Stutter / Tape-Head Punch-In modes (0..9) */
+/* Stutter / Tape-Head Punch-In modes (0..11) */
 enum {
     OP_ST_OFF, OP_ST_8, OP_ST_16, OP_ST_32, OP_ST_64,
-    OP_ST_PUMP, OP_ST_CHOP, OP_ST_HALF, OP_ST_REV, OP_ST_OCT, OP_ST_N
+    OP_ST_PUMP, OP_ST_CHOP, OP_ST_HALF, OP_ST_REV, OP_ST_OCT,
+    OP_ST_PHONE, OP_ST_SWIRL, OP_ST_N
 };
 
 /* Placed in .bss (RAM has spare room) so POOL keeps >8.8 KB headroom (build check requires >= 8192 B). */
@@ -57,6 +58,7 @@ static struct {
     uint32_t sr_acc;            /* sample-rate decimator accumulator */
     int32_t hold_l, hold_r;     /* held samples */
     int32_t lp_l, lp_r;         /* one-pole tape-head darkener */
+    int32_t hp_l, hp_r;         /* one-pole TELEPHONE highpass */
     int32_t dust_env;           /* vinyl crackle pulse decay */
     uint32_t rng;               /* xorshift32 for vinyl dust */
     int32_t wet_q12;            /* smooth crossfade into tape buffer (0..4096) */
@@ -300,7 +302,7 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                 }
             }
 
-            /* 3b. BPM-synced MPC Sidechain PUMP or 1/16 Rhythmic CHOP */
+            /* 3b. BPM-synced MPC Sidechain PUMP, CHOP, PHONE Bandpass, or Stereo SWIRL */
             op_dsp.pump_ph = (op_dsp.pump_ph + pump_inc) & 0xFFFFFFu;
             if (stut == OP_ST_PUMP) {
                 uint32_t q = op_dsp.pump_ph >> 16;
@@ -316,6 +318,20 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                 l = (l * g) >> 8;
                 r = (r * g) >> 8;
                 op_dsp.pump_env = (uint8_t)g;
+            } else if (stut == OP_ST_PHONE) {
+                int32_t m = (l + r) >> 1;
+                op_dsp.hp_l += (m - op_dsp.hp_l) >> 4;
+                m -= op_dsp.hp_l;
+                op_dsp.lp_l += (m - op_dsp.lp_l) >> 2;
+                m = op_tape_sat(op_dsp.lp_l, 110u);
+                l = r = m;
+                op_dsp.pump_env = 255u;
+            } else if (stut == OP_ST_SWIRL) {
+                int32_t pan = op_tri((op_dsp.pump_ph >> 9) & 65535u);
+                int32_t p3 = (pan * 3) >> 2;
+                l = (l * (4096 - p3)) >> 12;
+                r = (r * (4096 + p3)) >> 12;
+                op_dsp.pump_env = (uint8_t)(128 + (pan >> 5));
             } else {
                 op_dsp.pump_env = 255u;
             }

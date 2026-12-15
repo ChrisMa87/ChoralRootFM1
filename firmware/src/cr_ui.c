@@ -4129,9 +4129,10 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
             cu_edit_open(0);
         break;
     case BT_SAVE:                                 /* naming and saving the sound (on a bass page: the bass) */
-        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu_layer() && !cu.opt_open && cu_op_in_lab()) {
-            cu_op_scene_save();                   /* OP-1 LAB world: 1-tap SAVE locks active Scene A..D! */
-            break;
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+            if (cu_op_in_lab()) { cu_op_scene_save(); break; }
+            if (cu_op_in_env()) { cu_op_env_shape_next(); break; }
+            if (cu_op_in_play()) { cu_latch_toggle(); break; }
         }
         if (cu.page == PG_SAVE && ce.del_ask)
             ce.del_ask = 0;                       /* "delete?": no */
@@ -6758,7 +6759,11 @@ static void cu_knob(uint32_t role, int32_t s)
         }
         break;
     case EN_ALGO:                                  /* OFF, then the bass part's engine's pool, wrapping */
-        if (cs.view == V_PLAY && cu_op_in_lab()) {
+        if (cs.view == V_PLAY && cu_op_in_env()) {
+            cu_op_glide_step(s);
+            break;
+        }
+        if (cs.view == V_PLAY && (cu_op_in_lab() || cu_op_in_tape())) {
             if (!(cr_route.clock_in && crl.ext_on))
                 cu_set_tempo((int32_t)cs.bpm + s);
             cu_popup_num(cs.bpm, 0, "", "bpm", CR_COL_WHITE, 20, 300, 14);
@@ -9136,10 +9141,10 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
                                                     * page: SELECT) */
         cu_cpy(s->footer, cs.key_play ? "SELECT: page \267 GLO: pick \267 OCT-: back"     /* (GLO: to the other) */
                                       : "SELECT: page \267 MAJ MIN: scale \267 GLO: play", sizeof s->footer);
-        if (cu.kpage == 2u) {                      /* page 3: the progressions as a vertical picker, its title on the
-                                                    * top line in their purple */
+        if (cu.kpage == 2u) {                      /* page 3: the progressions as a vertical picker + 12-pad preview */
             char nm[CRPG_NAME + 1], b[8];
-            uint32_t i0 = cs.prog_sel < 3u ? 0u : cs.prog_sel - 3u;
+            uint32_t i0 = cs.prog_sel < 3u ? 0u : cs.prog_sel - 3u, pmask = 0, pcnt = 0;
+            uint8_t pt[CRPG_NOTES];
             if (i0 + CR_PICK_MAX > CRPG_N)
                 i0 = CRPG_N - CR_PICK_MAX;
             s->kr_band = 3;
@@ -9151,28 +9156,40 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
                 crp_name(i0 + k, nm);
                 cu_cpy(s->item[k], crp_nkeys(i0 + k) ? nm : "empty", sizeof s->item[k]);
             }
+            for (k = 0; k < 12u; k++)
+                if (crp_chord(cs.prog_sel, k + 12u * cs.prog_win, pt)) {
+                    pmask |= 1u << k;
+                    pcnt++;
+                }
+            s->wv[12] = (uint8_t)(pmask & 0xFFu);
+            s->wv[13] = (uint8_t)((pmask >> 8) & 0x0Fu);
+            s->wv[14] = (uint8_t)pcnt;
             cu_cpy(s->mid, "Prog ", sizeof s->mid);
             cu_int(b, (int32_t)cs.prog_sel + 1, 0, sizeof b);
             cu_cat(s->mid, b, sizeof s->mid);
             cu_cat(s->mid, " of 16", sizeof s->mid);
             s->mid_col = CR_COL_PURPLE;
-        } else if (cu.kpage == 1u && cu_prog()) {  /* page 2 in Prog: the strip's keys that hold a chord now (the
-                                                    * window's), purple */
-            for (k = cu_cb_end(); k < CU_NKEY && k < CR_KEYS; k++) {   /* (the root keys: from C4 on the FM-1) */
-                uint8_t t[CRPG_NOTES];
-                uint32_t i = cu_pj(k) + 12u * cs.prog_win;
-                if (i < CRPG_KEYS && crp_chord(cs.prog_sel, i, t)) {
-                    s->lit |= 1u << k;
-                    s->lit_col[k] = CR_COL_PURPLE;
-                }
-            }
-        } else
-            for (k = CU_PICK0; cs.key_on && k < CU_NKEY; k++)
-                if ((53u + k) % 12u == cs.tonic) {
-                    s->lit |= 1u << k;
-                    s->lit_col[k] = CR_COL_YELLOW;
-                    cu_cpy(s->key_label[k], CU_NOTE[cs.tonic], sizeof s->key_label[k]);
-                }
+        } else {                                   /* pages 1 & 2: OP-1 Chromatic Scale Wheel + Mini-Keys */
+            uint32_t smask = cs.key_on ? cu_scale_bits() : 0xFFFu, cmask = 0;
+            const cr_snap_t *sn = &cr_snap;
+            s->kr_band = 7;
+            cu_op_anim_pack(s, cu_now());
+            cu_name(&s->name, &sn->ci);
+            s->wv[0] = cs.key_on ? 1u : 0u;
+            s->wv[5] = (uint8_t)(cs.tonic % 12u);
+            s->wv[6] = cs.key_play ? 1u : 0u;
+            s->wv[7] = cu.kpage;
+            s->wv[8] = cu_prog() ? 1u : 0u;
+            if (sn->ci.sounding)
+                for (k = 0; k < sn->ci.nnotes && k < CR_CHORD_MAX; k++)
+                    cmask |= 1u << (sn->ci.notes[k] % 12u);
+            s->wv[12] = (uint8_t)(smask & 0xFFu);
+            s->wv[13] = (uint8_t)((smask >> 8) & 0x0Fu);
+            s->wv[14] = (uint8_t)(cmask & 0xFFu);
+            s->wv[15] = (uint8_t)((cmask >> 8) & 0x0Fu);
+            cu_cpy(s->title, CU_NOTE[cs.tonic % 12u], sizeof s->title);
+            cu_cpy(s->sub, cr_scale_name(cs.scale), sizeof s->sub);
+        }
         cu_key_cells(s);
         s->footer[0] = 0;
         cu_row_trace(s, "key", seen, sizeof seen);

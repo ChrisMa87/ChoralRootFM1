@@ -2569,6 +2569,7 @@ static void cr_kr_numbered(char *b, uint32_t n, int32_t at, const char *item)
 static void cr_op_fx_stage(const cr_screen_t *s);
 static void cr_op_arp_stage(const cr_screen_t *s);
 static void cr_op_bass_stage(const cr_screen_t *s);
+static void cr_op_key_stage(const cr_screen_t *s);
 
 static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
 {
@@ -2584,6 +2585,8 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
             cr_op_arp_stage(s);
         } else if (s->kr_band == 6u) {
             cr_op_bass_stage(s);
+        } else if (s->kr_band == 7u) {
+            cr_op_key_stage(s);
         } else {
             if (s->kr_band == 1u || s->kr_band == 3u)
                 cr_op_box(6, CR_PY0 + 2, 228, ry - CR_PY0 - 4, 6, 2, T_SURF);
@@ -2591,9 +2594,11 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
             if (s->kr_band == 1u) {                  /* the keyboard (KEY): the 224 px strip, <= 56 px tall, centred */
                 int32_t avail = ry - CR_PY0 - 20 - 6, kh = avail < 56 ? avail : 56;
                 cr_keyboard(s, CR_PY0 + 20 + (avail - kh) / 2, kh);
-            } else if (s->kr_band == 3u && n > 0) {  /* a vertical picker (KEY page 3): the neighbours above / below */
-                int32_t y0 = P8(CR_PY0 + 20), y1 = P8(ry - 6), mid = (y0 + y1) / 2, bh = 27 * 282;
-                int32_t vt = mid - bh / 2, vb = mid + bh / 2, vbase = vt + bh * 4 / 5;
+            } else if (s->kr_band == 3u && n > 0) {  /* a vertical picker (KEY page 3): the neighbours above / below + 12 pads */
+                int32_t y0 = P8(CR_PY0 + 20), y1 = P8(ry - 18), mid = (y0 + y1) / 2, bh = 27 * 282;
+                int32_t vt = mid - bh / 2, vb = mid + bh / 2, vbase = vt + bh * 4 / 5, pi;
+                uint32_t pmask = (uint32_t)s->wv[12] | ((uint32_t)s->wv[13] << 8);
+                uint16_t pcol = cr_rgb(CR_COL_PURPLE, CR_WHITE);
                 char b[32];
                 if (sel > 0) {
                     cr_kr_numbered(b, sizeof b, sel - 1, cr_item(s, sel - 1));
@@ -2601,9 +2606,11 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
                 }
                 if (sel < n - 1) {
                     cr_kr_numbered(b, sizeof b, sel + 1, cr_item(s, sel + 1));
-                    cr_text_fit(P8(120), vb + P8(15), b, 12, 1, CR_C, T_DIM, T_BG, P8(196));
+                    cr_text_fit(P8(120), vb + P8(14), b, 12, 1, CR_C, T_DIM, T_BG, P8(196));
                 }
                 cr_pick_item(s, fr, sel, 27, 196, 0, vbase, vt, vb, col);
+                for (pi = 0; pi < 12; pi++)
+                    cv_rrect(18 + pi * 17, ry - 12, 14, 6, 2, ((pmask >> pi) & 1u) ? pcol : T_SURF, T_BG);
             } else if (n > 0) {
                 int32_t bw = cr_tw(cr_item(s, sel), (uint32_t)size, 1);
                 if (bw > P8(170)) bw = P8(170);
@@ -3082,6 +3089,8 @@ static void cr_p_loopmenu(const cr_screen_t *s, const cr_frame_t *fr)
         cr_pick_item(s, fr, sel, size, 150, 1, base, P8(56), P8(56) + size * 282, col);
         if (n > 1) cr_pick_marks(n, sel, 56 + 36 - 6, col);
     }
+    if (cr_in_strip(CR_LM_TOP - 2, ry))
+        cr_op_box(6, CR_LM_TOP - 2, 228, ry - CR_LM_TOP, 6, 2, T_SURF);
     if (s->lm_mid == CR_LM_TIMELINE) {
         cr_lm_timeline(s, red);
     } else if (s->lm_mid == CR_LM_STEPS) {
@@ -3545,6 +3554,74 @@ static void cr_op_bass_stage(const cr_screen_t *s)
     cr_fill(116, 144, (int32_t)(blvl * 106u / 255u), 5, oc);
 }
 
+static void cr_op_key_stage(const cr_screen_t *s)
+{
+    static const uint8_t WPC[7] = {0, 2, 4, 5, 7, 9, 11};
+    static const uint8_t BPC[5] = {1, 3, 6, 8, 10};
+    static const uint8_t BX[5] = {127, 142, 172, 187, 202};
+    uint32_t key_on = s->wv[0], tonic = s->wv[5] % 12u, prog = s->wv[8], pg = s->wv[7], i;
+    uint32_t smask = (uint32_t)s->wv[12] | ((uint32_t)s->wv[13] << 8);
+    uint32_t cmask = (uint32_t)s->wv[14] | ((uint32_t)s->wv[15] << 8);
+    uint32_t hit = s->wv[4];
+    int32_t cx = 62, cy = 96, r = 36;
+    uint16_t purp = cr_rgb(CR_COL_PURPLE, CR_WHITE);
+    uint16_t stcol = prog ? purp : key_on ? CR_NAMED[CR_COL_GREEN] : T_MID;
+
+    cr_op_box(6, 26, 228, 138, 7, 3, T_SURF);
+
+    /* Left: OP-1 Chromatic 12-Note Scale Wheel */
+    cr_arc(cx * 16, cy * 16, r * 16, 20, 0, 65536u, 0, 0, 0, T_LINE);
+    if (key_on) {
+        uint32_t tang = (49152u + tonic * 5461u) & 65535u;
+        cr_poly((int16_t[4]){(int16_t)(cx * 16), (int16_t)(cy * 16),
+                             (int16_t)(cx * 16 + ((cr_cos(tang) * (r * 16)) >> 14)),
+                             (int16_t)(cy * 16 + ((cr_sin(tang) * (r * 16)) >> 14))},
+                2u, 28, 0, 0, CR_YELLOW);
+    }
+    cr_disc(cx * 16, cy * 16, (11 + (hit >> 6)) * 16, T_SURF);
+    cr_text(P8(cx), P8(cy + 4), prog ? "PRG" : key_on ? "SCL" : "ALL", 9, 1, CR_C, 4096, stcol, T_SURF, 0);
+
+    for (i = 0; i < 12u; i++) {
+        uint32_t a = (49152u + i * 5461u) & 65535u;
+        int32_t nx = cx * 16 + ((cr_cos(a) * (r * 16)) >> 14);
+        int32_t ny = cy * 16 + ((cr_sin(a) * (r * 16)) >> 14);
+        int in_sc = (int)((smask >> i) & 1u), snd_n = (int)((cmask >> i) & 1u), is_rt = (i == tonic && key_on);
+        int32_t rd = is_rt ? 8 * 16 : snd_n ? 7 * 16 : in_sc ? 5 * 16 : 3 * 16;
+        uint16_t oc = snd_n ? CR_YELLOW : is_rt ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_GREEN] : T_SURF;
+        if (snd_n)
+            cr_arc(nx, ny, rd + 3 * 16, 18, 0, 65536u, 0, 0, 0, CR_WHITE);
+        cr_disc(nx, ny, rd, oc);
+        if (is_rt && s->title[0])
+            cr_text(nx * 16, ny * 16 + P8(3), s->title, 9, 1, CR_C, 4096, T_BG, oc, 0);
+    }
+
+    /* Right: Active Scale Card + Live Chord + 12-Key OP-1 Keyboard Strip */
+    cv_rrect(116, 34, 108, 15, 4, stcol, T_BG);
+    cr_text(P8(170), P8(45), prog ? "PROG \267 PAGE" : pg ? "KEY \267 2/3" : "KEY \267 1/3", 9, 1, CR_C, 4096, T_BG, stcol, 0);
+
+    cr_text(P8(118), P8(77), s->title[0] ? s->title : "C", 24, 1, CR_L, 4096, key_on ? CR_YELLOW : T_MID, T_BG, 0);
+    cr_text_fit(P8(152), P8(75), s->sub[0] ? s->sub : "Major", 12, 1, CR_L, CR_NAMED[CR_COL_BLUE], T_BG, P8(74));
+
+    if (s->name.root[0])
+        cr_name(&s->name, P8(170), P8(104), 16, 106, 4096);
+    else
+        cr_text(P8(170), P8(102), s->wv[6] ? "KEYS: PLAY" : "KEYS: PICK", 10, 1, CR_C, 4096, T_MID, T_BG, 0);
+
+    /* 12-Key Mini Keyboard */
+    for (i = 0; i < 7u; i++) {
+        uint32_t pc = WPC[i];
+        int snd_n = (int)((cmask >> pc) & 1u), in_sc = (int)((smask >> pc) & 1u);
+        uint16_t kc = snd_n ? CR_YELLOW : (pc == tonic && key_on) ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_GREEN] : T_MID;
+        cv_rrect(117 + (int32_t)i * 15, 118, 13, 36, 2, kc, T_BG);
+    }
+    for (i = 0; i < 5u; i++) {
+        uint32_t pc = BPC[i];
+        int snd_n = (int)((cmask >> pc) & 1u), in_sc = (int)((smask >> pc) & 1u);
+        uint16_t kc = snd_n ? CR_YELLOW : (pc == tonic && key_on) ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_BLUE] : T_SURF;
+        cv_rrect((int32_t)BX[i], 118, 10, 21, 2, kc, T_BG);
+    }
+}
+
 /* ----------------------------------------------------- OP-1 Playground --- */
 /* Three OP-1-inspired animated vector toys in rows 28..167 over the four color-coded macro cells (rows 168..239):
  *   wv[0]  toy (0 TAPE, 1 ORBIT, 2 WAVE)          wv[1..2] phase (uint16_t, 1/65536 turn)
@@ -3606,6 +3683,8 @@ static void cr_op_tape(const cr_screen_t *s)
     else if (stut == 7u) tag = "HALF -8";
     else if (stut == 8u) tag = "< REV";
     else if (stut == 9u) tag = "OCT+8";
+    else if (stut == 10u) tag = "PHONE";
+    else if (stut == 11u) tag = "SWIRL";
     else if (stut == 5u) tag = "PUMP";
     else if (stut == 6u) tag = "CHOP";
     else if (stut > 0u) tag = "STUT";
@@ -4239,7 +4318,85 @@ static void cr_op_nitro(const cr_screen_t *s)
     cr_disc(cutx * 16, (74 - (morph * 18 / 140)) * 16, 48, CR_YELLOW);
 }
 
-/* Dedicated World 2: OP-1 Element LFO Live Oscilloscope */
+/* Dedicated World 1: OP-1 Animated ADSR + Glide Envelope Studio */
+static void cr_op_env_stage(const cr_screen_t *s)
+{
+    static const char *const SHP[7] = {"CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"};
+    uint32_t shp = s->rt_from[0] < 7u ? s->rt_from[0] : 0u;
+    uint32_t gld = s->rt_from[1] > 100u ? 100u : s->rt_from[1], eph = s->rt_from[2], foc = s->rt_from[3];
+    int32_t a = s->cell[0][0].pct, d = s->cell[0][1].pct, su = s->cell[0][2].pct, r = s->cell[0][3].pct;
+    int32_t xs[5], ys[5], x, i;
+    int16_t pts[10];
+    uint16_t oc = CR_NAMED[CR_COL_ORANGE];
+
+    cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
+
+    /* Top Shape + Glide Badges */
+    cv_rrect(16, 48, 72, 14, 3, shp ? oc : T_SURF, T_BG);
+    cr_text(P8(52), P8(58), SHP[shp], 9, 1, CR_C, 4096, shp ? T_BG : CR_WHITE, shp ? oc : T_SURF, 0);
+    {
+        char gb[12] = "GLD ";
+        cu_int(gb + 4, (int32_t)gld, 0, sizeof gb - 4);
+        cu_cat(gb, "%", sizeof gb);
+        cv_rrect(148, 48, 68, 14, 3, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF, T_BG);
+        cr_text(P8(182), P8(58), gb, 9, 1, CR_C, 4096, gld ? T_BG : T_MID, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF, 0);
+    }
+
+    /* ADSR Graph Geometry (x = 20..212, y = 68..140) */
+    xs[0] = 20;
+    ys[0] = 140;
+    xs[1] = xs[0] + 6 + (a * 48) / 255;
+    ys[1] = 68;
+    xs[2] = xs[1] + 6 + (d * 46) / 255;
+    ys[2] = 140 - (su * 70) / 255;
+    xs[3] = xs[2] + 32;
+    ys[3] = ys[2];
+    xs[4] = xs[3] + 6 + (r * 46) / 255;
+    if (xs[4] > 212) xs[4] = 212;
+    ys[4] = 140;
+
+    cr_fill(18, 140, 196, 1, T_LINE);
+    cr_fill(18, 104, 196, 1, T_SURF);
+
+    /* Subtle tinted fill stripes under envelope */
+    for (x = xs[0] + 2; x < xs[4]; x += 5) {
+        int32_t top = ys[4];
+        for (i = 0; i < 4; i++) {
+            if (x >= xs[i] && x <= xs[i + 1] && xs[i + 1] > xs[i]) {
+                top = ys[i] + ((ys[i + 1] - ys[i]) * (x - xs[i])) / (xs[i + 1] - xs[i]);
+                break;
+            }
+        }
+        if (top < 140) cr_fill(x, top, 2, 140 - top, T_SURF);
+    }
+
+    for (i = 0; i < 5; i++) {
+        pts[i * 2] = (int16_t)(xs[i] * 16);
+        pts[i * 2 + 1] = (int16_t)(ys[i] * 16);
+    }
+    cr_poly(pts, 5u, 36, 0, 0, CR_WHITE);
+
+    for (i = 0; i < 4; i++) {
+        uint16_t kc = cr_ccol((uint32_t)i, 1);
+        int32_t vx = xs[i + 1], vy = ys[i + 1];
+        if ((uint32_t)i == foc)
+            cr_arc(vx * 16, vy * 16, 10 * 16, 20, 0, 65536u, 0, 0, 0, kc);
+        cr_disc(vx * 16, vy * 16, 5 * 16, kc);
+    }
+
+    /* Live Animated Note Tracer Orb */
+    if (eph > 0u) {
+        uint32_t seg = (eph >> 6) & 3u, fr = eph & 63u;
+        int32_t tx = xs[seg] + ((xs[seg + 1] - xs[seg]) * (int32_t)fr) / 64;
+        int32_t ty = ys[seg] + ((ys[seg + 1] - ys[seg]) * (int32_t)fr) / 64;
+        cr_arc(tx * 16, ty * 16, 9 * 16, 20, 0, 65536u, 0, 0, 0, CR_YELLOW);
+        cr_disc(tx * 16, ty * 16, 5 * 16, CR_WHITE);
+    }
+
+    cr_text(P8(117), P8(154), "ALGO: Glide \267 SAVE: Shape", 9, 0, CR_C, 4096, T_MID, T_BG, 0);
+}
+
+/* Dedicated World 3: OP-1 Element LFO Live Oscilloscope */
 static void cr_op_lfo_stage(const cr_screen_t *s)
 {
     static const char *const DST[6] = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL"};
@@ -4316,33 +4473,34 @@ static void cr_op_lab_stage(const cr_screen_t *s)
     cr_text(P8(150), P8(88), "VIBE", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
     cr_text_fit(P8(150), P8(105), s->sub[0] ? s->sub : "Tape Lo-Fi", 12, 1, CR_L, CR_WHITE, T_SURF, P8(70));
 
-    /* Giant Interactive DICE / SPARK Studio Bar + Zero-Combo Hints */
+    /* Giant Interactive DICE / SPARK / UNDO Studio Bar + Zero-Combo Hints */
     {
+        uint32_t undo = (s->wv[12] >> 4) & 1u;
         uint16_t dcol = spark ? CR_YELLOW : cr_rgb(CR_COL_MAGENTA, CR_RED);
         cv_rrect(10, 118, 214, 41, 6, T_SURF, T_BG);
         cv_rrect(17, 126, 24, 24, 4, dcol, T_SURF);
         cr_disc((24 + (hit >> 7)) * 16, 133 * 16, 36, T_BG);
         cr_disc((34 - (hit >> 7)) * 16, 143 * 16, 36, T_BG);
         cr_disc(29 * 16, 138 * 16, 36, T_BG);
-        cr_text(P8(49), P8(135), "K4+: DICE  \267  K4-: SPARK", 11, 1, CR_L, 4096, dcol, T_SURF, 0);
-        cr_text(P8(49), P8(151), "PRESETS: Eng \267 SAVE: Store", 10, 0, CR_L, 4096, T_MID, T_SURF, 0);
+        cr_text(P8(49), P8(135), undo ? "K4+: DICE  \267  K4-: UNDO!" : "K4+: DICE  \267  K4-: SPARK", 11, 1, CR_L, 4096, undo ? CR_YELLOW : dcol, T_SURF, 0);
+        cr_text(P8(49), P8(151), "PRES: Eng \267 ALGO: BPM \267 SAVE", 10, 0, CR_L, 4096, T_MID, T_SURF, 0);
     }
 }
 
-/* Dedicated World 4: OP-1 FINGER / HARMONY Stage (Giant Chord + Tombola Bouncing Note Orbs!) */
+/* Dedicated World 5: OP-1 FINGER / HARMONY Stage (Giant Chord + Tombola Bouncing Note Orbs!) */
 static void cr_op_play_stage(const cr_screen_t *s)
 {
-    uint32_t lvl = s->wv[3], hit = s->wv[4], arp = (s->wv[12] >> 7) & 1u, i;
+    uint32_t lvl = s->wv[3], hit = s->wv[4], arp = (s->wv[12] >> 7) & 1u, hold = (s->wv[12] >> 6) & 1u, i;
     uint32_t n = s->n_notes > 7u ? 7u : s->n_notes;
-    uint16_t mcol = arp ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_GREEN];
+    uint16_t mcol = hold ? CR_YELLOW : arp ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_GREEN];
 
     cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
 
-    /* Top Harmony Status Strip: Scale/Key Pill (left) + Active Perform Pill (right) */
+    /* Top Harmony Status Strip: Scale/Key Pill (left) + Active Hold/Perform Pill (right) */
     cv_rrect(18, 49, 98, 15, 3, T_SURF, T_BG);
     cr_text_fit(P8(24), P8(60), s->label[0] ? s->label : "FREE KEY", 10, 1, CR_L, CR_NAMED[CR_COL_BLUE], T_SURF, P8(86));
-    cv_rrect(144, 49, 72, 15, 3, arp ? mcol : T_SURF, T_BG);
-    cr_text(P8(180), P8(60), arp ? s->cell[0][1].value : "CHORD", 10, 1, CR_C, 4096, arp ? T_BG : T_MID, arp ? mcol : T_SURF, 0);
+    cv_rrect(144, 49, 72, 15, 3, (arp || hold) ? mcol : T_SURF, T_BG);
+    cr_text(P8(180), P8(60), hold ? "HOLD ON" : arp ? s->cell[0][1].value : "CHORD", 10, 1, CR_C, 4096, (arp || hold) ? T_BG : T_MID, (arp || hold) ? mcol : T_SURF, 0);
 
     /* Giant Center Chord Display */
     if (s->name.root[0]) {
@@ -4350,7 +4508,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     } else {
         uint16_t pc = (s->wv[11] & 16u) ? CR_NAMED[CR_COL_GREEN] : T_MID;
         cr_text(P8(117), P8(96), "PLAY CHORD", 18, 1, CR_C, 4096, pc, T_BG, 0);
-        cr_text(P8(117), P8(112), "ALGO: Prog \267 K2: Arp/Harp", 10, 0, CR_C, 4096, T_MID, T_BG, 0);
+        cr_text(P8(117), P8(112), "ALGO: Prog \267 SAVE: Hold", 10, 0, CR_C, 4096, T_MID, T_BG, 0);
     }
 
     /* OP-1 Tombola Bouncing Chord / Arp Note Orbs */
@@ -4378,26 +4536,35 @@ static void cr_op_play_stage(const cr_screen_t *s)
     }
 }
 
-/* 5-World OP-1 Top Tab Bar (SYN / TAPE / LFO / LAB / PLAY) + Stereo VU Meter + FX Overlays */
+/* 6-World OP-1 Top Tab Bar (SYN / ENV / TAPE / LFO / LAB / PLAY) + HOLD/LOCK + Stereo VU + FX Overlays */
 static void cr_op_punch_overlay(const cr_screen_t *s)
 {
-    static const char *const TABS[5] = {"SYN", "TAPE", "LFO", "LAB", "PLAY"};
+    static const char *const TABS[6] = {"SYN", "ENV", "TAPE", "LFO", "LAB", "PLAY"};
     uint32_t kmode = s->wv[15], tspd = s->wv[16], stut = s->wv[17], crush = s->wv[18], frz = s->wv[19], lfo = s->wv[13];
     uint32_t pkl = s->rt_order[0], pkr = s->rt_order[1], sc = s->rt_order[2] & 3u, i;
+    uint32_t hold = (s->wv[12] >> 6) & 1u, lock = (s->wv[12] >> 5) & 1u;
     if (!cr_in_strip(25, 168)) return;
 
-    /* 1. Top 5-Tab OP-1 World Bar (turn SELECT to glide between worlds — zero shift combos!) */
+    /* 1. Top 6-Tab OP-1 World Bar (turn SELECT to glide between all 6 worlds — zero shift combos!) */
     if (cr_in_strip(25, 40)) {
-        uint16_t tcol[5] = {CR_NAMED[CR_COL_BLUE], CR_RED, cr_rgb(CR_COL_PURPLE, CR_WHITE), CR_YELLOW, CR_NAMED[CR_COL_GREEN]};
-        for (i = 0; i < 5u; i++) {
-            int32_t tx = 5 + (int32_t)i * 46;
+        uint16_t tcol[6] = {CR_NAMED[CR_COL_BLUE], CR_NAMED[CR_COL_ORANGE], CR_RED,
+                            cr_rgb(CR_COL_PURPLE, CR_WHITE), CR_YELLOW, CR_NAMED[CR_COL_GREEN]};
+        for (i = 0; i < 6u; i++) {
+            int32_t tx = 3 + (int32_t)i * 39;
             int act = (i == kmode);
-            cv_rrect(tx, 26, 44, 12, 3, act ? tcol[i] : T_SURF, T_BG);
-            cr_text(P8(tx + 22), P8(36), TABS[i], 10, 1, CR_C, 4096, act ? T_BG : T_MID, act ? tcol[i] : T_SURF, 0);
+            cv_rrect(tx, 26, 37, 12, 3, act ? tcol[i] : T_SURF, T_BG);
+            cr_text(P8(tx + 18), P8(35), TABS[i], 9, 1, CR_C, 4096, act ? T_BG : T_MID, act ? tcol[i] : T_SURF, 0);
         }
     }
 
-    /* 2. Live 8-Segment Dual Stereo Tape LED VU Meter on right edge (x = 229..237) */
+    /* 2. HOLD / LOCK Status Badge above VU meter (x = 226..238, y = 42..55) */
+    if (hold || lock) {
+        uint16_t hc = hold ? CR_YELLOW : CR_NAMED[CR_COL_BLUE];
+        cv_rrect(226, 42, 12, 13, 2, hc, T_BG);
+        cr_text(P8(232), P8(52), hold ? "H" : "L", 9, 1, CR_C, 4096, T_BG, hc, 0);
+    }
+
+    /* 3. Live 8-Segment Dual Stereo Tape LED VU Meter on right edge (x = 229..237) */
     for (i = 0; i < 8u; i++) {
         int32_t vy = 152 - (int32_t)i * 13;
         uint32_t thr = (i + 1u) * 28u;
@@ -4406,14 +4573,14 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
         cr_fill(234, vy, 3, 9, pkr >= thr ? lc : T_SURF);
     }
 
-    /* 3. Compact 4-Scene A B C D pills top-left on SYN World */
+    /* 4. Compact 4-Scene A B C D pills top-left on SYN World */
     if (kmode == 0u) {
         for (i = 0; i < 4u; i++)
             cr_fill(8 + (int32_t)i * 9, 41, 7, 3, i == sc ? CR_YELLOW : T_SURF);
     }
 
-    /* 4. Active LFO / Freeze / Tape-Head / Brake / Crush telemetry overlays */
-    if (lfo > 0u && kmode != 2u) {
+    /* 5. Active LFO / Freeze / Tape-Head / Brake / Crush telemetry overlays */
+    if (lfo > 0u && kmode != 3u) {
         int32_t lv = (int32_t)lfo - 128;
         int32_t lx = 220, ly = 54 - (lv * 9) / 128;
         cr_fill(lx - 1, 44, 2, 20, T_SURF);
@@ -4424,12 +4591,13 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
         cr_fill(2, 40, 224, 2, fc);
         cr_fill(2, 162, 224, 2, fc);
     }
-    if (stut > 0u && kmode != 1u) {
-        uint32_t n = stut >= 5u ? 4u : (2u + stut * 2u);
+    if (stut > 0u && kmode != 2u) {
+        uint32_t n = (stut >= 5u) ? 4u : (2u + stut * 2u);
         uint32_t active = (s->wv[11] >> 1) % n;
         int32_t bw = 180 / (int32_t)n;
         uint16_t bc = stut == 8u ? cr_rgb(CR_COL_MAGENTA, CR_RED) : stut == 9u ? CR_YELLOW
-                    : stut == 5u ? CR_NAMED[CR_COL_GREEN] : CR_NAMED[CR_COL_BLUE];
+                    : stut == 10u ? CR_NAMED[CR_COL_ORANGE] : stut == 5u ? CR_NAMED[CR_COL_GREEN]
+                    : CR_NAMED[CR_COL_BLUE];
         for (i = 0; i < n; i++)
             cr_fill(46 + (int32_t)i * bw, 41, bw - 3, 3, i == active ? CR_YELLOW : bc);
     }
@@ -4450,12 +4618,14 @@ static void cr_p_playground(const cr_screen_t *s)
     uint32_t kmode = s->wv[15];
     if (cr_in_strip(25, 168)) {
         if (kmode == 1u) {
-            cr_op_tape(s);          /* TAPE world: dedicated OP-1 4-Track Tape Machine! */
+            cr_op_env_stage(s);     /* ENV world: dedicated OP-1 Animated ADSR + Glide Studio! */
         } else if (kmode == 2u) {
-            cr_op_lfo_stage(s);     /* LFO world: dedicated OP-1 Element LFO Oscilloscope! */
+            cr_op_tape(s);          /* TAPE world: dedicated OP-1 4-Track Tape Machine! */
         } else if (kmode == 3u) {
-            cr_op_lab_stage(s);     /* LAB world: 4 Scene Pads + Engine/Toy/Vibe Cards + Dice/Spark Studio! */
+            cr_op_lfo_stage(s);     /* LFO world: dedicated OP-1 Element LFO Oscilloscope! */
         } else if (kmode == 4u) {
+            cr_op_lab_stage(s);     /* LAB world: 4 Scene Pads + Engine/Toy/Vibe Cards + Dice/Undo Studio! */
+        } else if (kmode == 5u) {
             cr_op_play_stage(s);    /* PLAY world: Dedicated OP-1 Harmony & Tombola Arp Stage! */
         } else {
             switch (s->wv[0]) {
@@ -4754,6 +4924,8 @@ static uint32_t cr_free_strips(const cr_screen_t *s, const uint32_t fc[CR_ED_ROW
 static uint32_t cr_lm_strips(const cr_screen_t *s, int marks)
 {
     if (s->kind != CR_K_LOOPMENU) return (1u << CR_NSTRIP) - 1u;
+    if (cr_in_strip(CR_LM_TOP - 2, ry))
+        cr_op_box(6, CR_LM_TOP - 2, 228, ry - CR_LM_TOP, 6, 2, T_SURF);
     if (s->lm_mid == CR_LM_TIMELINE) {
         int32_t sy = cr_lm_tl_y(s);
         return cr_strips_of(sy - 6, sy + 40 + 3);

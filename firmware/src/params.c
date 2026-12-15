@@ -336,7 +336,15 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
         fmt_int(val + str_len(val), (v + 21) / 12 - 1);
         break;
     default:                                          /* (F_FMFRQ: Melodee's operator pages; here its number) */
-        if (d->names) {                               /* F_INT with a 0-terminated name list: the range */
+        if (d->names == N_VA_FTYPE_TAG) {
+            str_cpy(val, va_ftype_str(v), 6);
+        }
+#if FELUCCA_VA
+        else if (d->names == N_VA_MPOS_TAG) {
+            str_cpy(val, va_mpos_str(v), 6);
+        }
+#endif
+        else if (d->names) {                          /* F_INT with a 0-terminated name list: the range */
             uint32_t k = 0;                           /* split evenly over the names (engine desc hooks) */
             while (d->names[k])
                 k++;

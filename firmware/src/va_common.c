@@ -9,17 +9,14 @@
 #define VA_COMMON_C
 #define VA_NSYNC 42u             /* LFO SYNC since version 4: a synced RATE is an index into N_VA_SYNC (va_lfo_inc) */
 
-#define VA_R3(x) x, x, x
-#define VA_R4(x) x, x, x, x
-#define VA_R7(x) VA_R4(x), VA_R3(x)
-#define VA_R16(x) VA_R4(x), VA_R4(x), VA_R4(x), VA_R4(x)
-#define VA_R17(x) VA_R16(x), x
-#define VA_R24(x) VA_R16(x), VA_R4(x), VA_R4(x)
-#define VA_R31(x) VA_R24(x), VA_R7(x)
-
 /* FTYPE: the four types at 0 32 64 96, "A>B" between them (127 runs back toward LP) */
-static const char *const N_VA_FTYPE128[129] = {"LP", VA_R31("LP>BP"), "BP", VA_R31("BP>HP"), "HP", VA_R31("HP>NT"),
-                                               "NOTCH", VA_R31("NT>LP"), 0};
+static const char *const N_VA_FTYPE_TAG[1] = {0};
+static const char *va_ftype_str(int32_t v)
+{
+    static const char *const N[8] = {"LP", "LP>BP", "BP", "BP>HP", "HP", "HP>NT", "NOTCH", "NT>LP"};
+    uint32_t u = (uint32_t)(v < 0 ? 0 : v > 127 ? 127 : v);
+    return N[(u >> 5) * 2u + ((u & 31u) != 0u)];
+}
 
 static const char *const N_VA_LWAVE[] = {"SIN", "TRI", "SAW", "SQR", "S&H"};
 

@@ -80,9 +80,16 @@ enum { VD_OFF, VD_PITCH, VD_PIT1, VD_LVL1 = VD_PIT1 + 4, VD_SHP1 = VD_LVL1 + 4, 
 static const char *const N_VA_WAVE[] = {"SAW", "SQR", "TRI", "SIN", "PWM", "NOIS"};
 /* name lists of 128 values (a 0-terminated list on an F_INT 0..127 column: params.c names value v names[v]) */
 /* MORPH's position (an oscillator's SHAPE): the waves at 0 24 48 72 96 127, "A>B" between them */
-static const char *const N_VA_MPOS[129] = {VA_R4("SIN"), VA_R17("SIN>TRI"), VA_R7("TRI"), VA_R17("TRI>SAW"),
-    VA_R7("SAW"), VA_R17("SAW>RMP"), VA_R7("RAMP"), VA_R17("RMP>SQR"), VA_R7("SQR"), VA_R24("SQR>PLS"),
-    VA_R4("PULSE"), 0};
+static const char *const N_VA_MPOS_TAG[1] = {0};
+static const char *va_mpos_str(int32_t v)
+{
+    static const uint8_t CUT[10] = {4, 21, 28, 45, 52, 69, 76, 93, 100, 124};
+    static const char *const NM[11] = {"SIN", "SIN>TRI", "TRI", "TRI>SAW", "SAW", "SAW>RMP",
+                                       "RAMP", "RMP>SQR", "SQR", "SQR>PLS", "PULSE"};
+    uint32_t i = 0;
+    while (i < 10u && v >= (int32_t)CUT[i]) i++;
+    return NM[i];
+}
 static const char *const N_VA_OMODE[] = {"BASIC", "MORPH", "NOISE"};
 static const char *const N_VA_NTYPE[VW_N] = {"WHITE", "BROWN", "VINYL", "WHITE", "WHITE", "WHITE"};   /* NOISE's WAVE
                                                                          * (a stored value above VINYL plays WHITE) */
@@ -109,7 +116,7 @@ _Static_assert(NELEM(N_VA_SRC) == VS_N && NELEM(N_VA_DST) == VD_N && NELEM(N_VA_
 #define VC_MODE {"MODE", F_ENUM, 0, VOM_N - 1, VOM_BASIC, N_VA_OMODE, 0}
 #define VC_FSPREAD {"SPREAD", F_PCT, 0, 127, 0, 0, 0}
 #define VC_USPREAD {"USPREAD", F_PCT, 0, 127, 0, 0, 0}
-#define VC_FTYPE {"FTYPE", F_INT, 0, 127, 0, N_VA_FTYPE128, 0}
+#define VC_FTYPE {"FTYPE", F_INT, 0, 127, 0, N_VA_FTYPE_TAG, 0}
 #define VC_CUT {"CUT", F_CUTOFF, 0, 127, 100, 0, 0}
 #define VC_RES {"RES", F_PCT, 0, 127, 0, 0, 0}
 #define VC_DRIVE {"DRIVE", F_PCT, 0, 127, 0, 0, 0}
@@ -563,7 +570,7 @@ static int32_t va_get(const track_t *t, uint32_t page, uint32_t col)
  * position) or "NOISE" (NOISE: WHITE BROWN VINYL); OSC n+'s SHAPE is SHAPE / MORPH / COLOR (BROWN) / DENS (VINYL) */
 static const param_desc_t VA_D_WAVE[VOM_N] = {
     VC_WAVE,
-    {"MORPH", F_INT, 0, 127, 0, N_VA_MPOS, 0},
+    {"MORPH", F_INT, 0, 127, 0, N_VA_MPOS_TAG, 0},
     {"NOISE", F_ENUM, 0, VN_N - 1, VN_WHITE, N_VA_NTYPE, 0},
 };
 static const param_desc_t VA_D_SHAPE[4] = {{"MORPH", F_PCT, 0, 127, 0, 0, 0}, {"COLOR", F_PCT, 0, 127, 0, 0, 0},

@@ -201,7 +201,7 @@ static const quad_algo_t QUAD_ALGO[8] = {
 #define QC_DTUN_M {"DTUNE", F_INT, 0, 127, 0, 0, 0}
 #define QC_FDBK {"FDBK", F_INT, 0, 127, 0, 0, 0}
 #define QC_MIX {"MIX", F_OFS, -64, 63, -64, 0, 0}
-#define QC_OFS(l) {l, F_INT, -100, 100, 0, N_QUAD_OFS, 0}
+#define QC_OFS(l) {l, F_FIX2, -100, 100, 0, 0, 0}
 /* a time: 0..127 as a number, as the Digitone shows it (its times are quad_times.h's, docs/QUAD.md "Times": F_TIME's
  * 1 ms .. 10 s text would be another curve's) */
 #define QC_T(l, d) {l, F_INT, 0, 127, d, 0, 0}

@@ -20,17 +20,19 @@ enum { OP_TOY_TAPE, OP_TOY_ORBIT, OP_TOY_WAVE, OP_TOY_COW, OP_TOY_PRISM, OP_TOY_
 enum { OP_M_TONE, OP_M_MORPH, OP_M_DIRT, OP_M_SPACE, OP_M_N };
 enum { OP_P_STUT, OP_P_BRAKE, OP_P_CRUSH, OP_P_FREEZE, OP_P_N };
 enum { OP_L_RATE, OP_L_DEPTH, OP_L_SHAPE, OP_L_DEST, OP_L_N };
-enum { OP_KMODE_SCULPT, OP_KMODE_PUNCH, OP_KMODE_MOTION, OP_KMODE_LAB, OP_KMODE_PLAY, OP_KMODE_N };
+enum { OP_KMODE_SCULPT, OP_KMODE_ENV, OP_KMODE_PUNCH, OP_KMODE_MOTION, OP_KMODE_LAB, OP_KMODE_PLAY, OP_KMODE_N };
+#define OP_NVIBES 12u
 
 static const char *const OP_TOY_NAME[OP_TOY_N] = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
 static const uint8_t OP_TOY_COL[OP_TOY_N] = {CR_COL_ORANGE, CR_COL_BLUE, CR_COL_GREEN, CR_COL_YELLOW,
                                              CR_COL_MAGENTA, CR_COL_WHITE, CR_COL_PURPLE, CR_COL_RED};
 static const char *const OP_MAC_NAME[OP_M_N] = {"TONE", "MORPH", "DIRT", "SPACE"};
+static const char *const OP_ENV_NAME[4] = {"ATK", "DEC", "SUS", "REL"};
 static const char *const OP_PUNCH_NAME[OP_P_N] = {"HEAD", "BRAKE", "CRUSH", "FREEZ"};
 static const char *const OP_LFO_NAME[OP_L_N] = {"RATE", "DEPTH", "SHAPE", "DEST"};
 static const char *const OP_LAB_NAME[4] = {"SCENE", "TOY", "VIBE", "DICE"};
 static const uint8_t OP_MAC_COL[OP_M_N] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_WHITE, CR_COL_GREEN};
-static const char *const OP_STUT_TXT[10] = {"off", "1/8", "1/16", "1/32", "1/64", "PUMP", "CHOP", "HALF", "REV", "OCT+"};
+static const char *const OP_STUT_TXT[12] = {"off", "1/8", "1/16", "1/32", "1/64", "PUMP", "CHOP", "HALF", "REV", "OCT+", "PHONE", "SWIRL"};
 static const char *const OP_LRATE_TXT[9] = {"off", "8bar", "4bar", "2bar", "1bar", "1/2", "1/4", "1/8", "1/16"};
 static const char *const OP_LSHAPE_TXT[5] = {"SINE", "DRIFT", "STEP", "BRTH", "PULS"};
 static const char *const OP_LDEST_TXT[6] = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL"};
@@ -42,7 +44,7 @@ typedef struct {
     uint8_t ddiv;
 } op_vibe_t;
 
-static const op_vibe_t OP_VIBES[10] RES2_PRESET = {
+static const op_vibe_t OP_VIBES[OP_NVIBES] RES2_PRESET = {
     {"Tape Lo-Fi",     42, 48, 68, 52,  6, 58, 6},
     {"Dilla Rhodes",   46, 32, 62, 42,  2, 54, 7},
     {"BoC Warped",     38, 64, 82, 66, 16, 74, 8},
@@ -53,6 +55,8 @@ static const op_vibe_t OP_VIBES[10] RES2_PRESET = {
     {"Cassette Choir", 48, 72, 72, 84, 28, 88, 8},
     {"Glitch Arp Toy", 86, 92, 48, 44,  0, 20, 2},
     {"Cosmic Swell",   66, 94, 34, 90, 48, 96, 10},
+    {"SP-303 Vinyl",   40, 44, 78, 38,  4, 42, 6},
+    {"Neo-Soul Glide", 54, 62, 34, 76, 18, 80, 8},
 };
 
 typedef struct {
@@ -93,6 +97,15 @@ static struct {
     uint32_t last_chord_sig; /* detect chord changes for hit impulse */
     int8_t last_perf_pos;    /* detect arp step for hit impulse */
     uint8_t last_beat;       /* detect drum/loop beat for automatic toy dance */
+    uint8_t env_shape;       /* 0 CUSTOM, 1..6 curated ADSR shape */
+    uint8_t env_ph;          /* 0..255 animated live ADSR tracer cursor */
+    uint8_t env_was_snd;     /* edge detect for ADSR tracer */
+    uint8_t undo_ok;         /* 1: K4- in LAB reverts last DICE / SPARK */
+    uint8_t undo_eng;
+    uint8_t undo_vibe;
+    uint16_t undo_pos;
+    uint8_t undo_m[OP_M_N];
+    uint8_t undo_p[OP_P_N];
     uint8_t init_done;
 } cu_op;
 
@@ -276,8 +289,8 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
 #endif
 #if FELUCCA_CZ
         if (e == ENGI_CZ) {
-            cz_dset(CR_PART_CHORD, 2u, 3u, (v * 52) / 100);  /* Line 2 Fine Detune */
-            cz_dset(CR_PART_CHORD, 35u, 3u, (v * 68) / 100); /* CZ Vibrato Depth */
+            cz_dset(&trk[CR_PART_CHORD], 2u, 3u, (v * 52) / 100);  /* Line 2 Fine Detune */
+            cz_dset(&trk[CR_PART_CHORD], 35u, 3u, (v * 68) / 100); /* CZ Vibrato Depth */
         } else
 #endif
         if (e == ENGI_FM6) {
@@ -331,6 +344,199 @@ static void cu_op_cc_out(uint32_t cc, uint32_t v127)
         cu_cc_send(0, cc, v127);
 }
 
+/* Universal 7-Engine OP-1 ADSR & Glide Bridge (0..100%) */
+static uint8_t cu_op_env_get(uint32_t k)
+{
+    static const uint8_t PID[4] = {P_ATK, P_DEC, P_SUS, P_REL};
+    const track_t *t = &trk[CR_PART_CHORD];
+    uint32_t e = t->eng_req % NENGINES;
+    int32_t v = 0;
+    k &= 3u;
+#if FELUCCA_VA
+    if (e == ENGI_VA) {
+        v = ENGINES[ENGI_VA]->deep->get(t, 10u, k);
+        return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
+    }
+#endif
+#if FELUCCA_PROPHET
+    if (e == ENGI_PROPHET) {
+        v = ENGINES[ENGI_PROPHET]->deep->get(t, 7u, k);
+        return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
+    }
+#endif
+#if FELUCCA_QUAD
+    if (e == ENGI_QUAD) {
+        v = ENGINES[ENGI_QUAD]->deep->get(t, 12u, k);
+        return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
+    }
+#endif
+    if (e == ENGI_FM6) {
+        v = ENGINES[ENGI_FM6]->deep->get(t, k == 2u ? 20u : 19u, k);
+        return (uint8_t)cu_op_clamp(k == 2u ? (v * 100) / 99 : ((99 - v) * 100) / 80, 0, 100);
+    }
+#if FELUCCA_CZ
+    if (e == ENGI_CZ) {
+        v = ENGINES[ENGI_CZ]->deep->get(t, k == 2u ? 16u : 15u, k == 2u ? 1u : k);
+        return (uint8_t)cu_op_clamp(k == 2u ? (v * 100) / 99 : ((99 - v) * 100) / 76, 0, 100);
+    }
+#endif
+    return (uint8_t)cu_op_clamp((t->p[PID[k]] * 100 + 63) / 127, 0, 100);
+}
+
+static void cu_op_env_set(uint32_t k, int32_t pct)
+{
+    static const uint8_t PID[4] = {P_ATK, P_DEC, P_SUS, P_REL};
+    track_t *t = &trk[CR_PART_CHORD];
+    uint32_t e = t->eng_req % NENGINES;
+    int32_t v127;
+    k &= 3u;
+    pct = cu_op_clamp(pct, 0, 100);
+    v127 = (pct * 127 + 50) / 100;
+#if FELUCCA_VA
+    if (e == ENGI_VA) {
+        ENGINES[ENGI_VA]->deep->set(t, 10u, k, v127);
+        return;
+    }
+#endif
+#if FELUCCA_PROPHET
+    if (e == ENGI_PROPHET) {
+        ENGINES[ENGI_PROPHET]->deep->set(t, 7u, k, v127);
+        if (k == 3u && v127 > 0)
+            ENGINES[ENGI_PROPHET]->deep->set(t, 8u, 1u, 1);
+        return;
+    }
+#endif
+#if FELUCCA_QUAD
+    if (e == ENGI_QUAD) {
+        ENGINES[ENGI_QUAD]->deep->set(t, 12u, k, (k == 1u || k == 3u) && v127 > 126 ? 126 : v127);
+        return;
+    }
+#endif
+    if (e == ENGI_FM6) {
+        uint32_t op;
+        for (op = 0; op < 6u; op++) {
+            uint32_t pg = 19u + op * 2u;
+            if (k == 2u) ENGINES[ENGI_FM6]->deep->set(t, pg + 1u, 2u, (pct * 99) / 100);
+            else ENGINES[ENGI_FM6]->deep->set(t, pg, k, 99 - (pct * (k == 3u ? 82 : 79)) / 100);
+        }
+        return;
+    }
+#if FELUCCA_CZ
+    if (e == ENGI_CZ) {
+        uint32_t ln;
+        for (ln = 0; ln < 2u; ln++) {
+            uint32_t pg = ln ? 30u : 15u;
+            if (k == 2u) {
+                ENGINES[ENGI_CZ]->deep->set(t, pg + 1u, 1u, (pct * 99) / 100);
+            } else if (k == 3u) {
+                int32_t r = 99 - (pct * 78) / 100;
+                ENGINES[ENGI_CZ]->deep->set(t, pg, 2u, r);
+                ENGINES[ENGI_CZ]->deep->set(t, pg, 3u, r);
+            } else {
+                ENGINES[ENGI_CZ]->deep->set(t, pg, k, 99 - (pct * 74) / 100);
+            }
+        }
+        return;
+    }
+#endif
+    cu_op_tset(PID[k], v127, 0, 127);
+}
+
+static uint8_t cu_op_glide_get(void)
+{
+    const track_t *t = &trk[CR_PART_CHORD];
+    uint32_t e = t->eng_req % NENGINES;
+    int32_t v;
+#if FELUCCA_PROPHET
+    if (e == ENGI_PROPHET)
+        v = ENGINES[ENGI_PROPHET]->deep->get(t, 17u, 3u);
+    else
+#endif
+    if (e == ENGI_FM6)
+        v = ENGINES[ENGI_FM6]->deep->get(t, 35u, 1u);
+    else
+        v = t->p[P_GLIDE];
+    return (uint8_t)cu_op_clamp((v * 100 + 63) / 127, 0, 100);
+}
+
+static void cu_op_glide_set(int32_t pct)
+{
+    track_t *t = &trk[CR_PART_CHORD];
+    uint32_t e = t->eng_req % NENGINES;
+    int32_t g127 = (cu_op_clamp(pct, 0, 100) * 127 + 50) / 100;
+#if FELUCCA_PROPHET
+    if (e == ENGI_PROPHET)
+        ENGINES[ENGI_PROPHET]->deep->set(t, 17u, 3u, g127);
+    else
+#endif
+    if (e == ENGI_FM6)
+        ENGINES[ENGI_FM6]->deep->set(t, 35u, 1u, g127);
+    else
+        cu_op_tset(P_GLIDE, g127, 0, 127);
+}
+
+static void cu_op_glide_step(int32_t s)
+{
+    int32_t nv = cu_op_clamp((int32_t)cu_op_glide_get() + (kn.snap ? (s > 0 ? 15 : -15) : s * 4), 0, 100);
+    cu_op_glide_set(nv);
+    cu_op.hit = 140;
+    cu_popup_num(nv, 0, "%", "GLIDE", CR_COL_ORANGE, 0, 100, 10);
+}
+
+static void cu_op_env_shape_next(void)
+{
+    static const char *const ENM[6] = {"ENV \267 PLUCK", "ENV \267 STAB", "ENV \267 KEYS",
+                                       "ENV \267 PAD", "ENV \267 SWELL", "ENV \267 DRONE"};
+    static const uint8_t ESHP[6][4] = {
+        {0, 26, 0, 24}, {0, 36, 48, 22}, {4, 58, 66, 46},
+        {42, 68, 86, 72}, {74, 72, 92, 86}, {56, 80, 100, 96}
+    };
+    uint32_t k, sh = cu_op.env_shape % 6u;
+    cu_op_init();
+    cu_op.env_shape = (uint8_t)(sh + 1u);
+    for (k = 0; k < 4u; k++)
+        cu_op_env_set(k, ESHP[sh][k]);
+    cu_op.spark = 180;
+    cu_op.hit = 200;
+    cu_message(ENM[sh], CR_COL_ORANGE);
+}
+
+static void cu_op_undo_snap(void)
+{
+    uint32_t k;
+    cu_op.undo_eng = (uint8_t)(trk[CR_PART_CHORD].eng_req % NENGINES);
+    cu_op.undo_pos = cs.sound;
+    cu_op.undo_vibe = cu_op.vibe;
+    for (k = 0; k < 4u; k++) {
+        cu_op.undo_m[k] = cu_op.m[k];
+        cu_op.undo_p[k] = cu_op.p[k];
+    }
+    cu_op.undo_ok = 1;
+}
+
+static void cu_op_dice_undo(void)
+{
+    uint32_t k;
+    cu_op_init();
+    if (!cu_op.undo_ok)
+        return;
+    cu_pos_sync();
+    cu_pool_load(0, cu_op.undo_eng, cu_op.undo_pos);
+    cu_sends_to_fx();
+    cu_op.morph_rem = 0;
+    cu_op.vibe = cu_op.undo_vibe;
+    for (k = 0; k < 4u; k++) {
+        cu_op.m[k] = cu_op.undo_m[k];
+        cu_op.p[k] = cu_op.undo_p[k];
+        cu_op_apply(k);
+    }
+    cu_op_sync_dsp();
+    cu_op_apply_space_val((int32_t)cu_op.eff[OP_M_SPACE]);
+    cu_op.undo_ok = 0;
+    cu_op.hit = 210;
+    cu_message("Undo Dice!", CR_COL_BLUE);
+}
+
 static void cu_op_apply_vibe(uint32_t idx, int jitter)
 {
     uint32_t k;
@@ -338,7 +544,7 @@ static void cu_op_apply_vibe(uint32_t idx, int jitter)
     cu_op_init();
     if (CR_RES2_GONE(OP_VIBES))
         return;
-    idx %= 10u;
+    idx %= OP_NVIBES;
     cu_op.vibe = (uint8_t)idx;
     vb = &OP_VIBES[idx];
     {
@@ -352,19 +558,27 @@ static void cu_op_apply_vibe(uint32_t idx, int jitter)
     }
     xfp[XP_DSYNC] = 1;
     xfp[XP_DDIV] = (int16_t)vb->ddiv;
-    cu_op_tset(P_ATK, vb->atk + (jitter ? ((int32_t)(cu_op_rand() % 7u) - 3) : 0), 0, 96);
-    cu_op_tset(P_REL, vb->rel + (jitter ? ((int32_t)(cu_op_rand() % 13u) - 6) : 0), 12, 114);
+    cu_op_env_set(0u, vb->atk + (jitter ? ((int32_t)(cu_op_rand() % 7u) - 3) : 0));
+    cu_op_env_set(3u, vb->rel + (jitter ? ((int32_t)(cu_op_rand() % 13u) - 6) : 0));
+    cu_op.env_shape = 0;
     cu_op.spark = 255;
     cu_op.hit = 255;
     cu_op.seed = (uint8_t)(cu_op_rand() & 255u);
     cu_message(vb->name, CR_COL_YELLOW);
 }
 
-static void cu_op_spark(void)
+static void cu_op_spark_ex(int save_undo)
 {
     uint32_t r = cu_op_rand();
     cu_op_init();
-    cu_op_apply_vibe((cu_op.vibe + 1u + (r % 9u)) % 10u, 1);
+    if (save_undo)
+        cu_op_undo_snap();
+    cu_op_apply_vibe((cu_op.vibe + 1u + (r % (OP_NVIBES - 1u))) % OP_NVIBES, 1);
+}
+
+static void cu_op_spark(void)
+{
+    cu_op_spark_ex(1);
 }
 
 static void cu_op_dice(void)
@@ -372,6 +586,7 @@ static void cu_op_dice(void)
     uint32_t neng = 0, cur, r, e, np, pos;
     char msg[24];
     cu_op_init();
+    cu_op_undo_snap();
     cu_engine_at(0, &neng);
     if (!neng)
         return;
@@ -383,7 +598,7 @@ static void cu_op_dice(void)
     pos = np > 1u ? (1u + (cu_op_rand() % (np - 1u))) : 0u;
     cu_pool_load(0, e, pos);
     cu_sends_to_fx();
-    cu_op_spark();
+    cu_op_spark_ex(0);
     cu_cpy(msg, "DICE \267 ", sizeof msg);
     cu_cat(msg, ENGINES[e % NENGINES]->name, sizeof msg);
     cu_message(msg, CR_COL_MAGENTA);
@@ -471,6 +686,18 @@ static void cu_op_world_step(int32_t s)
     cu_op.kmode = (uint8_t)(((int32_t)cu_op.kmode + (s > 0 ? 1 : -1) + (int32_t)OP_KMODE_N) % (int32_t)OP_KMODE_N);
     cu_op.hit = 160;
     cu_hot.until = 0;
+}
+
+static int cu_op_in_env(void)
+{
+    cu_op_init();
+    return cu_op.kmode == OP_KMODE_ENV;
+}
+
+static int cu_op_in_tape(void)
+{
+    cu_op_init();
+    return cu_op.kmode == OP_KMODE_PUNCH;
 }
 
 static int cu_op_in_lab(void)
@@ -569,11 +796,21 @@ static void cu_op_knob(uint32_t knob, int32_t s)
     knob &= 3u;
     cu_op.focus = (uint8_t)knob;
 
+    if (cs.view == V_PLAY && cu_op.kmode == OP_KMODE_ENV) {
+        step = kn.snap ? (s > 0 ? 10 : -10) : s * 3;
+        nv = cu_op_clamp((int32_t)cu_op_env_get(knob) + step, 0, 100);
+        cu_op_env_set(knob, nv);
+        cu_op.env_shape = 0;
+        cu_op.hit = 140;
+        cu_hot_set(CU_HOT_OP1, knob);
+        return;
+    }
+
     if (cs.view == V_PLAY && cu_op.kmode == OP_KMODE_PUNCH) {
         if (knob == OP_P_STUT) {
-            nv = cu_op_clamp((int32_t)cu_op.p[OP_P_STUT] + (s > 0 ? 1 : -1), 0, 9);
+            nv = cu_op_clamp((int32_t)cu_op.p[OP_P_STUT] + (s > 0 ? 1 : -1), 0, (int32_t)OP_ST_N - 1);
             cu_op.p[OP_P_STUT] = (uint8_t)nv;
-            cu_op_cc_out(114u, (uint32_t)(nv * 14));
+            cu_op_cc_out(114u, (uint32_t)((nv * 127) / ((int32_t)OP_ST_N - 1)));
         } else {
             step = kn.snap ? (s > 0 ? 20 : -20) : s * 4;
             nv = cu_op_clamp((int32_t)cu_op.p[knob] + step, 0, 100);
@@ -613,9 +850,10 @@ static void cu_op_knob(uint32_t knob, int32_t s)
             cu_op.toy = (uint8_t)(((int32_t)cu_op.toy + (s > 0 ? 1 : -1) + (int32_t)OP_TOY_N) % (int32_t)OP_TOY_N);
             cu_op.hit = 200;
         } else if (knob == 2u) {
-            cu_op_apply_vibe((uint32_t)(((int32_t)cu_op.vibe + (s > 0 ? 1 : 9)) % 10), 0);
+            cu_op_apply_vibe((uint32_t)(((int32_t)cu_op.vibe + (s > 0 ? 1 : (int32_t)OP_NVIBES - 1)) % (int32_t)OP_NVIBES), 0);
         } else {
             if (s > 0) cu_op_dice();
+            else if (cu_op.undo_ok) cu_op_dice_undo();
             else cu_op_spark();
         }
         cu_hot_set(CU_HOT_OP1, knob);
@@ -692,7 +930,7 @@ static void cu_op_toggle_punch(void)
         cs.view = V_PLAY;
         cu_op.kmode = OP_KMODE_PUNCH;
     } else {
-        cu_op.kmode = (uint8_t)((cu_op.kmode + 1u) % 4u);
+        cu_op.kmode = (uint8_t)((cu_op.kmode + 1u) % OP_KMODE_N);
     }
     cu_op.hit = 180;
 }
@@ -734,7 +972,7 @@ static void cu_op_sess_save(uint8_t out[12])
         out[2u + k] = cu_op.m[k];
         out[6u + k] = cu_op.lfo[k];
     }
-    out[10] = cu_op.p[OP_P_CRUSH];
+    out[10] = (uint8_t)((cu_op.p[OP_P_CRUSH] & 0x7Fu) | ((cu_op.kmode & 4u) ? 0x80u : 0u));
     out[11] = cu_op.p[OP_P_FREEZE];
 }
 
@@ -748,7 +986,8 @@ static void cu_op_sess_load(const uint8_t in[12])
         return;
     }
     cu_op.toy = (uint8_t)(in[1] & 7u);
-    cu_op.kmode = (uint8_t)((in[1] >> 3) & 3u);
+    cu_op.kmode = (uint8_t)(((in[1] >> 3) & 3u) | ((in[10] & 0x80u) ? 4u : 0u));
+    if (cu_op.kmode >= OP_KMODE_N) cu_op.kmode = 0u;
     cu_op.scene = (uint8_t)((in[1] >> 5) & 3u);
     cu_op.sculpt_on = (uint8_t)((in[1] >> 7) & 1u);
     for (k = 0; k < 4u; k++) {
@@ -761,7 +1000,7 @@ static void cu_op_sess_load(const uint8_t in[12])
     if (cu_op.lfo[3] > 5u) cu_op.lfo[3] = 4;
     cu_op.p[OP_P_STUT] = 0;
     cu_op.p[OP_P_BRAKE] = 0;
-    cu_op.p[OP_P_CRUSH] = in[10] <= 100u ? in[10] : 0u;
+    cu_op.p[OP_P_CRUSH] = (in[10] & 0x7Fu) <= 100u ? (uint8_t)(in[10] & 0x7Fu) : 0u;
     cu_op.p[OP_P_FREEZE] = in[11] <= 100u ? in[11] : 0u;
     for (k = 0; k < OP_M_N; k++)
         cu_op_apply(k);
@@ -785,7 +1024,7 @@ static void cu_op_midi_poll(void)
             cu_op_apply(k);
             if (cs.view == V_PLAY) cu_hot_set(CU_HOT_OP1, k);
         } else if (cc == 114u) {
-            cu_op.p[OP_P_STUT] = (uint8_t)((v * 10u) / 128u);
+            cu_op.p[OP_P_STUT] = (uint8_t)((v * (uint32_t)OP_ST_N) / 128u);
             cu_op_sync_dsp();
         } else if (cc >= 115u && cc <= 117u) {
             uint32_t k = cc - 114u;
@@ -959,6 +1198,33 @@ static void cu_op_tick(uint32_t now)
         cu_op.phase = (uint16_t)(cu_op.phase + (int32_t)(spd * (int32_t)dt) / 16);
         cu_op.blink = (uint8_t)(cu_op.blink + (dt / 16u ? dt / 16u : 1u));
     }
+
+    /* Animated Live ADSR Tracer Cursor (0=idle, 1..63 Atk, 64..127 Dec, 160 Sus, 192..255 Rel) */
+    {
+        uint8_t snd_now = (uint8_t)(sn->ci.sounding != 0);
+        if (snd_now && !cu_op.env_was_snd) {
+            cu_op.env_ph = 4u;
+        } else if (snd_now) {
+            if (cu_op.env_ph < 64u) {
+                uint32_t sp = 24u - ((uint32_t)cu_op_env_get(0u) * 21u / 100u);
+                uint32_t nx = (uint32_t)cu_op.env_ph + (sp * dt) / 16u;
+                cu_op.env_ph = (uint8_t)(nx >= 64u ? 64u : nx);
+            } else if (cu_op.env_ph < 128u) {
+                uint32_t sp = 20u - ((uint32_t)cu_op_env_get(1u) * 18u / 100u);
+                uint32_t nx = (uint32_t)cu_op.env_ph + (sp * dt) / 16u;
+                cu_op.env_ph = (uint8_t)(nx >= 128u ? 160u : nx);
+            } else if (cu_op.env_ph != 160u) {
+                cu_op.env_ph = 160u;
+            }
+        } else if (cu_op.env_was_snd) {
+            cu_op.env_ph = 192u;
+        } else if (cu_op.env_ph >= 192u) {
+            uint32_t sp = 22u - ((uint32_t)cu_op_env_get(3u) * 20u / 100u);
+            uint32_t nx = (uint32_t)cu_op.env_ph + (sp * dt) / 16u;
+            cu_op.env_ph = (uint8_t)(nx >= 255u ? 0u : nx);
+        }
+        cu_op.env_was_snd = snd_now;
+    }
 }
 
 static void cu_op_pct_text(char *dst, uint32_t n, uint32_t v)
@@ -1010,7 +1276,7 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     cu_cpy(s->right, psnd[0].name, sizeof s->right);
     s->right_col = CR_COL_MID;
     if (!CR_RES2_GONE(OP_VIBES))
-        cu_cpy(s->sub, OP_VIBES[cu_op.vibe % 10u].name, sizeof s->sub);
+        cu_cpy(s->sub, OP_VIBES[cu_op.vibe % OP_NVIBES].name, sizeof s->sub);
     if (cs.prog_on) {
         char pnm[CRPG_NAME + 1];
         crp_name(cs.prog_sel, pnm);
@@ -1043,7 +1309,8 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     s->wv[9] = cu_op.spark;
     s->wv[10] = cu_op.focus;
     s->wv[11] = cu_op.blink;
-    s->wv[12] = (uint8_t)((ci->sounding ? 1u : 0u) | (sn->perform_on ? 0x80u : 0u));
+    s->wv[12] = (uint8_t)((ci->sounding ? 1u : 0u) | (cu_op.undo_ok ? 0x10u : 0u) | (cu.clock ? 0x20u : 0u) |
+                          ((cs.sticky || sn->latching) ? 0x40u : 0u) | (sn->perform_on ? 0x80u : 0u));
     s->wv[13] = (uint8_t)(cu_op.lfo[OP_L_RATE] ? (uint8_t)(cu_op.lfo_cur + 128) : 0u);
     s->wv[14] = cu_op.seed;
     s->wv[15] = cu_op.kmode;
@@ -1055,10 +1322,17 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     s->rt_order[1] = (uint8_t)pkr;
     s->rt_order[2] = cu_op.scene;
     s->rt_order[3] = cu_op.morph_rem;
-    s->rt_from[0] = cu_op.lfo[OP_L_SHAPE];
-    s->rt_from[1] = cu_op.lfo[OP_L_DEPTH];
-    s->rt_from[2] = cu_op.lfo[OP_L_DEST];
-    s->rt_from[3] = cu_op.vibe;
+    if (cu_op.kmode == OP_KMODE_ENV) {
+        s->rt_from[0] = cu_op.env_shape;
+        s->rt_from[1] = cu_op_glide_get();
+        s->rt_from[2] = cu_op.env_ph;
+        s->rt_from[3] = cu_op.focus;
+    } else {
+        s->rt_from[0] = cu_op.lfo[OP_L_SHAPE];
+        s->rt_from[1] = cu_op.lfo[OP_L_DEPTH];
+        s->rt_from[2] = cu_op.lfo[OP_L_DEST];
+        s->rt_from[3] = cu_op.vibe;
+    }
     s->lm_pos = cu_op.lfo_ph;
 
     /* Bottom 4 color-coded OP-1 knob cells */
@@ -1074,6 +1348,18 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             cu_op_pct_text(c->value, sizeof c->value, cu_op.eff[k]);
         }
         cu_hot_row(s, CU_HOT_OP1);
+    } else if (cu_op.kmode == OP_KMODE_ENV) {
+        static const uint8_t EGLYPHS[4] = {CR_G_ARROW, CR_G_BAR, CR_G_BAR, CR_G_TAIL};
+        for (k = 0; k < 4u; k++) {
+            cr_cell_t *c = &s->cell[0][k];
+            uint32_t ev = cu_op_env_get(k);
+            c->flags = CR_CF_ON | CR_CF_PCT;
+            c->glyph = EGLYPHS[k];
+            c->pct = (uint8_t)(ev * 255u / 100u);
+            cu_cpy(c->label, OP_ENV_NAME[k], sizeof c->label);
+            cu_op_pct_text(c->value, sizeof c->value, ev);
+        }
+        cu_hot_row(s, CU_HOT_OP1);
     } else if (cu_op.kmode == OP_KMODE_PUNCH) {
         static const uint8_t PGLYPHS[4] = {CR_G_STEPS, CR_G_TAIL, CR_G_NOISE, CR_G_MOON};
         for (k = 0; k < 4u; k++) {
@@ -1082,8 +1368,8 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             c->glyph = PGLYPHS[k];
             cu_cpy(c->label, OP_PUNCH_NAME[k], sizeof c->label);
             if (k == OP_P_STUT) {
-                c->pct = (uint8_t)((uint32_t)cu_op.p[0] * 28u);
-                cu_cpy(c->value, OP_STUT_TXT[cu_op.p[0] > 9u ? 9u : cu_op.p[0]], sizeof c->value);
+                c->pct = (uint8_t)((uint32_t)cu_op.p[0] * 23u);
+                cu_cpy(c->value, OP_STUT_TXT[cu_op.p[0] >= OP_ST_N ? OP_ST_N - 1u : cu_op.p[0]], sizeof c->value);
             } else if (k == OP_P_BRAKE) {
                 c->pct = (uint8_t)((uint32_t)cu_op.p[1] * 255u / 100u);
                 if (cu_op.p[1] >= 95u) cu_cpy(c->value, "STOP", sizeof c->value);
@@ -1139,12 +1425,12 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                 c->pct = (uint8_t)((cu_op.toy % OP_TOY_N) * 36u);
                 cu_cpy(c->value, OP_TOY_NAME[cu_op.toy % OP_TOY_N], sizeof c->value);
             } else if (k == 2u) {
-                c->pct = (uint8_t)((cu_op.vibe % 10u) * 28u);
-                cu_int(c->value, (int32_t)(cu_op.vibe % 10u) + 1, 0, sizeof c->value);
-                cu_cat(c->value, "/10", sizeof c->value);
+                c->pct = (uint8_t)((cu_op.vibe % OP_NVIBES) * 23u);
+                cu_int(c->value, (int32_t)(cu_op.vibe % OP_NVIBES) + 1, 0, sizeof c->value);
+                cu_cat(c->value, "/12", sizeof c->value);
             } else {
                 c->pct = cu_op.spark ? 255u : 128u;
-                cu_cpy(c->value, "ROLL", sizeof c->value);
+                cu_cpy(c->value, cu_op.undo_ok ? "UNDO" : "ROLL", sizeof c->value);
             }
         }
         cu_hot_row(s, CU_HOT_OP1);

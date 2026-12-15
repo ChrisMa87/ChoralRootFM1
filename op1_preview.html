@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>ChoralRoot 0.46-OP1 — 5-World OP-1 Studio OS &amp; Akai MPC Controller</title>
+<title>ChoralRoot 0.46-OP1 — 6-World OP-1 Studio OS v3.2 &amp; Akai MPC Controller</title>
 <style>
   :root {
     --bg: #111114; --panel: #1b1b20; --line: #2d2d36; --text: #f4f1e8; --mid: #8e8e98;
@@ -52,7 +52,7 @@
 </style>
 </head>
 <body>
-<h1>ChoralRoot 0.46-OP1 · 5-World Studio OS</h1>
+<h1>ChoralRoot 0.46-OP1 · 6-World Studio OS v3.2</h1>
 <div class="sub">1:1 Live-Simulation &amp; USB-MIDI Desktop Controller für deinen M-VAVE FM-1 + Akai MPC Chord-Kit-Exporter (.WAV + .XPM).</div>
 
 <div class="shell">
@@ -71,18 +71,23 @@
   </div>
 
   <div class="controls">
-    <div class="section-lbl">SELECT-Regler — Die 5 OP-1 Studio-Welten (0 Shift-Kombos!)</div>
+    <div class="section-lbl">SELECT-Regler — Die 6 OP-1 Studio-Welten (0 Shift-Kombos!) + Hardware-Module</div>
     <div class="row">
       <button id="w0" class="active" onclick="setWorld(0)">1 · SYN</button>
-      <button id="w1" class="t-tape" onclick="setWorld(1)">2 · TAPE</button>
-      <button id="w2" class="t-lfo" onclick="setWorld(2)">3 · LFO</button>
-      <button id="w3" class="t-lab" onclick="setWorld(3)">4 · LAB</button>
-      <button id="w4" class="t-play" onclick="setWorld(4)">5 · PLAY</button>
-      <button id="w5" class="t-lfo" onclick="openFxRack()">🎛 FX RACK</button>
-      <button id="w6" class="t-lab" onclick="setWorld(6)">🌀 TOMBOLA</button>
-      <button id="w7" class="t-tape" onclick="setWorld(7)">🔊 WOOFER</button>
+      <button id="w1" class="accent" onclick="setWorld(1)">2 · ENV</button>
+      <button id="w2" class="t-tape" onclick="setWorld(2)">3 · TAPE</button>
+      <button id="w3" class="t-lfo" onclick="setWorld(3)">4 · LFO</button>
+      <button id="w4" class="t-lab" onclick="setWorld(4)">5 · LAB</button>
+      <button id="w5" class="t-play" onclick="setWorld(5)">6 · PLAY</button>
+      <button id="w6" class="t-lfo" onclick="openFxRack()">🎛 FX RACK</button>
+      <button id="w7" class="t-lab" onclick="setWorld(7)">🌀 TOMBOLA</button>
+      <button id="w8" class="t-tape" onclick="setWorld(8)">🔊 WOOFER</button>
+      <button id="w9" class="t-play" onclick="setWorld(9)">🎡 SCALE WHEEL</button>
+      <button id="bHold" onclick="toggleHold()">🔒 HOLD</button>
+      <button onclick="cycleEnvShape()">📐 ENV SHAPE</button>
       <button class="spark" onclick="doSpark()">⚡ SPARK</button>
       <button class="dice" onclick="doDice()">🎲 DICE</button>
+      <button id="bUndo" onclick="undoDice()">↩ UNDO</button>
     </div>
 
     <div class="section-lbl">4 Scene Snapshots (Smooth 300ms Crossfade Morph · CC 9)</div>
@@ -114,7 +119,7 @@
     <div class="chords" id="chordBtns"></div>
 
     <div class="hint">
-      <b>Neues OP-1 Studio OS:</b> Auf deinem FM-1 reicht jetzt ein Dreh am großen <code>SELECT</code>-Regler für alle 5 Welten (<code>SYN · TAPE · LFO · LAB · PLAY</code>)! Teste hier <b>2 · TAPE → HEAD = HALF / REV / OCT+</b>, wechsle weich zwischen <b>Scene A–D</b>, steuere deinen echten FM-1 per <code>📡 SEND TO FM-1</code> oder klicke <code>📦 MPC KIT (.WAV+.XPM)</code> für ein direkt spielbares 8-Pad Akai-MPC-Programm!
+      <b>OP-1 Studio OS v3.2:</b> Drehe am FM-1 einfach <code>SELECT</code> für alle 6 Welten (<code>SYN · ENV · TAPE · LFO · LAB · PLAY</code>)! Neu: <b>2 · ENV</b> mit Live-ADSR-Kurve, Glide &amp; 6 Shapes, <b>PHONE &amp; SWIRL</b> im <code>TAPE</code>-Tab, <b>Scale Wheel</b> auf <code>SEL</code>, <b>1-Tap HOLD</b> (`SAVE` im `PLAY`-Tab) und <b>Undo Dice</b>!
     </div>
   </div>
 </div>
@@ -126,11 +131,15 @@ const C = {
   orange: "#f07a1a", green: "#2fb37a", grey: "#6e6e76", magenta: "#e04bd8", purple: "#b48cff"
 };
 const KCOL = [C.blue, C.orange, C.white, C.green];
-const TABS = ["SYN", "TAPE", "LFO", "LAB", "PLAY"];
-const TABCOL = [C.blue, C.red, C.purple, C.yellow, C.green];
+const TABS = ["SYN", "ENV", "TAPE", "LFO", "LAB", "PLAY"];
+const TABCOL = [C.blue, C.orange, C.red, C.purple, C.yellow, C.green];
 const TOYS = ["TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"];
 const TOYCOL = [C.orange, C.blue, C.green, C.yellow, C.magenta, C.white, C.purple, C.red];
-const STUT_TXT = ["off", "1/8", "1/16", "1/32", "1/64", "PUMP", "CHOP", "HALF", "REV", "OCT+"];
+const STUT_TXT = ["off", "1/8", "1/16", "1/32", "1/64", "PUMP", "CHOP", "HALF", "REV", "OCT+", "PHONE", "SWIRL"];
+const ENV_SHAPES = ["CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"];
+const ESHP_VAL = [null, [0,26,0,24], [0,36,48,22], [4,58,66,46], [42,68,86,72], [74,72,92,86], [56,80,100,96]];
+const SCALES = ["Major", "Minor", "Dorian", "Mixolydian", "Min Pent", "Hirajoshi"];
+const SMASKS = [0xAB5, 0x5AD, 0x6AD, 0x6B5, 0x4A9, 0x293];
 const LRATE_TXT = ["off", "8bar", "4bar", "2bar", "1bar", "1/2", "1/4", "1/8", "1/16"];
 const LSHAPE_TXT = ["SINE", "DRIFT", "STEP", "BRTH", "PULS"];
 const LDEST_TXT = ["TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL"];
@@ -155,6 +164,8 @@ const VIBES = [
   { name: "Cassette Choir", m: [48, 72, 72, 84] },
   { name: "Glitch Arp Toy", m: [86, 92, 48, 44] },
   { name: "Cosmic Swell",   m: [66, 94, 34, 90] },
+  { name: "SP-303 Vinyl",   m: [40, 44, 78, 38] },
+  { name: "Neo-Soul Glide", m: [54, 62, 34, 76] },
 ];
 const PACK_NAMES = ["Lo-Fi Tape", "Dilla Soul", "Deep House", "Ambient Cin"];
 const PACKS = [
@@ -186,8 +197,11 @@ const PACKS = [
 
 const st = {
   world: 0, toy: 0, eng: 0, pack: 0, scene: 0, fxTab: 0, fxOn: true, fx: [32, 46, 58, 74], bassMode: 1, bassOn: true, bassLvl: 72,
-  arp: false, jam: false, sendFm1: false,
+  arp: false, jam: false, hold: false, sendFm1: false,
   m: [75, 35, 0, 28], eff: [75, 35, 0, 28],
+  env: [8, 55, 70, 48], envShape: 0, glide: 18, envPh: 0,
+  tonic: 0, scaleIdx: 0, keyOn: true,
+  undoSnap: null,
   morphTgt: [75, 35, 0, 28], morphRem: 0,
   p: [0, 0, 0, 0], lfo: [0, 45, 1, 4], lfoPh: 0, lfoDrift: 0, lfoStep: 0, lfoCur: 0,
   play: [0, 0, 1, 35], /* VOIC, BASS, PERF, FX */
@@ -203,7 +217,7 @@ const st = {
   ],
 };
 
-let actx, masterGain, stutterGain, filter, drive, delay, delayFb, delayWet, analyser, wowOsc, wowGain, recNode;
+let actx, masterGain, stutterGain, filter, phoneFlt, panner, drive, delay, delayFb, delayWet, analyser, wowOsc, wowGain, recNode;
 let activeOscs = [], recL = [], recR = [], midiOuts = [];
 
 function sendCC(cc, v127) {
@@ -218,6 +232,8 @@ function ensureAudio() {
   masterGain = actx.createGain(); masterGain.gain.value = 0.24;
   stutterGain = actx.createGain(); stutterGain.gain.value = 1.0;
   filter = actx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 3800;
+  phoneFlt = actx.createBiquadFilter(); phoneFlt.type = "lowpass"; phoneFlt.frequency.value = 18000;
+  panner = actx.createStereoPanner ? actx.createStereoPanner() : null;
   drive = actx.createWaveShaper();
   delay = actx.createDelay(1.0); delay.delayTime.value = 0.30;
   delayFb = actx.createGain(); delayFb.gain.value = 0.35;
@@ -240,7 +256,8 @@ function ensureAudio() {
     st.pkr = Math.min(255, Math.round(mr * 360));
     if (st.recording) { recL.push(new Float32Array(il)); recR.push(new Float32Array(ir)); }
   };
-  filter.connect(drive); drive.connect(stutterGain); stutterGain.connect(masterGain);
+  filter.connect(phoneFlt); phoneFlt.connect(drive); drive.connect(stutterGain);
+  if (panner) { stutterGain.connect(panner); panner.connect(masterGain); } else stutterGain.connect(masterGain);
   stutterGain.connect(delay); delay.connect(delayFb); delayFb.connect(delay); delay.connect(delayWet); delayWet.connect(masterGain);
   masterGain.connect(recNode); recNode.connect(analyser); analyser.connect(actx.destination);
   updateAudio();
@@ -259,7 +276,9 @@ function updateAudio() {
   if (head === 9) pitchMul *= 2.0;   /* OCT+ Shimmer */
   filter.frequency.setTargetAtTime((240 + Math.pow(t, 2.0) * 9000) * (1 - brk * 0.65) * (head === 7 ? 0.55 : 1), actx.currentTime, 0.025);
   filter.Q.setTargetAtTime(0.9 + m * 8.5, actx.currentTime, 0.025);
-  drive.curve = makeCurve(Math.max(d, crsh * 1.1));
+  if (head === 10) { phoneFlt.type = "bandpass"; phoneFlt.frequency.setTargetAtTime(1150, actx.currentTime, 0.02); phoneFlt.Q.setTargetAtTime(2.6, actx.currentTime, 0.02); }
+  else { phoneFlt.type = "lowpass"; phoneFlt.frequency.setTargetAtTime(19000, actx.currentTime, 0.02); phoneFlt.Q.setTargetAtTime(0.7, actx.currentTime, 0.02); }
+  drive.curve = makeCurve(Math.max(d, crsh * 1.1, head === 10 ? 0.45 : 0));
   delayWet.gain.setTargetAtTime(Math.min(0.92, sp * 0.55 + frz * 0.45), actx.currentTime, 0.04);
   delayFb.gain.setTargetAtTime(frz >= 0.75 ? 0.96 : Math.min(0.88, 0.14 + sp * 0.52 + frz * 0.35), actx.currentTime, 0.04);
   wowGain.gain.setTargetAtTime(d > 0.18 ? (d - 0.18) * 16 : 0, actx.currentTime, 0.05);
@@ -280,20 +299,25 @@ function triggerChord(idx, durSec = 0) {
   st.chordIdx = idx % PACKS[st.pack].length; st.sounding = true; st.hit = 255; st.seed = (st.seed + 41) & 255;
   const eng = ENGINES[st.eng], ch = PACKS[st.pack][st.chordIdx], now = actx.currentTime;
   const isRev = st.p[0] === 8;
-  const atk = isRev ? 0.52 : (0.012 + (st.eff[3] / 100) * 0.06);
-  const rel = durSec > 0 ? durSec : (1.5 + (st.eff[3] / 100) * 1.8 + (st.p[3] / 100) * 2.5);
+  const atk = isRev ? 0.52 : (0.008 + Math.pow(st.env[0] / 100, 1.8) * 1.2);
+  const susLvl = Math.max(0.15, st.env[2] / 100);
+  const rel = durSec > 0 ? durSec : (0.25 + (st.env[3] / 100) * 2.6 + (st.eff[3] / 100) * 0.9 + (st.p[3] / 100) * 2.5);
+  st.envPh = 8;
   ch.notes.forEach((n, i) => {
     const f = 440 * Math.pow(2, (n + st.play[0] - 69) / 12);
     [0, 1].forEach(layer => {
       const osc = actx.createOscillator(), g = actx.createGain();
       osc.type = layer === 0 ? eng.w1 : eng.w2;
       const bf = f * (layer === 1 ? eng.ratio : 1);
-      osc.frequency.value = bf; wowGain.connect(osc.frequency);
+      osc.frequency.value = st.glide ? bf * (0.96) : bf;
+      if (st.glide) osc.frequency.linearRampToValueAtTime(bf, now + 0.02 + st.glide * 0.003);
+      wowGain.connect(osc.frequency);
       const lvl = (layer === 0 ? 0.16 : 0.07 + (st.eff[1] / 100) * 0.09);
       g.gain.setValueAtTime(0.0001, now);
       g.gain.linearRampToValueAtTime(lvl, now + atk);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + rel);
-      osc.connect(g); g.connect(filter); osc.start(now); osc.stop(now + rel + 0.15);
+      g.gain.linearRampToValueAtTime(Math.max(0.0002, lvl * susLvl), now + atk + 0.06 + (st.env[1] / 100) * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + atk + rel);
+      osc.connect(g); g.connect(filter); osc.start(now); osc.stop(now + atk + rel + 0.15);
       activeOscs.push({ osc, g, baseFreq: bf, idx: i * 2 + layer });
     });
   });
@@ -303,25 +327,36 @@ function triggerChord(idx, durSec = 0) {
 function toast(msg, col = C.yellow) { st.toast = msg; st.toastCol = col; st.toastUntil = performance.now() + 1350; }
 function setWorld(w) {
   st.world = w; st.hit = 160;
-  for (let i = 0; i < 8; i++) { const el = document.getElementById("w" + i); if (el) el.classList.toggle("active", i === w); }
+  for (let i = 0; i < 10; i++) { const el = document.getElementById("w" + i); if (el) el.classList.toggle("active", i === w); }
   syncKnobUI();
 }
 function openFxRack() {
-  if (st.world === 5) st.fxTab = (st.fxTab + 1) % 6;
-  setWorld(5);
+  if (st.world === 6) st.fxTab = (st.fxTab + 1) % 6;
+  setWorld(6);
+}
+function cycleEnvShape() {
+  st.envShape = (st.envShape % 6) + 1;
+  st.env = [...ESHP_VAL[st.envShape]];
+  st.spark = 180; st.hit = 200; syncKnobUI(); toast("ENV · " + ENV_SHAPES[st.envShape], C.orange);
+}
+function toggleHold() {
+  st.hold = !st.hold;
+  document.getElementById("bHold").classList.toggle("spark", st.hold);
+  toast(st.hold ? "🔒 HOLD ON" : "HOLD OFF", st.hold ? C.yellow : C.mid);
 }
 function syncKnobUI() {
   const b = document.getElementById("knobBanner");
   const fxNames = ["MIX","REV","CHO","DLY","DRV","FLT"];
   const sets = [
     { t: "4 OP-1 Knobs — 1 · SYN (Sound Sculpt)", l: ["TONE","MORPH","DIRT","SPACE"], max: [100,100,100,100], v: st.m, txt: st.eff.map(x => Math.round(x)+"%") },
-    { t: "4 OP-1 Knobs — 2 · TAPE (Tape-Head & Punch-In FX)", l: ["HEAD","BRAKE","CRUSH","FREEZ"], max: [9,100,100,100], v: st.p,
+    { t: "4 OP-1 Knobs — 2 · ENV (ADSR + Glide + Shape)", l: ["ATK","DEC","SUS","REL"], max: [100,100,100,100], v: st.env, txt: st.env.map(x => x+"%") },
+    { t: "4 OP-1 Knobs — 3 · TAPE (Tape-Head & Punch-In FX)", l: ["HEAD","BRAKE","CRUSH","FREEZ"], max: [11,100,100,100], v: st.p,
       txt: [STUT_TXT[st.p[0]], st.p[1]>=95?"STOP":!st.p[1]?"run":st.p[1]+"%", st.p[2]+"%", st.p[3]>=75?"INF":!st.p[3]?"off":st.p[3]+"%"] },
-    { t: "4 OP-1 Knobs — 3 · LFO (Living Element Modulator)", l: ["RATE","DEPTH","SHAPE","DEST"], max: [8,100,4,5], v: st.lfo,
+    { t: "4 OP-1 Knobs — 4 · LFO (Living Element Modulator)", l: ["RATE","DEPTH","SHAPE","DEST"], max: [8,100,4,5], v: st.lfo,
       txt: [LRATE_TXT[st.lfo[0]], st.lfo[1]+"%", LSHAPE_TXT[st.lfo[2]], LDEST_TXT[st.lfo[3]]] },
-    { t: "4 OP-1 Knobs — 4 · LAB (Scenes · Toys · Vibes · Dice)", l: ["SCENE","TOY","VIBE","DICE"], max: [3,7,9,10], v: [st.scene, st.toy, st.vibe, 5],
-      txt: [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/10", "ROLL"] },
-    { t: "4 OP-1 Knobs — 5 · PLAY (ChoralRoot Performance)", l: ["VOIC","BASS","PERF","FX"], max: [12,2,1,100], v: [st.play[0]+6, st.play[1]+1, st.arp?1:0, st.play[3]],
+    { t: "4 OP-1 Knobs — 5 · LAB (Scenes · Toys · Vibes · Dice/Undo)", l: ["SCENE","TOY","VIBE",st.undoSnap?"UNDO":"DICE"], max: [3,7,11,10], v: [st.scene, st.toy, st.vibe, 5],
+      txt: [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/12", st.undoSnap?"UNDO":"ROLL"] },
+    { t: "4 OP-1 Knobs — 6 · PLAY (ChoralRoot Performance)", l: ["VOIC","BASS","PERF","FX"], max: [12,2,1,100], v: [st.play[0]+6, st.play[1]+1, st.arp?1:0, st.play[3]],
       txt: [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"] },
     { t: "4 OP-1 Knobs — FX RACK (" + fxNames[st.fxTab] + " — klick 🎛 FX RACK für nächsten FX!)", l: ["PAR 1","PAR 2","PAR 3","SEND"], max: [100,100,100,100], v: st.fx,
       txt: st.fx.map(x => x+"%") },
@@ -329,6 +364,8 @@ function syncKnobUI() {
       txt: [st.arp?"ARP":"off", "1/8", "70%", (st.play[0]>=0?"+":"")+st.play[0]] },
     { t: "4 OP-1 Knobs — SUB WOOFER Bass Stage", l: ["MODE","REG","ON/OFF","LEVEL"], max: [3,6,1,100], v: [st.bassMode, st.play[1]+2, st.bassOn?1:0, st.bassLvl],
       txt: [["CHORD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"] },
+    { t: "4 OP-1 Knobs — SCALE WHEEL (Root · Scale · Play · KeyMode)", l: ["ROOT","SCALE","MODE","KEY"], max: [11,5,1,1], v: [st.tonic, st.scaleIdx, 0, st.keyOn?1:0],
+      txt: [["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][st.tonic], SCALES[st.scaleIdx].slice(0,5), "CHRD", st.keyOn?"ON":"OFF"] },
   ][st.world];
   b.textContent = sets.t;
   for (let i = 0; i < 4; i++) {
@@ -342,29 +379,35 @@ function setKnob(i, val) {
   if (st.world === 0) {
     st.morphRem = 0; st.m[i] = val; st.eff[i] = val; sendCC(12 + i, val * 127 / 100);
   } else if (st.world === 1) {
-    st.p[i] = val; sendCC(114 + i, i === 0 ? val * 14 : val * 127 / 100);
+    st.env[i] = val; st.envShape = 0;
   } else if (st.world === 2) {
-    st.lfo[i] = val; if (!st.lfo[0]) st.eff = [...st.m];
+    st.p[i] = val; sendCC(114 + i, i === 0 ? Math.round(val * 127 / 11) : val * 127 / 100);
   } else if (st.world === 3) {
+    st.lfo[i] = val; if (!st.lfo[0]) st.eff = [...st.m];
+  } else if (st.world === 4) {
     if (i === 0) loadScene(val);
     else if (i === 1) { st.toy = val; st.hit = 200; }
     else if (i === 2) { st.vibe = val; const vb = VIBES[val]; st.m = [...vb.m]; st.eff = [...vb.m]; st.spark = 220; toast(vb.name, C.yellow); }
-    else { if (val > 5) doDice(); else doSpark(); }
-  } else if (st.world === 4) {
+    else { if (val > 5) doDice(); else if (st.undoSnap) undoDice(); else doSpark(); }
+  } else if (st.world === 5) {
     if (i === 0) st.play[0] = val - 6;
     else if (i === 1) st.play[1] = val - 1;
     else if (i === 2) { st.arp = !!val; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); }
     else { st.play[3] = val; st.m[3] = val; st.eff[3] = val; }
-  } else if (st.world === 5) {
-    st.fx[i] = val; st.m[i === 3 ? 3 : 1] = val; st.eff[i === 3 ? 3 : 1] = val;
   } else if (st.world === 6) {
+    st.fx[i] = val; st.m[i === 3 ? 3 : 1] = val; st.eff[i === 3 ? 3 : 1] = val;
+  } else if (st.world === 7) {
     if (i === 0) { st.arp = !!val; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); }
     else if (i === 3) st.play[0] = val - 6;
-  } else {
+  } else if (st.world === 8) {
     if (i === 0) st.bassMode = val;
     else if (i === 1) st.play[1] = val - 2;
     else if (i === 2) st.bassOn = !!val;
     else st.bassLvl = val;
+  } else {
+    if (i === 0) st.tonic = val;
+    else if (i === 1) st.scaleIdx = val;
+    else if (i === 3) st.keyOn = !!val;
   }
   syncKnobUI(); updateAudio();
 }
@@ -381,8 +424,18 @@ function saveScene() {
   st.scenes[st.scene] = { m: [...st.m], p: [...st.p], lfo: [...st.lfo], toy: st.toy };
   st.spark = 220; toast("Scene " + String.fromCharCode(65 + st.scene) + " Saved!", C.yellow);
 }
-function doSpark() {
-  st.vibe = (st.vibe + 1 + Math.floor(Math.random() * 9)) % VIBES.length;
+function snapUndo() {
+  st.undoSnap = { eng: st.eng, vibe: st.vibe, m: [...st.m], p: [...st.p] };
+}
+function undoDice() {
+  if (!st.undoSnap) return;
+  st.eng = st.undoSnap.eng; st.vibe = st.undoSnap.vibe;
+  st.m = [...st.undoSnap.m]; st.eff = [...st.m]; st.p = [...st.undoSnap.p];
+  st.undoSnap = null; syncKnobUI(); updateAudio(); toast("↩ Undo Dice!", C.blue);
+}
+function doSpark(saveUndo = true) {
+  if (saveUndo) snapUndo();
+  st.vibe = (st.vibe + 1 + Math.floor(Math.random() * (VIBES.length - 1))) % VIBES.length;
   const vb = VIBES[st.vibe];
   st.morphRem = 0;
   st.m = vb.m.map(x => Math.max(4, Math.min(98, x + Math.floor(Math.random() * 17) - 8)));
@@ -391,8 +444,9 @@ function doSpark() {
   toast("⚡ " + vb.name, C.yellow);
 }
 function doDice() {
+  snapUndo();
   st.eng = (st.eng + 1 + Math.floor(Math.random() * (ENGINES.length - 1))) % ENGINES.length;
-  doSpark(); sendCC(119, 127);
+  doSpark(false); sendCC(119, 127);
   toast("🎲 " + ENGINES[st.eng].name + " · " + ENGINES[st.eng].preset, C.magenta);
   if (st.sounding) triggerChord(st.chordIdx);
 }
@@ -487,7 +541,7 @@ async function connectMidi() {
         else if (type === 0xB0) {
           if (d1 === 9) loadScene(d2 >> 5);
           else if (d1 >= 12 && d1 <= 15) { st.m[d1-12] = Math.round(d2*100/127); st.eff[d1-12] = st.m[d1-12]; syncKnobUI(); updateAudio(); }
-          else if (d1 === 114) { st.p[0] = Math.min(9, Math.floor(d2*10/128)); syncKnobUI(); updateAudio(); }
+          else if (d1 === 114) { st.p[0] = Math.min(11, Math.floor(d2*12/128)); syncKnobUI(); updateAudio(); }
           else if (d1 >= 115 && d1 <= 117) { st.p[d1-114] = Math.round(d2*100/127); syncKnobUI(); updateAudio(); }
           else if (d1 === 118 && d2 >= 64) doSpark();
           else if (d1 === 119 && d2 >= 64) doDice();
@@ -589,8 +643,11 @@ function loop(now) {
     else if (st.p[0] === 6) { const s = (now / 125) % 1; stutterGain.gain.setTargetAtTime(s < 0.48 ? 1.0 : 0.06, actx.currentTime, 0.005); }
     else if (st.p[0] >= 1 && st.p[0] <= 4) { const pd = [0, 250, 125, 62, 31][st.p[0]]; stutterGain.gain.setTargetAtTime(((now % pd)/pd) < 0.65 ? 1.0 : 0.15, actx.currentTime, 0.004); }
     else stutterGain.gain.setTargetAtTime(1.0, actx.currentTime, 0.015);
+    if (panner) panner.pan.setTargetAtTime(st.p[0] === 11 ? Math.sin(now * 0.006) * 0.78 : 0, actx.currentTime, 0.02);
   }
   if (st.p[1] > 0) updateAudio();
+  if (st.sounding && st.envPh < 160) st.envPh = Math.min(160, st.envPh + dt * 0.18);
+  else if (!st.sounding && st.envPh > 0) { st.envPh = (st.envPh < 192 ? 192 : st.envPh) + dt * 0.2; if (st.envPh >= 255) st.envPh = 0; }
 
   if (analyser) {
     const tmp = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(tmp);
@@ -619,20 +676,21 @@ function loop(now) {
   ctx.fillStyle = C.mid; ctx.textAlign = "right"; ctx.fillText(eng.preset, 232, 17);
   ctx.fillStyle = C.surf; ctx.fillRect(0, 23, 240, 1);
 
-  /* 5-Tab OP-1 World Bar (rows 26..38) */
-  for (let i = 0; i < 5; i++) {
-    const tx = 5 + i * 46, act = (i === st.world);
-    rrect(tx, 26, 44, 12, 3, act ? TABCOL[i] : C.surf);
-    ctx.font = "800 9.5px Inter, sans-serif"; ctx.textAlign = "center";
-    ctx.fillStyle = act ? C.bg : C.mid; ctx.fillText(TABS[i], tx + 22, 35.5);
+  /* 6-Tab OP-1 World Bar (rows 26..38) */
+  for (let i = 0; i < 6; i++) {
+    const tx = 3 + i * 39, act = (i === st.world);
+    rrect(tx, 26, 37, 12, 3, act ? TABCOL[i] : C.surf);
+    ctx.font = "800 9px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillStyle = act ? C.bg : C.mid; ctx.fillText(TABS[i], tx + 18.5, 35);
   }
+  if (st.hold) { rrect(226, 42, 12, 13, 2, C.yellow); ctx.font="800 9px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=C.bg; ctx.fillText("H", 232, 52); }
 
   /* Main World Stage */
   const drawTapeDeck = () => {
     const wobx = Math.sin(phRad*3)*dirt/38, woby = Math.cos(phRad*2)*dirt/64;
     const shell = dirt > 140 ? "#30241e" : C.surf, stut = st.p[0];
-    const acc = st.tapeSpd < 100 ? C.red : stut===8 ? C.magenta : stut===7 ? C.blue : stut===9 ? C.yellow : st.p[3]>=75 ? C.green : (st.sounding ? C.orange : C.blue);
-    const tag = st.tapeSpd < 100 ? "STOP!" : stut===7 ? "HALF -8" : stut===8 ? "< REV" : stut===9 ? "OCT+8" : stut===5 ? "PUMP" : stut===6 ? "CHOP" : stut>0 ? "STUT" : st.p[3]>=75 ? "FREEZ" : st.arp ? "ARP" : "4TRK";
+    const acc = st.tapeSpd < 100 ? C.red : stut===8 ? C.magenta : stut===7 ? C.blue : stut===9 ? C.yellow : stut===10 ? C.orange : stut===11 ? C.blue : st.p[3]>=75 ? C.green : (st.sounding ? C.orange : C.blue);
+    const tag = st.tapeSpd < 100 ? "STOP!" : stut===7 ? "HALF -8" : stut===8 ? "< REV" : stut===9 ? "OCT+8" : stut===10 ? "PHONE" : stut===11 ? "SWIRL" : stut===5 ? "PUMP" : stut===6 ? "CHOP" : stut>0 ? "STUT" : st.p[3]>=75 ? "FREEZ" : st.arp ? "ARP" : "4TRK";
     rrect(10, 41, 214, 120, 8, shell); rrect(14, 45, 206, 112, 6, C.bg);
     const lit = st.sounding || stut > 0 || st.tapeSpd < 220 || st.p[3] >= 75;
     rrect(22, 49, 190, 20, 3, lit ? acc : C.surf);
@@ -660,8 +718,27 @@ function loop(now) {
   };
 
   if (st.world === 1) {
-    drawTapeDeck();
+    /* World 1: Animated ADSR + Glide Envelope Studio */
+    rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
+    rrect(16, 48, 72, 14, 3, st.envShape ? C.orange : C.surf);
+    ctx.font="800 9px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.envShape?C.bg:C.white; ctx.fillText(ENV_SHAPES[st.envShape], 52, 58);
+    rrect(148, 48, 68, 14, 3, st.glide?C.blue:C.surf); ctx.fillStyle=st.glide?C.bg:C.mid; ctx.fillText("GLD "+st.glide+"%", 182, 58);
+    const xs = [20, 26 + st.env[0]*0.48, 0, 0, 0], ys = [140, 68, 140 - st.env[2]*0.7, 0, 140];
+    xs[2] = xs[1] + 6 + st.env[1]*0.46; xs[3] = xs[2] + 32; xs[4] = Math.min(212, xs[3] + 6 + st.env[3]*0.46); ys[3] = ys[2];
+    ctx.fillStyle=C.line; ctx.fillRect(18, 140, 196, 1); ctx.fillStyle=C.surf; ctx.fillRect(18, 104, 196, 1);
+    ctx.strokeStyle=C.white; ctx.lineWidth=2.5; ctx.beginPath();
+    xs.forEach((x,i) => i===0 ? ctx.moveTo(x,ys[i]) : ctx.lineTo(x,ys[i])); ctx.stroke();
+    for(let i=0;i<4;i++){ ctx.fillStyle=KCOL[i]; ctx.beginPath(); ctx.arc(xs[i+1], ys[i+1], 4.5, 0, Math.PI*2); ctx.fill(); }
+    if (st.envPh > 0) {
+      const seg = Math.min(3, Math.floor(st.envPh / 64)), fr = (st.envPh % 64) / 64;
+      const tx = xs[seg] + (xs[seg+1]-xs[seg])*fr, ty = ys[seg] + (ys[seg+1]-ys[seg])*fr;
+      ctx.strokeStyle=C.yellow; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(tx,ty,7.5,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle=C.white; ctx.beginPath(); ctx.arc(tx,ty,4.5,0,Math.PI*2); ctx.fill();
+    }
+    ctx.font="600 8.5px Inter, sans-serif"; ctx.fillStyle=C.mid; ctx.fillText("ALGO: Glide · SAVE: Shape", 117, 154);
   } else if (st.world === 2) {
+    drawTapeDeck();
+  } else if (st.world === 3) {
     /* Dedicated LFO Element Oscilloscope */
     rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
     const cy = 104, amp = 8 + (lDep * 34) / 100;
@@ -681,8 +758,8 @@ function loop(now) {
     ctx.fillStyle = lRate ? C.yellow : C.mid; ctx.beginPath(); ctx.arc(px, py, lRate?5:3.5, 0, Math.PI*2); ctx.fill();
     ctx.font = "800 10.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = lRate ? C.yellow : C.mid; ctx.fillText(lRate ? "LFO ON" : "LFO OFF", 20, 58);
     ctx.textAlign = "right"; ctx.fillStyle = C.purple; ctx.fillText("→ " + LDEST_TXT[lDst], 214, 58);
-  } else if (st.world === 3) {
-    /* Dedicated Sound Lab Matrix (v3: 4 Scene Pads + 3 Cards ENG/TOY/VIBE + Dice/Spark Bar) */
+  } else if (st.world === 4) {
+    /* Dedicated Sound Lab Matrix (v3.2: 4 Scene Pads + 3 Cards ENG/TOY/VIBE + Dice/Undo Bar) */
     const scCols = [C.blue, C.orange, C.green, C.yellow];
     for (let i=0;i<4;i++) {
       const x = 10 + i*54, act = (i === st.scene);
@@ -703,16 +780,17 @@ function loop(now) {
     const dcol = st.spark ? C.yellow : C.magenta;
     rrect(10, 118, 214, 41, 6, C.surf); rrect(17, 126, 24, 24, 4, dcol);
     ctx.fillStyle = C.bg; ctx.beginPath(); ctx.arc(24,133,2.2,0,Math.PI*2); ctx.arc(34,143,2.2,0,Math.PI*2); ctx.arc(29,138,2.2,0,Math.PI*2); ctx.fill();
-    ctx.font = "800 11px Inter, sans-serif"; ctx.fillStyle = dcol; ctx.fillText("K4+: DICE  ·  K4-: SPARK", 49, 135);
-    ctx.font = "600 9.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("PRESETS: Eng · SAVE: Store", 49, 151);
-  } else if (st.world === 4) {
+    ctx.font = "800 11px Inter, sans-serif"; ctx.fillStyle = st.undoSnap ? C.yellow : dcol;
+    ctx.fillText(st.undoSnap ? "K4+: DICE  ·  K4-: UNDO!" : "K4+: DICE  ·  K4-: SPARK", 49, 135);
+    ctx.font = "600 9.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("PRES: Eng · ALGO: BPM · SAVE", 49, 151);
+  } else if (st.world === 5) {
     /* Dedicated PLAY World: OP-1 FINGER / HARMONY Stage with Tombola Bouncing Note Orbs! */
-    const mcol = st.arp ? C.orange : C.green;
+    const mcol = st.hold ? C.yellow : st.arp ? C.orange : C.green;
     rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
     rrect(18, 49, 98, 15, 3, C.surf);
     ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = C.blue; ctx.fillText("MPC HARMONY", 24, 59.5);
-    rrect(144, 49, 72, 15, 3, st.arp ? mcol : C.surf);
-    ctx.textAlign = "center"; ctx.fillStyle = st.arp ? C.bg : C.mid; ctx.fillText(st.arp ? "ARP" : "CHORD", 180, 59.5);
+    rrect(144, 49, 72, 15, 3, (st.arp||st.hold) ? mcol : C.surf);
+    ctx.textAlign = "center"; ctx.fillStyle = (st.arp||st.hold) ? C.bg : C.mid; ctx.fillText(st.hold ? "HOLD ON" : st.arp ? "ARP" : "CHORD", 180, 59.5);
     ctx.font = "800 28px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText(cname, 117, 98);
     /* Bouncing Note Orbs */
     const nnames = ["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
@@ -728,7 +806,7 @@ function loop(now) {
     const bw = Math.max(st.level, st.hit) * 192 / 255;
     ctx.fillStyle = C.surf; ctx.fillRect(21, 150, 192, 3);
     if (bw > 0) { ctx.fillStyle = mcol; ctx.fillRect(21, 150, bw, 3); }
-  } else if (st.world === 5) {
+  } else if (st.world === 6) {
     /* FX RACK Module (MIX / REV / CHO / DLY / DRV / FLT) */
     const ft = ["MIX","REV","CHO","DLY","DRV","FLT"], fc = [C.white,C.green,C.blue,C.orange,C.red,C.yellow];
     rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
@@ -769,7 +847,7 @@ function loop(now) {
       for(let i=0;i<12;i++){ const bx=22+i*16, h=8+Math.abs(st.wave[i*18]||0)*68; ctx.fillStyle=(bx>=lc&&bx<=hc)?C.orange:C.surf; ctx.fillRect(bx,148-h,11,h); }
       ctx.strokeStyle=C.yellow; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(16,148); ctx.lineTo(lc,62); ctx.lineTo(hc,62); ctx.lineTo(224,148); ctx.stroke();
     }
-  } else if (st.world === 6) {
+  } else if (st.world === 7) {
     /* TOMBOLA ARP Module */
     const cx=62, cy=104, r=30+(st.arp?st.hit/32:0), ac=st.arp?C.yellow:C.mid;
     rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
@@ -785,7 +863,7 @@ function loop(now) {
       rrect(nx-21,ny-9,42,18,5,act?C.yellow:C.surf); ctx.fillStyle=act?C.bg:C.white; ctx.fillText(nnames[mn%12]+Math.floor(mn/12-1), nx, ny+4);
     });
     ctx.fillStyle=C.surf; ctx.fillRect(120,146,100,4); ctx.fillStyle=ac; ctx.fillRect(120,146,70,4);
-  } else if (st.world === 7) {
+  } else if (st.world === 8) {
     /* SUB WOOFER Bass Module */
     const cx=62, cy=104, th=st.bassOn?(st.level+st.hit)/56:0, oc=st.bassOn?C.orange:C.mid;
     rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
@@ -799,6 +877,28 @@ function loop(now) {
     ctx.strokeStyle=oc; ctx.lineWidth=2.2; ctx.beginPath();
     for(let i=0;i<18;i++){ const a=phRad+i*0.35*(1+(st.play[1]+2>>1)), x=118+i*6, y=108-Math.sin(a)*(6+st.bassLvl*0.14); i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
     ctx.fillStyle=C.surf; ctx.fillRect(116,144,106,5); ctx.fillStyle=oc; ctx.fillRect(116,144,st.bassLvl*1.06,5);
+  } else if (st.world === 9) {
+    /* OP-1 CHROMATIC SCALE WHEEL Module (SEL) */
+    const cx=62, cy=96, r=36, sm=SMASKS[st.scaleIdx], rt=st.tonic%12;
+    const cm = st.sounding ? chord.notes.reduce((a,n)=>a|(1<<(n%12)), 0) : 0;
+    const nnames=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
+    ctx.strokeStyle=C.line; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+    if (st.keyOn) { const a=-Math.PI/2+rt*Math.PI/6; ctx.strokeStyle=C.yellow; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+Math.cos(a)*r, cy+Math.sin(a)*r); ctx.stroke(); }
+    ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,11,0,Math.PI*2); ctx.fill();
+    ctx.font="800 8.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.keyOn?C.green:C.mid; ctx.fillText(st.keyOn?"SCL":"ALL", cx, cy+3.5);
+    for (let i=0;i<12;i++){
+      const a=-Math.PI/2+i*Math.PI/6, nx=cx+Math.cos(a)*r, ny=cy+Math.sin(a)*r;
+      const inSc=(sm>>i)&1, sndN=(cm>>i)&1, isRt=(i===rt&&st.keyOn);
+      ctx.fillStyle=sndN?C.yellow:isRt?C.orange:inSc?C.green:C.surf;
+      ctx.beginPath(); ctx.arc(nx,ny,isRt?7.5:sndN?6.5:inSc?5:3,0,Math.PI*2); ctx.fill();
+    }
+    rrect(116,34,108,15,4,st.keyOn?C.green:C.surf); ctx.fillStyle=st.keyOn?C.bg:C.mid; ctx.fillText("KEY · 1/3", 170, 44.5);
+    ctx.font="800 22px Inter, sans-serif"; ctx.textAlign="left"; ctx.fillStyle=st.keyOn?C.yellow:C.mid; ctx.fillText(nnames[rt], 118, 76);
+    ctx.font="800 11.5px Inter, sans-serif"; ctx.fillStyle=C.blue; ctx.fillText(SCALES[st.scaleIdx], 150, 74);
+    const wpc=[0,2,4,5,7,9,11], bpc=[1,3,6,8,10], bx=[127,142,172,187,202];
+    wpc.forEach((pc,i)=>{ const col=(cm>>pc)&1?C.yellow:(pc===rt&&st.keyOn)?C.orange:(sm>>pc)&1?C.green:C.mid; rrect(117+i*15,118,13,36,2,col); });
+    bpc.forEach((pc,i)=>{ const col=(cm>>pc)&1?C.yellow:(pc===rt&&st.keyOn)?C.orange:(sm>>pc)&1?C.blue:C.surf; rrect(bx[i],118,10,21,2,col); });
   } else {
     /* SYN World (8 animated OP-1 toys) */
     if (st.toy === 0) drawTapeDeck();
@@ -851,25 +951,28 @@ function loop(now) {
   /* Bottom 4 Color-Coded OP-1 Knobs */
   const fxNames = ["MIX","REV","CHO","DLY","DRV","FLT"];
   const kNames = [
-    ["TONE","MORPH","DIRT","SPACE"], ["HEAD","BRAKE","CRUSH","FREEZ"],
-    ["RATE","DEPTH","SHAPE","DEST"], ["SCENE","TOY","VIBE","DICE"], ["VOIC","BASS","PERF","FX"],
-    ["PAR 1","PAR 2","PAR 3","SEND"], ["MODE","RATE","GATE","VOIC"], ["MODE","REG","ON","LVL"]
+    ["TONE","MORPH","DIRT","SPACE"], ["ATK","DEC","SUS","REL"], ["HEAD","BRAKE","CRUSH","FREEZ"],
+    ["RATE","DEPTH","SHAPE","DEST"], ["SCENE","TOY","VIBE",st.undoSnap?"UNDO":"DICE"], ["VOIC","BASS","PERF","FX"],
+    ["PAR 1","PAR 2","PAR 3","SEND"], ["MODE","RATE","GATE","VOIC"], ["MODE","REG","ON","LVL"], ["ROOT","SCALE","MODE","KEY"]
   ][st.world];
   const kVals = [
     st.eff.map(v => Math.round(v)+"%"),
+    st.env.map(v => v+"%"),
     [STUT_TXT[st.p[0]], st.p[1]>=95?"STOP":!st.p[1]?"run":st.p[1]+"%", st.p[2]+"%", st.p[3]>=75?"INF":!st.p[3]?"off":st.p[3]+"%"],
     [LRATE_TXT[st.lfo[0]], st.lfo[1]+"%", LSHAPE_TXT[st.lfo[2]], LDEST_TXT[st.lfo[3]]],
-    [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/10", "ROLL"],
+    [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/12", st.undoSnap?"UNDO":"ROLL"],
     [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"],
     st.fx.map(v => v+"%"),
     [st.arp?"ARP":"off", "1/8", "70%", (st.play[0]>=0?"+":"")+st.play[0]],
-    [["CHRD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"]
+    [["CHRD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"],
+    [["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][st.tonic], SCALES[st.scaleIdx].slice(0,5), "CHRD", st.keyOn?"ON":"OFF"]
   ][st.world];
   const kPcts = [
-    st.eff.map(v=>v/100), [st.p[0]/9, st.p[1]/100, st.p[2]/100, st.p[3]/100],
-    [st.lfo[0]/8, st.lfo[1]/100, st.lfo[2]/4, st.lfo[3]/5], [st.scene/3, st.toy/7, st.vibe/9, st.spark?1:0.5],
+    st.eff.map(v=>v/100), st.env.map(v=>v/100), [st.p[0]/11, st.p[1]/100, st.p[2]/100, st.p[3]/100],
+    [st.lfo[0]/8, st.lfo[1]/100, st.lfo[2]/4, st.lfo[3]/5], [st.scene/3, st.toy/7, st.vibe/11, st.spark?1:0.5],
     [(st.play[0]+6)/12, (st.play[1]+1)/2, st.arp?0.8:0, st.play[3]/100],
-    st.fx.map(v=>v/100), [st.arp?1:0, 0.5, 0.7, (st.play[0]+6)/12], [st.bassMode/3, (st.play[1]+2)/6, st.bassOn?1:0, st.bassLvl/100]
+    st.fx.map(v=>v/100), [st.arp?1:0, 0.5, 0.7, (st.play[0]+6)/12], [st.bassMode/3, (st.play[1]+2)/6, st.bassOn?1:0, st.bassLvl/100],
+    [st.tonic/11, st.scaleIdx/5, 0.5, st.keyOn?1:0]
   ][st.world];
   for (let i = 0; i < 4; i++) {
     const x=i*60, cx=x+30, kc=KCOL[i], hot=st.hotKnob===i && now<st.hotUntil;
