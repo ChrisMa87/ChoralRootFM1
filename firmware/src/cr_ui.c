@@ -9112,7 +9112,6 @@ static void cu_loopmenu(cr_screen_t *s, uint32_t now)
     }
 }
 
-static int cu_arp_layer(uint32_t now);
 static void cu_layer_screen(cr_screen_t *s, uint32_t l)
 {
     static const char *const PERF_ITEMS[8] = {"Off", "Strum", "Strum 2 Octaves", "Slop", "Arpeggiate", "Arp 2 Octaves",
@@ -9592,16 +9591,6 @@ static int cu_arp_on(uint32_t now)                 /* the Chord view */
 {
     static cu_arp_t a;
     return cu_arp_run(&a, now, cs.view == V_CHORD);
-}
-/* the PERF layer's band (the owner, 2026-10-10): the same rule, whatever the view, but the picker comes first: for
- * CU_PERF_PICK_MS after the layer opened and after every detent of SELECT the band is the mode picker (so a mode
- * switched under a latched arp is read), then the arp while notes are stepped; not stepping: the picker, as before.
- * KNOB 1..4 do not bring the picker back (their cells turn hot) */
-#define CU_PERF_PICK_MS 2000u
-static int cu_arp_layer(uint32_t now)
-{
-    static cu_arp_t a;
-    return cu_arp_run(&a, now, now - cu.perf_t0 >= CU_PERF_PICK_MS);
 }
 
 /* GEEK OUT 2 (the owner, 2026-10-14): four meters, the oscillator mixer's tall bars as a read-out (cr_draw.c cr_p_tall,

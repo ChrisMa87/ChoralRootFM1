@@ -547,6 +547,12 @@ static int32_t cr_star_name(const char *name, int32_t base, uint32_t px, int32_t
     return x0 + P8(2 * r + gap);
 }
 
+static __attribute__((noinline)) void cr_op_box(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t b, uint16_t c)
+{
+    cv_rrect(x, y, w, h, r, c, T_BG);
+    cv_rrect(x + b, y + b, w - 2 * b, h - 2 * b, r > b ? r - b : 1, T_BG, c);
+}
+
 static void cr_p_picker(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
 {
     int ringed = s->ring_on, horiz = s->orient == 1;
@@ -559,8 +565,7 @@ static void cr_p_picker(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
     uint16_t col = cr_rgb(s->col, CR_WHITE);
     const char *big = cr_item(s, sel);
     if (!ringed) {
-        cv_rrect(8, CR_PY0 + 4, 224, ph - 8, 8, T_SURF, T_BG);
-        cv_rrect(11, CR_PY0 + 7, 218, ph - 14, 6, T_BG, T_SURF);
+        cr_op_box(8, CR_PY0 + 4, 224, ph - 8, 8, 3, T_SURF);
         cr_fill(28, (top + nbh) >> 8, 184, 1, T_LINE);
         cr_fill(28, (top + nbh + bigh) >> 8, 184, 1, T_LINE);
     }
@@ -595,10 +600,8 @@ static void cr_p_meter(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
     int32_t sx = w > P8(232) ? ((P8(232) << 12) / w) : 4096;
     int32_t gap = 4 * 16, sw = (208 * 16 - gap * (int32_t)(n - 1u)) / (int32_t)n, my = CR_PY0 + ph - 36;
     int32_t mh = s->thick ? s->thick : 12;
-    if (!s->ring_on) {
-        cv_rrect(8, CR_PY0 + 4, 224, ph - 8, 8, T_SURF, T_BG);
-        cv_rrect(11, CR_PY0 + 7, 218, ph - 14, 6, T_BG, T_SURF);
-    }
+    if (!s->ring_on)
+        cr_op_box(8, CR_PY0 + 4, 224, ph - 8, 8, 3, T_SURF);
     cr_text(P8(120), vy, s->value, size, 1, CR_C, sx, col, T_BG, 0);
     if (s->line[0]) {                    /* Engine badge inside an illuminated OP-1 pill */
         uint16_t lc = cr_rgb(s->line_col, CR_NAMED[CR_COL_ORANGE]);
@@ -2527,13 +2530,11 @@ static void cr_kr_cells(const cr_screen_t *s, int32_t ry, int32_t rh)
         uint16_t kc = (c.flags & CR_CF_DIM) ? cr_rgb(CR_COL_GREY, T_DIM) : cr_ccol((uint32_t)ci, 1);   /* dim: grey */
         int hot = s->hot_r == 1u && s->hot_c == ci;
         if (!(c.flags & CR_CF_ON)) {                 /* no parameter: a dim dash inside a subtle module slot */
-            cv_rrect(x + 2, ry + 1, 56, rh - 3, 5, T_SURF, T_BG);
-            cv_rrect(x + 3, ry + 2, 54, rh - 5, 4, T_BG, T_SURF);
+            cr_op_box(x + 2, ry + 1, 56, rh - 3, 5, 1, T_SURF);
             cr_frect((x + 26) * 16 + 8, CR_KY(61) >> 4, 7 * 16, 32, T_DIM);
             continue;
         }
-        cv_rrect(x + 2, ry + 1, 56, rh - 3, 5, hot ? kc : T_SURF, T_BG);
-        cv_rrect(x + 3, ry + 2, 54, rh - 5, 4, T_BG, hot ? kc : T_SURF);
+        cr_op_box(x + 2, ry + 1, 56, rh - 3, 5, 1, hot ? kc : T_SURF);
         if (c.label[0]) {
             char b[16];
             int cut = cr_fit(b, sizeof b, c.label, 10, 1, CR_CF_MARKCOL(c.flags) ? P8(46) : P8(56));
@@ -2554,38 +2555,6 @@ static void cr_kr_cells(const cr_screen_t *s, int32_t ry, int32_t rh)
 #undef CR_KY
 }
 
-/* kr_band 2: the arp in the knob row's band (PERF while notes are stepped): cr_p_arp fitted to the 98 px over the
- * row. The chord's name 20 px under the label (baseline +32), the notes on a line 26 px over the row (13 px, the
- * rule under them), the sounding one 15 px on its block above the line, the dotted arc to the next. No rate line
- * (the row's cells say it). The hop's rows are by - 40 .. by + 14 (cr_arp_strips): with a footer rows 60 .. 114,
- * strips 1 and 2, never the row's (126 ..) */
-#define CR_KA_BY(s) (cr_kr_rowy(s) - 26)
-static void cr_kr_arp(const cr_screen_t *s)
-{
-    int32_t n = s->n_notes, by = CR_KA_BY(s), gap16 = n > 1 ? 200 * 16 / (n - 1) : 0, x0, i, pos = s->pos;
-    if (gap16 > 52 * 16) gap16 = 52 * 16;
-    if (s->name.root[0]) cr_name(&s->name, P8(120), P8(CR_PY0 + 32), 20, 200, 4096);
-    cr_fill(14, by + 11, 212, 2, T_LINE);
-    x0 = 120 * 16 - (n - 1) * gap16 / 2;                            /* Q4 */
-    if (pos >= 0 && pos < n && n > 1) {
-        int32_t xa = x0 + pos * gap16, xb = x0 + ((pos + 1) % n) * gap16;
-        cr_quad(xa, (by - 22) * 16, (xa + xb) / 2, (by - 52) * 16, xb, (by - 2) * 16, 32, 48, 112,
-                cr_rgb(s->hop_col, T_MID));
-    }
-    for (i = 0; i < n; i++) {
-        uint16_t c = cr_rgb(s->note[i].col, CR_WHITE);
-        int32_t x = x0 + i * gap16;
-        if (i == pos) {
-            int32_t w = (cr_tw(s->note[i].t, 15, 1) >> 8) + 14;
-            cv_rrect((x >> 4) - w / 2, by - 22 - 12, w, 24, 3, c, T_BG);
-            cr_text(x << 4, P8(by - 22 + 5), s->note[i].t, 15, 1, CR_C, 4096, T_BG, c, 0);
-        } else {
-            cr_text(x << 4, P8(by + 5), s->note[i].t, 13, 1, CR_C, 4096, c, T_BG, 0);
-        }
-    }
-}
-
-/* kr_band 3's neighbour: its place in the list (1-based), two spaces, the item */
 static void cr_kr_numbered(char *b, uint32_t n, int32_t at, const char *item)
 {
     uint32_t i = 0, v = (uint32_t)at + 1u;
@@ -2616,16 +2585,12 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
         } else if (s->kr_band == 6u) {
             cr_op_bass_stage(s);
         } else {
-            if (s->kr_band == 1u || s->kr_band == 3u) {
-                cv_rrect(6, CR_PY0 + 2, 228, ry - CR_PY0 - 4, 6, T_SURF, T_BG);
-                cv_rrect(8, CR_PY0 + 4, 224, ry - CR_PY0 - 8, 5, T_BG, T_SURF);
-            }
+            if (s->kr_band == 1u || s->kr_band == 3u)
+                cr_op_box(6, CR_PY0 + 2, 228, ry - CR_PY0 - 4, 6, 2, T_SURF);
             if (s->label[0]) cr_text_fit(P8(12), P8(CR_PY0 + 15), s->label, 11, 0, CR_L, T_DIM, T_BG, P8(216));
             if (s->kr_band == 1u) {                  /* the keyboard (KEY): the 224 px strip, <= 56 px tall, centred */
                 int32_t avail = ry - CR_PY0 - 20 - 6, kh = avail < 56 ? avail : 56;
                 cr_keyboard(s, CR_PY0 + 20 + (avail - kh) / 2, kh);
-            } else if (s->kr_band == 2u) {           /* the arp (PERF, notes stepping) */
-                cr_kr_arp(s);
             } else if (s->kr_band == 3u && n > 0) {  /* a vertical picker (KEY page 3): the neighbours above / below */
                 int32_t y0 = P8(CR_PY0 + 20), y1 = P8(ry - 6), mid = (y0 + y1) / 2, bh = 27 * 282;
                 int32_t vt = mid - bh / 2, vb = mid + bh / 2, vbase = vt + bh * 4 / 5;
@@ -3378,8 +3343,7 @@ static void cr_op_fx_stage(const cr_screen_t *s)
     uint32_t tab = pg == 0u ? 0u : pg <= 2u ? 1u : pg == 3u ? 2u : pg <= 5u ? 3u : pg == 6u ? 4u : 5u;
     uint16_t ac = fxon ? CR_NAMED[FC[tab]] : T_MID;
 
-    cv_rrect(6, 26, 228, 138, 7, T_SURF, T_BG);
-    cv_rrect(9, 29, 222, 132, 5, T_BG, T_SURF);
+    cr_op_box(6, 26, 228, 138, 7, 3, T_SURF);
 
     /* Top 6-Tab OP-1 FX Switcher Strip + Active/Bypass Pill */
     if (cr_in_strip(31, 47)) {
@@ -3417,8 +3381,7 @@ static void cr_op_fx_stage(const cr_screen_t *s)
         int16_t pts[24];
         for (i = 0; i < 3; i++) {
             int32_t rw = bw - i * (26 + (sz >> 4)), rh = bh - i * (14 + (sz >> 5));
-            cv_rrect(117 - rw / 2, 102 - rh / 2, rw, rh, 4, T_SURF, T_BG);
-            cv_rrect(117 - rw / 2 + 2, 102 - rh / 2 + 2, rw - 4, rh - 4, 3, T_BG, T_SURF);
+            cr_op_box(117 - rw / 2, 102 - rh / 2, rw, rh, 4, 2, T_SURF);
         }
         for (i = 0; i < 11; i++) {
             pts[i * 2] = (int16_t)((117 + ((i & 1) ? 16 : -16) + ((i > 0 && i < 10) ? wob : 0)) * 16);
@@ -3502,8 +3465,7 @@ static void cr_op_arp_stage(const cr_screen_t *s)
     int16_t pts[14];
     uint16_t ac = on ? (s->wv[6] ? CR_NAMED[CR_COL_ORANGE] : CR_YELLOW) : T_MID;
 
-    cv_rrect(6, 26, 228, 138, 7, T_SURF, T_BG);
-    cv_rrect(9, 29, 222, 132, 5, T_BG, T_SURF);
+    cr_op_box(6, 26, 228, 138, 7, 3, T_SURF);
 
     /* Top bar: Arp Mode Pill + ON/OFF + Chord Name */
     cv_rrect(15, 34, 108, 16, 4, on ? ac : T_SURF, T_BG);
@@ -3549,8 +3511,7 @@ static void cr_op_bass_stage(const cr_screen_t *s)
     uint16_t oc = on ? CR_NAMED[CR_COL_ORANGE] : T_MID;
     int16_t pts[36];
 
-    cv_rrect(6, 26, 228, 138, 7, T_SURF, T_BG);
-    cv_rrect(9, 29, 222, 132, 5, T_BG, T_SURF);
+    cr_op_box(6, 26, 228, 138, 7, 3, T_SURF);
 
     /* Top 4 Bass Mode Pills */
     for (i = 0; i < 4; i++) {
@@ -4288,8 +4249,7 @@ static void cr_op_lfo_stage(const cr_screen_t *s)
     uint16_t purp = cr_rgb(CR_COL_PURPLE, CR_WHITE);
     int16_t pts[42];
 
-    cv_rrect(10, 42, 214, 118, 6, T_SURF, T_BG);
-    cv_rrect(13, 45, 208, 112, 4, T_BG, T_SURF);
+    cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
     /* Scope studio grid */
     cr_fill(16, cy, 202, 1, T_LINE);
     cr_fill(16, cy - 26, 202, 1, T_SURF);
@@ -4376,8 +4336,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     uint32_t n = s->n_notes > 7u ? 7u : s->n_notes;
     uint16_t mcol = arp ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_GREEN];
 
-    cv_rrect(10, 42, 214, 118, 6, T_SURF, T_BG);
-    cv_rrect(13, 45, 208, 112, 4, T_BG, T_SURF);
+    cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
 
     /* Top Harmony Status Strip: Scale/Key Pill (left) + Active Perform Pill (right) */
     cv_rrect(18, 49, 98, 15, 3, T_SURF, T_BG);
@@ -4819,8 +4778,6 @@ static uint32_t cr_lm_strips(const cr_screen_t *s, int marks)
 static uint32_t cr_arp_strips(const cr_screen_t *s)
 {
     int32_t by = CR_PY0 + cr_ph(s) - 46;
-    if (s->kind == CR_K_KNOBROW && s->kr_band == 2u)             /* the PERF layer's band (cr_kr_arp): not the row's */
-        return cr_strips_of(CR_KA_BY(s) - 40, CR_KA_BY(s) + 14);
     if (s->kind != CR_K_ARP) return (1u << CR_NSTRIP) - 1u;
     return cr_strips_of(by - 72, by + 12);
 }

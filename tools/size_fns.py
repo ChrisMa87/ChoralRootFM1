@@ -76,7 +76,17 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               "crl_ed_sp", "cr_loop_ed_open", "cr_loop_ed_close", "cr_loop_ed_map", "cr_loop_ed_cursor",
               "cr_loop_ed_clear", "cr_loop_ed_preview", "cr_loop_ed_nlen", "cr_loop_ed_setnlen", "cr_loop_ed_nfrac",
               "cr_loop_ed_setnfrac", "cr_loop_ed_prop", "cr_loop_ed_setprop", "cr_loop_ed_len", "cr_loop_ed_vel",
-              "cr_loop_ed_transpose", "cr_mforget", "cr_mpedal_up", "cr_mbend", "cr_mcontrol"]
+              "cr_loop_ed_transpose", "cr_mforget", "cr_mpedal_up", "cr_mbend", "cr_mcontrol",
+              "cr_loop_set_rate", "cr_loop_stop", "cr_loop_rec", "cr_loop_play", "cr_loop_undo", "cr_loop_clear",
+              "cr_loop_panic", "cr_loop_set", "cr_loop_queue", "cr_loop_step", "cr_loop_step_len", "cr_loop_drums",
+              "cr_loop_metro", "cr_loop_ring", "cr_loop_where", "cr_loop_pos", "cr_init", "cr_panic",
+              "cr_set_playstyle", "cr_set_ext_addition", "cr_set_sixth_up", "cr_set_secret", "cr_set_key",
+              "cr_set_transpose", "cr_set_single_notes", "cr_set_key_plays", "cr_set_key_snap", "cr_set_keyboard",
+              "cr_set_full_chords", "cr_set_bass", "cr_set_bass_mode", "cr_set_stream", "cr_set_perform",
+              "cr_set_perform_part", "cr_set_perform_follow", "cr_set_perform_mode_ex", "cr_set_perform_mode",
+              "cr_set_param_ex", "cr_set_param", "cr_set_sticky", "cr_set_tempo", "cr_pad_arm", "cr_pad_armed",
+              "cr_pad_up", "cr_pad_down", "cr_pad_stop_all", "cr_pad_get", "cr_pad_set", "cr_scale_mask",
+              "cr_scale_bits", "cr_scale_minor", "cr_perform_shown", "cr_perform_pos", "cr_perform_stepping"]
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
                     re.M)
