@@ -185,12 +185,8 @@ static void cu_op_sync_dsp(void)
 #endif
 }
 
-static void cu_op_fx_select(uint32_t eng, int load_def)
+static void cu_op_fx_clear_if(uint32_t eng)
 {
-    uint32_t k;
-    char msg[20];
-    cu_op_init();
-    eng %= OP_FX_N;
     if (eng != cu_op.fx_eng) {
 #if CR_OP_DSP
         fm1_irq_off();
@@ -198,6 +194,15 @@ static void cu_op_fx_select(uint32_t eng, int load_def)
         fm1_irq_on();
 #endif
     }
+}
+
+static void cu_op_fx_select(uint32_t eng, int load_def)
+{
+    uint32_t k;
+    char msg[20];
+    cu_op_init();
+    eng %= OP_FX_N;
+    cu_op_fx_clear_if(eng);
     cu_op.fx_eng = (uint8_t)eng;
     cu_op.fx_on = (uint8_t)(eng != 0u);
     if (load_def && eng > 0u) {
@@ -640,13 +645,7 @@ static void cu_op_preset_load(uint32_t idx, int full_load, int jitter)
     }
     {
         uint32_t fxe = pr->fx_eng % OP_FX_N;
-        if (fxe != cu_op.fx_eng) {
-#if CR_OP_DSP
-            fm1_irq_off();
-            op_dsp_fx_clear();
-            fm1_irq_on();
-#endif
-        }
+        cu_op_fx_clear_if(fxe);
         cu_op.fx_eng = (uint8_t)fxe;
         cu_op.fx_on = (uint8_t)(fxe != 0u);
         cu_op.fx_p[0] = pr->fp0;
@@ -752,13 +751,7 @@ static void cu_op_scene_load(uint32_t idx)
     cu_op.scene = (uint8_t)idx;
     sc = &cu_op.sc[idx];
     cu_op.toy = (uint8_t)(sc->toy % OP_TOY_N);
-    if (sc->fx_eng != cu_op.fx_eng) {
-#if CR_OP_DSP
-        fm1_irq_off();
-        op_dsp_fx_clear();
-        fm1_irq_on();
-#endif
-    }
+    cu_op_fx_clear_if(sc->fx_eng);
     cu_op.fx_eng = (uint8_t)(sc->fx_eng % OP_FX_N);
     cu_op.fx_on = sc->fx_on;
     for (k = 0; k < 4u; k++) {

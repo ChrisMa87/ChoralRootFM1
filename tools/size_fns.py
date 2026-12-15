@@ -125,7 +125,7 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               "cr_set_param_ex", "cr_set_param", "cr_set_sticky", "cr_set_tempo", "cr_pad_arm", "cr_pad_armed",
               "cr_pad_up", "cr_pad_down", "cr_pad_stop_all", "cr_pad_get", "cr_pad_set", "cr_scale_mask",
               "cr_scale_bits", "cr_scale_minor", "cr_perform_shown", "cr_perform_pos", "cr_perform_stepping",
-              "cr_op_box", "cu_g_at", "cu_g_vis", "cu_g_of", "cu_opt_next", "cu_opt_root", "cu_opt_enter",
+              "cr_op_box", "op_dsp_fx_clear", "cu_g_at", "cu_g_vis", "cu_g_of", "cu_opt_next", "cu_opt_root", "cu_opt_enter",
               "cu_mroot", "cu_mroot_allup", "cu_mroot_flush", "cu_options_list"]
 DEF = re.compile(
     r"^(?:(?:static|void|int|unsigned|uint\w*|int\w*|const|GS_FAM|GS_API|BLE_API)\b\s*|"

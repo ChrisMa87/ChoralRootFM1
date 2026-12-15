@@ -1,16 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 ChoralRoot FM-1 contributors (OP-1 Playground Studio DSP v2) */
-/* Ultra-lean fixed-point OP-1 Master Tape, Lo-Fi & Punch-In FX stage.
+ * Copyright (C) 2026 ChoralRoot FM-1 contributors (OP-1 Playground Studio DSP v4.0) */
+/* Ultra-lean fixed-point OP-1 Master Tape, Lo-Fi & 6-Engine Stereo FX stage.
  * Runs in fx.c mix_block() right before out_master() (and its look-ahead safety limiter).
  * Bit-identical dry pass-through when idle (only captures live tape ring & VU peaks at <0.1% CPU).
  *
- * Features (all zero-division inside per-sample loop, ~2.3 KB total .bss):
+ * Features (zero divisions inside any per-sample loop, ~2.3 KB total .bss):
+ *   0b. 6 Stereo OP-1 FX Engines: CWO (freq-shifter delay), NITRO (env dual-SVF), PHONE (handset/glitch),
+ *       PUNCH (transient/sub/glue), SPRING (cross-coupled coil tank), PHASE (4-stage quadrature phaser)
  *   1. Continuous Stereo Tape Wow & Flutter (64-sample dual-rate LFO micro-delay when DIRT > 20%)
- *   2. Micro-Tape Beat-Repeat STUTTER (1/8, 1/16, 1/32, 1/64) + MPC Sidechain PUMP + 1/16 CHOP
- *   3. Click-Free Dual-Head Tape Pitch/Reverse: HALF (-1 Oct Halftime), REV (Reverse Tape), OCT+ (+1 Oct Shimmer)
+ *   2. Micro-Tape Beat-Repeat STUTTER (1/8..1/64) + MPC Sidechain PUMP + 1/16 CHOP
+ *   3. Click-Free Dual-Head Tape Pitch/Reverse: HALF (-1 Oct), REV (Reverse), OCT+ (+1 Oct)
  *   4. Authentic Tape-Stop / Vinyl Motor BRAKE with exact inertia to 0%/100% + head darkening
- *   5. SP-1200 / OP-1 Sample-Rate Decimator + Bitcrusher + Warm Analog Tape Saturation + Mid/Side Widener
- *   6. Organic Vinyl Dust & Crackle + Real-Time Stereo VU Peak Telemetry (peak_l / peak_r) */
+ *   5. SP-1200 / OP-1 Sample-Rate Decimator + Bitcrusher + Analog Tape Saturation + M/S Widener
+ *   6. Organic Vinyl Dust & Crackle + Real-Time Stereo VU Peak & FX Modulation Telemetry */
 
 #define OP_TAPE_N 1024u
 #define OP_TAPE_MASK (OP_TAPE_N - 1u)
@@ -32,10 +34,8 @@ enum { OP_FX_OFF, OP_FX_CWO, OP_FX_NITRO, OP_FX_PHONE, OP_FX_PUNCH, OP_FX_SPRING
 
 /* Placed in .bss (RAM has spare room) so POOL keeps >8.8 KB headroom (build check requires >= 8192 B). */
 static int16_t op_tape_buf[OP_TAPE_N];
-static int16_t op_wob_l[OP_WOB_N];
-static int16_t op_wob_r[OP_WOB_N];
-static int16_t op_fx_l[OP_FX_NBUF];
-static int16_t op_fx_r[OP_FX_NBUF];
+static int16_t op_wob[2][OP_WOB_N];
+static int16_t op_fx_buf[2][OP_FX_NBUF];
 
 static struct {
     volatile uint8_t dirt;      /* 0..100: Sculpt DIRT macro (tape flutter + warm sat + lo-fi grit + vinyl dust) */
@@ -68,25 +68,27 @@ static struct {
     uint32_t sr_acc;            /* sample-rate decimator accumulator */
     int32_t hold_l, hold_r;     /* held samples */
     int32_t lp_l, lp_r;         /* one-pole tape-head darkener */
-    int32_t hp_l, hp_r;         /* one-pole TELEPHONE highpass */
+    int32_t hp_l;               /* one-pole TELEPHONE highpass */
     int32_t dust_env;           /* vinyl crackle pulse decay */
     uint32_t rng;               /* xorshift32 for vinyl dust */
     int32_t wet_q12;            /* smooth crossfade into tape buffer (0..4096) */
     /* OP-1 FX Engine internal state */
-    uint32_t fx_w, fx_ph1, fx_ph2;
-    int32_t sv_lp_l, sv_bp_l, sv_lp_r, sv_bp_r;
+    uint32_t fx_w, fx_ph1;
+    int32_t sv_lp[2], sv_bp[2];
     int32_t env_fast, env_slow, sub_lp;
-    int32_t ap_l[4], ap_r[4];
+    int32_t ap[2][4];
 } op_dsp;
 
 static void op_dsp_fx_clear(void)
 {
-    uint32_t k;
-    for (k = 0; k < OP_FX_NBUF; k++)
-        op_fx_l[k] = op_fx_r[k] = 0;
-    for (k = 0; k < 4u; k++)
-        op_dsp.ap_l[k] = op_dsp.ap_r[k] = 0;
-    op_dsp.sv_lp_l = op_dsp.sv_bp_l = op_dsp.sv_lp_r = op_dsp.sv_bp_r = 0;
+    uint32_t c, k;
+    for (c = 0; c < 2u; c++) {
+        for (k = 0; k < OP_FX_NBUF; k++)
+            op_fx_buf[c][k] = 0;
+        for (k = 0; k < 4u; k++)
+            op_dsp.ap[c][k] = 0;
+        op_dsp.sv_lp[c] = op_dsp.sv_bp[c] = 0;
+    }
     op_dsp.env_fast = op_dsp.env_slow = op_dsp.sub_lp = 0;
     op_dsp.fx_meter = 0;
 }
@@ -115,7 +117,7 @@ static inline int32_t op_tri(uint32_t ph16)
 }
 
 /* Warm analog tape soft-clipper (cubic knee, integer only, zero divisions) */
-static inline int32_t op_tape_sat(int32_t x, uint32_t drv_q8)
+static __attribute__((noinline)) int32_t op_tape_sat(int32_t x, uint32_t drv_q8)
 {
     int32_t s = (x * (256 + (int32_t)drv_q8)) >> 8;
     int32_t n = s >> 3;
@@ -128,12 +130,171 @@ static inline int32_t op_tape_sat(int32_t x, uint32_t drv_q8)
     }
 }
 
+static __attribute__((noinline)) int32_t op_clip24(int32_t x)
+{
+    return x < -180000 ? -180000 : x > 180000 ? 180000 : x;
+}
+
+static __attribute__((noinline)) int32_t op_svf_step(int32_t in, int32_t cut, int32_t q,
+                                                     int32_t *lp_p, int32_t *bp_p, uint32_t mode)
+{
+    int32_t lp = *lp_p + ((cut * *bp_p) >> 12);
+    int32_t hp = in - lp - ((q * *bp_p) >> 12);
+    int32_t bp = *bp_p + ((cut * hp) >> 12);
+    *lp_p = op_clip24(lp);
+    *bp_p = op_clip24(bp);
+    return mode == 0u ? lp : mode == 1u ? bp : mode == 2u ? hp : (lp + hp);
+}
+
+/* Dedicated 6-Engine Stereo OP-1 FX Processor (pre-tape; zero divisions inside per-sample loop) */
+static __attribute__((noinline)) void op_dsp_fx_run(int32_t *ml, int32_t *mr, uint32_t n)
+{
+    uint32_t fxe = op_dsp.fx_eng, fp0 = op_dsp.fx_p[0], fp1 = op_dsp.fx_p[1], fp2 = op_dsp.fx_p[2], fp3 = op_dsp.fx_p[3];
+    uint32_t fx_dly = 10u + (fp1 * 236u) / 100u;
+    uint32_t fx_fb = (fp2 * (fxe == OP_FX_SPRING ? 224u : fxe == OP_FX_PHASE ? 210u : 232u)) / 100u;
+    uint32_t fx_mix = (fp3 * 256u) / 100u;
+    uint32_t fx_step = fxe == OP_FX_CWO ? (fp0 * 14u) : fxe == OP_FX_PHASE ? (1u + (fp0 * fp0) / 160u) : (6u + fp2);
+    uint32_t cwo_amt = (fp0 * 256u) / 100u;
+    int32_t svf_cut = fxe == OP_FX_PHONE ? (int32_t)(260u + fp0 * 14u) : (int32_t)(180u + fp0 * 23u);
+    int32_t svf_q = fxe == OP_FX_PHONE ? 1100 : (int32_t)(3800 - (int32_t)fp1 * 34);
+    uint32_t svf_mode = fp3 < 34u ? 0u : fp3 < 67u ? 1u : fp3 < 86u ? 2u : 3u;
+    int32_t env_amt = (int32_t)fp2 - 50;
+    uint32_t ph_sh = fp2 > 40u ? (8u + ((fp2 - 40u) >> 4)) : 0u;
+    uint32_t spr_t[4] = {24u + (fp0 >> 1), 59u + fp0, 103u + ((fp0 * 5u) >> 2), 149u + fp0};
+    int32_t fx_m = 0;
+    uint32_t i, ch;
+
+    if (svf_q < 400) svf_q = 400;
+
+    for (i = 0; i < n; i++) {
+        int32_t in_s[2] = {ml[i], mr[i]};
+        int32_t wet_s[2] = {ml[i], mr[i]};
+
+        if (fxe == OP_FX_CWO) {
+            uint32_t w = op_dsp.fx_w & OP_FX_MASK;
+            if (fp0 > 0u)
+                op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
+            for (ch = 0; ch < 2u; ch++) {
+                int32_t d = (int32_t)op_fx_buf[ch][(w - fx_dly - (ch ? 7u : 0u)) & OP_FX_MASK] << 2;
+                if (fp0 > 0u) {
+                    int32_t m = (d * op_tri(op_dsp.fx_ph1 + (ch ? 16384u : 0u))) >> 12;
+                    d += ((m - d) * (int32_t)cwo_amt) >> 8;
+                }
+                op_dsp.sv_lp[ch] += (d - op_dsp.sv_lp[ch]) >> 1;
+                op_fx_buf[ch][w] = op_dsp_sat16(op_tape_sat(in_s[ch] + ((op_dsp.sv_lp[ch] * (int32_t)fx_fb) >> 8), 48u) >> 2);
+                wet_s[ch] = d;
+            }
+            op_dsp.fx_w = (w + 1u) & OP_FX_MASK;
+            fx_m = (wet_s[0] < 0 ? -wet_s[0] : wet_s[0]) >> 10;
+        } else if (fxe == OP_FX_NITRO) {
+            int32_t al = ((in_s[0] < 0 ? -in_s[0] : in_s[0]) + (in_s[1] < 0 ? -in_s[1] : in_s[1])) >> 1;
+            int32_t cut;
+            op_dsp.env_fast += (al - op_dsp.env_fast) >> (al > op_dsp.env_fast ? 4 : 9);
+            cut = svf_cut + ((op_dsp.env_fast * env_amt) >> 10);
+            if (cut < 120) cut = 120;
+            if (cut > 2650) cut = 2650;
+            for (ch = 0; ch < 2u; ch++) {
+                int32_t s = in_s[ch];
+                if (fp1 > 55u) s = op_tape_sat(s, (fp1 - 55u) * 3u);
+                wet_s[ch] = op_svf_step(s, cut, svf_q, &op_dsp.sv_lp[ch], &op_dsp.sv_bp[ch], svf_mode);
+            }
+            fx_m = (cut * 255) >> 12;
+        } else if (fxe == OP_FX_PHONE) {
+            int32_t m = (in_s[0] + in_s[1]) >> 1, side = (in_s[0] - in_s[1]) >> 3;
+            int32_t bp = op_svf_step(m, svf_cut, svf_q, &op_dsp.sv_lp[0], &op_dsp.sv_bp[0], 1u);
+            m = op_tape_sat(bp, 60u + fp2 * 2u);
+            if (ph_sh) m = (m >> ph_sh) << ph_sh;
+            if (fp1 > 0u) {
+                uint32_t rx = op_dsp.rng ^ (op_dsp.rng << 13);
+                rx ^= rx >> 17; rx ^= rx << 5; op_dsp.rng = rx;
+                op_dsp.fx_ph1 = (op_dsp.fx_ph1 + 1480u + fp0 * 8u) & 65535u;
+                m += ((op_tri(op_dsp.fx_ph1) >> 2) * (int32_t)fp1) >> 5;
+                if ((rx & 2047u) < fp1 * 4u)
+                    op_dsp.env_slow = (int32_t)(16u + (rx & 31u));
+                if (op_dsp.env_slow > 0) {
+                    m >>= 2;
+                    op_dsp.env_slow--;
+                }
+            }
+            wet_s[0] = m + side;
+            wet_s[1] = m - side;
+            fx_m = ((m < 0 ? -m : m) >> 10) + (op_dsp.env_slow ? 64 : 0);
+        } else if (fxe == OP_FX_PUNCH) {
+            int32_t al = ((in_s[0] < 0 ? -in_s[0] : in_s[0]) + (in_s[1] < 0 ? -in_s[1] : in_s[1])) >> 1;
+            int32_t tr, gain = 256, sub;
+            op_dsp.env_fast += (al - op_dsp.env_fast) >> (al > op_dsp.env_fast ? 3 : 8);
+            op_dsp.env_slow += (al - op_dsp.env_slow) >> 10;
+            tr = op_dsp.env_fast - op_dsp.env_slow;
+            if (tr > 0) gain += (tr * (int32_t)fp0) >> 11;
+            if (gain > 640) gain = 640;
+            if (fp2 > 0u && op_dsp.env_slow > 6000) {
+                int32_t red = ((op_dsp.env_slow - 6000) * (int32_t)fp2) >> 15;
+                if (red > 140) red = 140;
+                gain -= red;
+            }
+            op_dsp.sub_lp += (((in_s[0] + in_s[1]) >> 1) - op_dsp.sub_lp) >> 5;
+            sub = fp1 > 0u ? ((op_tape_sat(op_dsp.sub_lp, 140u) * (int32_t)fp1) >> 7) : 0;
+            for (ch = 0; ch < 2u; ch++) {
+                int32_t s = ((in_s[ch] * gain) >> 8) + sub;
+                if (fp2 > 10u) s = op_tape_sat(s, fp2 * 2u);
+                wet_s[ch] = s;
+            }
+            fx_m = (tr >> 9) + (int32_t)(fp2 >> 1);
+        } else if (fxe == OP_FX_SPRING) {
+            uint32_t w = op_dsp.fx_w & OP_FX_MASK;
+            int32_t shk = 0;
+            if (fp2 > 0u) {
+                op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
+                shk = (op_tri(op_dsp.fx_ph1) * (int32_t)fp2) >> 15;
+            }
+            for (ch = 0; ch < 2u; ch++) {
+                int32_t cs = ch ? shk : -shk;
+                int32_t t = (int32_t)op_fx_buf[ch][(w - spr_t[0] - (ch ? 3u : 0u)) & OP_FX_MASK] -
+                            (int32_t)op_fx_buf[ch][(w - spr_t[1] + cs) & OP_FX_MASK] +
+                            (int32_t)op_fx_buf[ch][(w - spr_t[2] - cs) & OP_FX_MASK] -
+                            (int32_t)op_fx_buf[ch][(w - spr_t[3] - (ch ? 5u : 0u)) & OP_FX_MASK];
+                op_dsp.sv_lp[ch] += (t - op_dsp.sv_lp[ch]) >> 1;
+                wet_s[ch] = (t * 3) >> 1;
+            }
+            for (ch = 0; ch < 2u; ch++)
+                op_fx_buf[ch][w] = op_dsp_sat16(op_tape_sat(in_s[ch] + ((op_dsp.sv_lp[ch ^ 1u] * (int32_t)fx_fb) >> 9), 56u) >> 2);
+            op_dsp.fx_w = (w + 1u) & OP_FX_MASK;
+            fx_m = (wet_s[0] < 0 ? -wet_s[0] : wet_s[0]) >> 9;
+        } else {
+            /* OP_FX_PHASE: 4-Stage Stereo Quadrature All-Pass Phaser / Rotary */
+            op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
+            for (ch = 0; ch < 2u; ch++) {
+                int32_t ac = 1800 + ((op_tri(op_dsp.fx_ph1 + (ch ? 16384u : 0u)) * (int32_t)fp1) >> 8);
+                int32_t x = in_s[ch] + ((op_dsp.sv_lp[ch] * (int32_t)fx_fb) >> 8);
+                uint32_t k;
+                if (ac < 200) ac = 200;
+                if (ac > 3750) ac = 3750;
+                for (k = 0; k < 4u; k++) {
+                    int32_t v = x - ((ac * op_dsp.ap[ch][k]) >> 12);
+                    x = op_dsp.ap[ch][k] + ((ac * v) >> 12);
+                    op_dsp.ap[ch][k] = op_clip24(v);
+                }
+                op_dsp.sv_lp[ch] = op_clip24(x);
+                wet_s[ch] = (in_s[ch] + x) >> 1;
+            }
+            fx_m = 128 + (op_tri(op_dsp.fx_ph1) >> 5);
+        }
+
+        if (fxe != OP_FX_NITRO) {
+            int32_t dry = 256 - (int32_t)fx_mix, wet = (int32_t)fx_mix;
+            wet_s[0] = (in_s[0] * dry + wet_s[0] * wet) >> 8;
+            wet_s[1] = (in_s[1] * dry + wet_s[1] * wet) >> 8;
+        }
+        ml[i] = wet_s[0];
+        mr[i] = wet_s[1];
+    }
+    op_dsp.fx_meter = (uint8_t)(fx_m < 0 ? 0 : fx_m > 255 ? 255 : fx_m);
+}
+
 static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uint32_t n)
 {
     uint32_t dirt = op_dsp.dirt, space = op_dsp.space, stut = op_dsp.stutter, brk = op_dsp.brake, crsh = op_dsp.crush;
-    uint32_t fxe = op_dsp.fx_eng, fp0 = op_dsp.fx_p[0], fp1 = op_dsp.fx_p[1], fp2 = op_dsp.fx_p[2], fp3 = op_dsp.fx_p[3];
-    uint32_t bpm = op_dsp.bpm_hi ? op_dsp.bpm_hi : 120u;
-    uint32_t i;
+    uint32_t fxe = op_dsp.fx_eng, bpm = op_dsp.bpm_hi ? op_dsp.bpm_hi : 120u, i;
     int32_t pkl = 0, pkr = 0;
 
     if (!op_dsp.rng)
@@ -166,6 +327,11 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
         return;
     }
 
+    if (fxe)
+        op_dsp_fx_run(ml, mr, n);
+    else
+        op_dsp.fx_meter = 0u;
+
     {
         int32_t is_repeat = (stut >= OP_ST_8 && stut <= OP_ST_64);
         int32_t is_grain = (stut >= OP_ST_HALF && stut <= OP_ST_OCT);
@@ -176,18 +342,6 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
         uint32_t sr_div, qshift, dust_prob, wob_depth;
         /* Quarter-note phase step per sample in Q24: (bpm / 60) / 44100 * 2^24 ~= bpm * 6341 */
         uint32_t pump_inc = bpm * 6341u;
-        /* Precomputed block constants for active OP-1 FX Engine (zero divisions in sample loop) */
-        uint32_t fx_dly = 10u + (fp1 * 236u) / 100u;
-        uint32_t fx_fb = (fp2 * (fxe == OP_FX_SPRING ? 224u : fxe == OP_FX_PHASE ? 210u : 232u)) / 100u;
-        uint32_t fx_mix = (fp3 * 256u) / 100u;
-        uint32_t fx_step = fxe == OP_FX_CWO ? (fp0 * 14u) : fxe == OP_FX_PHASE ? (1u + (fp0 * fp0) / 160u) : (6u + fp2);
-        int32_t svf_cut = fxe == OP_FX_PHONE ? (int32_t)(260u + fp0 * 14u) : (int32_t)(180u + fp0 * 23u);
-        int32_t svf_q = fxe == OP_FX_PHONE ? 1100 : (int32_t)(3800 - (int32_t)fp1 * 34);
-        int32_t env_amt = (int32_t)fp2 - 50;
-        uint32_t spr_t0 = 24u + (fp0 >> 1), spr_t1 = 59u + fp0, spr_t2 = 103u + ((fp0 * 5u) >> 2), spr_t3 = 149u + fp0;
-        int32_t fx_m = 0;
-
-        if (svf_q < 400) svf_q = 400;
 
         if (dirt > 55u) {
             uint32_t d_cr = ((dirt - 55u) * 48u) / 45u;
@@ -221,180 +375,23 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
         for (i = 0; i < n; i++) {
             int32_t l = ml[i], r = mr[i];
 
-            /* 0b. Dedicated Stereo OP-1 FX Engine Insert (pre-tape so Brake/Stutter capture FX tails!) */
-            if (fxe) {
-                int32_t wl = l, wr = r;
-                if (fxe == OP_FX_CWO) {
-                    uint32_t w = op_dsp.fx_w & OP_FX_MASK;
-                    int32_t dl = (int32_t)op_fx_l[(w - fx_dly) & OP_FX_MASK] << 2;
-                    int32_t dr = (int32_t)op_fx_r[(w - fx_dly - 7u) & OP_FX_MASK] << 2;
-                    if (fp0 > 0u) {
-                        int32_t ml_c, mr_c, amt = (int32_t)((fp0 * 256u) / 100u);
-                        op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
-                        ml_c = (dl * op_tri(op_dsp.fx_ph1)) >> 12;
-                        mr_c = (dr * op_tri(op_dsp.fx_ph1 + 16384u)) >> 12;
-                        dl += ((ml_c - dl) * amt) >> 8;
-                        dr += ((mr_c - dr) * amt) >> 8;
-                    }
-                    op_dsp.sv_lp_l += (dl - op_dsp.sv_lp_l) >> 1;
-                    op_dsp.sv_lp_r += (dr - op_dsp.sv_lp_r) >> 1;
-                    op_fx_l[w] = op_dsp_sat16(op_tape_sat(l + ((op_dsp.sv_lp_l * (int32_t)fx_fb) >> 8), 48u) >> 2);
-                    op_fx_r[w] = op_dsp_sat16(op_tape_sat(r + ((op_dsp.sv_lp_r * (int32_t)fx_fb) >> 8), 48u) >> 2);
-                    op_dsp.fx_w = (w + 1u) & OP_FX_MASK;
-                    wl = dl; wr = dr;
-                    fx_m = (wl < 0 ? -wl : wl) >> 10;
-                    l = (l * (256 - (int32_t)fx_mix) + wl * (int32_t)fx_mix) >> 8;
-                    r = (r * (256 - (int32_t)fx_mix) + wr * (int32_t)fx_mix) >> 8;
-                } else if (fxe == OP_FX_NITRO) {
-                    int32_t al = ((l < 0 ? -l : l) + (r < 0 ? -r : r)) >> 1;
-                    int32_t cut, lp, bp, hp;
-                    op_dsp.env_fast += (al - op_dsp.env_fast) >> (al > op_dsp.env_fast ? 4 : 9);
-                    cut = svf_cut + ((op_dsp.env_fast * env_amt) >> 10);
-                    if (cut < 120) cut = 120;
-                    if (cut > 2650) cut = 2650;
-                    if (fp1 > 55u) {
-                        wl = op_tape_sat(wl, (fp1 - 55u) * 3u);
-                        wr = op_tape_sat(wr, (fp1 - 55u) * 3u);
-                    }
-                    lp = op_dsp.sv_lp_l + ((cut * op_dsp.sv_bp_l) >> 12);
-                    hp = wl - lp - ((svf_q * op_dsp.sv_bp_l) >> 12);
-                    bp = op_dsp.sv_bp_l + ((cut * hp) >> 12);
-                    op_dsp.sv_lp_l = lp < -180000 ? -180000 : lp > 180000 ? 180000 : lp;
-                    op_dsp.sv_bp_l = bp < -180000 ? -180000 : bp > 180000 ? 180000 : bp;
-                    l = fp3 < 34u ? lp : fp3 < 67u ? bp : fp3 < 86u ? hp : (lp + hp);
-                    lp = op_dsp.sv_lp_r + ((cut * op_dsp.sv_bp_r) >> 12);
-                    hp = wr - lp - ((svf_q * op_dsp.sv_bp_r) >> 12);
-                    bp = op_dsp.sv_bp_r + ((cut * hp) >> 12);
-                    op_dsp.sv_lp_r = lp < -180000 ? -180000 : lp > 180000 ? 180000 : lp;
-                    op_dsp.sv_bp_r = bp < -180000 ? -180000 : bp > 180000 ? 180000 : bp;
-                    r = fp3 < 34u ? lp : fp3 < 67u ? bp : fp3 < 86u ? hp : (lp + hp);
-                    fx_m = (cut * 255) >> 12;
-                } else if (fxe == OP_FX_PHONE) {
-                    int32_t m = ((l + r) >> 1), lp, hp, bp, side = (l - r) >> 3;
-                    lp = op_dsp.sv_lp_l + ((svf_cut * op_dsp.sv_bp_l) >> 12);
-                    hp = m - lp - ((svf_q * op_dsp.sv_bp_l) >> 12);
-                    bp = op_dsp.sv_bp_l + ((svf_cut * hp) >> 12);
-                    op_dsp.sv_lp_l = lp < -180000 ? -180000 : lp > 180000 ? 180000 : lp;
-                    op_dsp.sv_bp_l = bp < -180000 ? -180000 : bp > 180000 ? 180000 : bp;
-                    m = op_tape_sat(bp, 60u + fp2 * 2u);
-                    if (fp2 > 40u) {
-                        uint32_t sh = 8u + ((fp2 - 40u) >> 4);
-                        m = (m >> sh) << sh;
-                    }
-                    if (fp1 > 0u) {
-                        uint32_t rx = op_dsp.rng ^ (op_dsp.rng << 13);
-                        rx ^= rx >> 17; rx ^= rx << 5; op_dsp.rng = rx;
-                        op_dsp.fx_ph1 = (op_dsp.fx_ph1 + 1480u + fp0 * 8u) & 65535u;
-                        m += ((op_tri(op_dsp.fx_ph1) >> 2) * (int32_t)fp1) >> 5;
-                        if ((rx & 2047u) < fp1 * 4u)
-                            op_dsp.env_slow = (int32_t)(16u + (rx & 31u));
-                        if (op_dsp.env_slow > 0) {
-                            m >>= 2;
-                            op_dsp.env_slow--;
-                        }
-                    }
-                    wl = m + side; wr = m - side;
-                    fx_m = ((m < 0 ? -m : m) >> 10) + (op_dsp.env_slow ? 64 : 0);
-                    l = (l * (256 - (int32_t)fx_mix) + wl * (int32_t)fx_mix) >> 8;
-                    r = (r * (256 - (int32_t)fx_mix) + wr * (int32_t)fx_mix) >> 8;
-                } else if (fxe == OP_FX_PUNCH) {
-                    int32_t al = ((l < 0 ? -l : l) + (r < 0 ? -r : r)) >> 1;
-                    int32_t tr, gain = 256, sub;
-                    op_dsp.env_fast += (al - op_dsp.env_fast) >> (al > op_dsp.env_fast ? 3 : 8);
-                    op_dsp.env_slow += (al - op_dsp.env_slow) >> 10;
-                    tr = op_dsp.env_fast - op_dsp.env_slow;
-                    if (tr > 0)
-                        gain += (tr * (int32_t)fp0) >> 11;
-                    if (gain > 640) gain = 640;
-                    if (fp2 > 0u && op_dsp.env_slow > 6000) {
-                        int32_t red = ((op_dsp.env_slow - 6000) * (int32_t)fp2) >> 15;
-                        if (red > 140) red = 140;
-                        gain -= red;
-                    }
-                    wl = (wl * gain) >> 8;
-                    wr = (wr * gain) >> 8;
-                    op_dsp.sub_lp += (((l + r) >> 1) - op_dsp.sub_lp) >> 5;
-                    if (fp1 > 0u) {
-                        sub = (op_tape_sat(op_dsp.sub_lp, 140u) * (int32_t)fp1) >> 7;
-                        wl += sub; wr += sub;
-                    }
-                    if (fp2 > 10u) {
-                        wl = op_tape_sat(wl, fp2 * 2u);
-                        wr = op_tape_sat(wr, fp2 * 2u);
-                    }
-                    fx_m = (tr >> 9) + (fp2 >> 1);
-                    l = (l * (256 - (int32_t)fx_mix) + wl * (int32_t)fx_mix) >> 8;
-                    r = (r * (256 - (int32_t)fx_mix) + wr * (int32_t)fx_mix) >> 8;
-                } else if (fxe == OP_FX_SPRING) {
-                    uint32_t w = op_dsp.fx_w & OP_FX_MASK;
-                    int32_t shk = 0, tl, tr;
-                    if (fp2 > 0u) {
-                        op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
-                        shk = (op_tri(op_dsp.fx_ph1) * (int32_t)fp2) >> 15;
-                    }
-                    tl = ((int32_t)op_fx_l[(w - spr_t0) & OP_FX_MASK] - (int32_t)op_fx_l[(w - spr_t1 - shk) & OP_FX_MASK] +
-                          (int32_t)op_fx_l[(w - spr_t2 + shk) & OP_FX_MASK] - (int32_t)op_fx_l[(w - spr_t3) & OP_FX_MASK]);
-                    tr = ((int32_t)op_fx_r[(w - spr_t0 - 3u) & OP_FX_MASK] - (int32_t)op_fx_r[(w - spr_t1 + shk) & OP_FX_MASK] +
-                          (int32_t)op_fx_r[(w - spr_t2 - shk) & OP_FX_MASK] - (int32_t)op_fx_r[(w - spr_t3 - 5u) & OP_FX_MASK]);
-                    op_dsp.sv_lp_l += (tl - op_dsp.sv_lp_l) >> 1;
-                    op_dsp.sv_lp_r += (tr - op_dsp.sv_lp_r) >> 1;
-                    op_fx_l[w] = op_dsp_sat16(op_tape_sat(l + ((op_dsp.sv_lp_r * (int32_t)fx_fb) >> 9), 56u) >> 2);
-                    op_fx_r[w] = op_dsp_sat16(op_tape_sat(r + ((op_dsp.sv_lp_l * (int32_t)fx_fb) >> 9), 56u) >> 2);
-                    op_dsp.fx_w = (w + 1u) & OP_FX_MASK;
-                    tl = (tl * 3) >> 1;
-                    tr = (tr * 3) >> 1;
-                    fx_m = (tl < 0 ? -tl : tl) >> 9;
-                    l = (l * (256 - (int32_t)fx_mix) + tl * (int32_t)fx_mix) >> 8;
-                    r = (r * (256 - (int32_t)fx_mix) + tr * (int32_t)fx_mix) >> 8;
-                } else {
-                    /* OP_FX_PHASE: 4-Stage Stereo Quadrature All-Pass Phaser / Rotary */
-                    int32_t al_c, ar_c, xl, xr;
-                    uint32_t k;
-                    op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
-                    al_c = 1800 + ((op_tri(op_dsp.fx_ph1) * (int32_t)fp1) >> 8);
-                    ar_c = 1800 + ((op_tri(op_dsp.fx_ph1 + 16384u) * (int32_t)fp1) >> 8);
-                    if (al_c < 200) al_c = 200;
-                    if (al_c > 3750) al_c = 3750;
-                    if (ar_c < 200) ar_c = 200;
-                    if (ar_c > 3750) ar_c = 3750;
-                    xl = l + ((op_dsp.sv_lp_l * (int32_t)fx_fb) >> 8);
-                    xr = r + ((op_dsp.sv_lp_r * (int32_t)fx_fb) >> 8);
-                    for (k = 0; k < 4u; k++) {
-                        int32_t vl = xl - ((al_c * op_dsp.ap_l[k]) >> 12);
-                        int32_t vr = xr - ((ar_c * op_dsp.ap_r[k]) >> 12);
-                        xl = op_dsp.ap_l[k] + ((al_c * vl) >> 12);
-                        xr = op_dsp.ap_r[k] + ((ar_c * vr) >> 12);
-                        op_dsp.ap_l[k] = vl < -180000 ? -180000 : vl > 180000 ? 180000 : vl;
-                        op_dsp.ap_r[k] = vr < -180000 ? -180000 : vr > 180000 ? 180000 : vr;
-                    }
-                    op_dsp.sv_lp_l = xl < -180000 ? -180000 : xl > 180000 ? 180000 : xl;
-                    op_dsp.sv_lp_r = xr < -180000 ? -180000 : xr > 180000 ? 180000 : xr;
-                    wl = (l + xl) >> 1;
-                    wr = (r + xr) >> 1;
-                    fx_m = 128 + (op_tri(op_dsp.fx_ph1) >> 5);
-                    l = (l * (256 - (int32_t)fx_mix) + wl * (int32_t)fx_mix) >> 8;
-                    r = (r * (256 - (int32_t)fx_mix) + wr * (int32_t)fx_mix) >> 8;
-                }
-            }
-
             /* 0. Continuous Boards-of-Canada / OP-1 Stereo Tape Flutter (when DIRT > 20%) */
             if (wob_depth > 0u) {
-                uint32_t ww = op_dsp.wob_w & OP_WOB_MASK;
-                op_wob_l[ww] = op_dsp_sat16(l >> 2);
-                op_wob_r[ww] = op_dsp_sat16(r >> 2);
+                uint32_t ww = op_dsp.wob_w & OP_WOB_MASK, ch;
+                int32_t s[2] = {l, r}, mod;
                 op_dsp.wob_ph1 = (op_dsp.wob_ph1 + 3u) & 65535u;  /* ~2.0 Hz warm wow */
                 op_dsp.wob_ph2 = (op_dsp.wob_ph2 + 13u) & 65535u; /* ~8.7 Hz tape flutter */
-                {
-                    int32_t mod = (op_tri(op_dsp.wob_ph1) * 3 + op_tri(op_dsp.wob_ph2)) >> 2;
-                    int32_t dl_q8 = (30 << 8) + ((mod * (int32_t)wob_depth) >> 4);
-                    int32_t dr_q8 = (30 << 8) + (((mod * 7) * (int32_t)wob_depth) >> 7);
-                    uint32_t dli = (uint32_t)(dl_q8 >> 8), dlf = (uint32_t)(dl_q8 & 255);
-                    uint32_t dri = (uint32_t)(dr_q8 >> 8), drf = (uint32_t)(dr_q8 & 255);
-                    uint32_t il0 = (ww - dli) & OP_WOB_MASK, il1 = (il0 - 1u) & OP_WOB_MASK;
-                    uint32_t ir0 = (ww - dri) & OP_WOB_MASK, ir1 = (ir0 - 1u) & OP_WOB_MASK;
-                    l = ((int32_t)op_wob_l[il0] * (256 - (int32_t)dlf) + (int32_t)op_wob_l[il1] * (int32_t)dlf) >> 6;
-                    r = ((int32_t)op_wob_r[ir0] * (256 - (int32_t)drf) + (int32_t)op_wob_r[ir1] * (int32_t)drf) >> 6;
+                mod = (op_tri(op_dsp.wob_ph1) * 3 + op_tri(op_dsp.wob_ph2)) >> 2;
+                for (ch = 0; ch < 2u; ch++) {
+                    int32_t d_q8 = (30 << 8) + (ch ? (((mod * 7) * (int32_t)wob_depth) >> 7)
+                                                   : ((mod * (int32_t)wob_depth) >> 4));
+                    uint32_t di = (uint32_t)(d_q8 >> 8), df = (uint32_t)(d_q8 & 255);
+                    uint32_t i0 = (ww - di) & OP_WOB_MASK, i1 = (i0 - 1u) & OP_WOB_MASK;
+                    op_wob[ch][ww] = op_dsp_sat16(s[ch] >> 2);
+                    s[ch] = ((int32_t)op_wob[ch][i0] * (256 - (int32_t)df) + (int32_t)op_wob[ch][i1] * (int32_t)df) >> 6;
                 }
+                l = s[0];
+                r = s[1];
                 op_dsp.wob_w = (ww + 1u) & OP_WOB_MASK;
             }
 
@@ -473,22 +470,19 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                     sa = (op_tape_rd(pA) * wA) >> 9;
                     sb = (op_tape_rd(pB) * wB) >> 9;
                     mid = sa + sb;
-                    diff = (sa - sb) >> 2; /* organic stereo spread between the two tape heads */
+                    diff = (sa - sb) >> 2;
                     tl = mid + diff;
                     tr = mid - diff;
                     if (stut == OP_ST_HALF) {
-                        /* Warm syrupy 6-ips tape head roll-off */
                         op_dsp.lp_l += (tl - op_dsp.lp_l) >> 1;
                         op_dsp.lp_r += (tr - op_dsp.lp_r) >> 1;
                         tl = op_dsp.lp_l;
                         tr = op_dsp.lp_r;
                     } else if (stut == OP_ST_OCT) {
-                        /* Blend +1 Octave shimmer (68%) with warm dry fundamental (32%) */
                         tl = (tl * 174 + l * 82) >> 8;
                         tr = (tr * 174 + r * 82) >> 8;
                     }
                 } else {
-                    /* Click-free release crossfade directly into dry signal */
                     tl = l;
                     tr = r;
                 }
@@ -589,7 +583,6 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
             }
         }
         op_dsp.tape_spd = (uint8_t)(op_dsp.rate_q12 <= 0 ? 0 : op_dsp.rate_q12 >= 4096 ? 255 : (op_dsp.rate_q12 * 255) >> 12);
-        op_dsp.fx_meter = (uint8_t)(fx_m < 0 ? 0 : fx_m > 255 ? 255 : fx_m);
         pkl >>= 10; pkr >>= 10;
         op_dsp.peak_l = (uint8_t)(pkl > 255 ? 255 : pkl);
         op_dsp.peak_r = (uint8_t)(pkr > 255 ? 255 : pkr);

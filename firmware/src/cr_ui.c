@@ -1937,8 +1937,10 @@ static struct {
 #endif
 static void cu_fx_route_trace(void)               /* the routing as it is (the emulator's tests) */
 {
+#ifdef CR_TRACE
     cu_trace("fx: routing %s %s > %s > %s > %s\n", xfp[XP_RMODE] == 1 ? "chain" : "parallel", cu_fx_posname(0),
              cu_fx_posname(1), cu_fx_posname(2), cu_fx_posname(3));
+#endif
 }
 static void cu_rt_mode(int32_t m)                 /* the mode: 0 Parallel, 1 Chain (a routing setting: FX is not
                                                    * switched on) */
@@ -3397,7 +3399,9 @@ static void cu_drum_screen(cr_screen_t *s)
 {
     static const char *const PG[CU_DR_NPAGE] = {"Drums", "Beat", "Kick", "Snare", "Hats", "Kick Mix", "Snare Mix",
                                                 "Hats Mix"};
+#ifdef CR_TRACE
     static char seen[48];
+#endif
     const char *it[CU_DR_NPAGE];
     uint32_t drums = cs.beat_preset == 1u, pg = drums ? cu.mpage % CU_DR_NPAGE : 0u, now = cu_now(), k, d;
     char b[12];
@@ -3492,7 +3496,9 @@ static void cu_drum_screen(cr_screen_t *s)
 #endif
     }
     cu_hot_row(s, L_METRO);
+#ifdef CR_TRACE
     cu_row_trace(s, "metro", seen, sizeof seen);
+#endif
 }
 static void cu_seq_tap(void)
 {
@@ -4966,6 +4972,7 @@ static int cu_key_pick(void) { return cu_layer() == L_KEY && !cs.key_play; }   /
 static uint16_t cu_kcyc;                           /* bit k: MAJ / MIN pressed within its kind: steps at the release */
 static void cu_scale_trace(const char *why)
 {
+#ifdef CR_TRACE
     char b[12];
     uint32_t i;
     const char *n = cr_scale_name(cs.scale);
@@ -4973,6 +4980,9 @@ static void cu_scale_trace(const char *why)
         b[i] = (char)(n[i] >= 'A' && n[i] <= 'Z' ? n[i] | 0x20 : n[i]);
     b[i] = 0;
     cu_trace("key: %s scale %s\n", why, b);
+#else
+    (void)why;
+#endif
 }
 static void cu_key_scale(uint32_t k)               /* a chord key pressed in the KEY layer */
 {
@@ -5396,6 +5406,7 @@ static uint32_t cu_mods_phys(void)                 /* bit cr_mod_t: the chord ke
 static int cu_ckeys_used(void) { return cu.g_open || cu.tk_held || cu.mlatch || cu_mods_phys() != 0u; }
 static void cu_mods_trace(void)
 {
+#ifdef CR_TRACE
     static const char *const NM[CR_NMOD] = {"DIM", "MIN", "MAJ", "SUS", "6", "m7", "M7", "9"};
     uint32_t m;
     cu_trace("lock: latched");
@@ -5404,6 +5415,7 @@ static void cu_mods_trace(void)
             cu_trace(" %s", NM[m]);
     cu_trace("%s\n", cu.mlatch ? "" : " none");
     (void)NM;
+#endif
 }
 static void cu_mod_touch(void)                     /* LOCK: the chord keys physically held, to the engine */
 {
@@ -8600,6 +8612,7 @@ static void cu_stripes(cr_screen_t *s)
 /* the trace (CR_TRACE): a knob row's labels and values when they change ("perf: cells Division=1/8 ...") */
 static void cu_row_trace(const cr_screen_t *s, const char *who, char *seen, uint32_t n)
 {
+#ifdef CR_TRACE
     char lb[96];
     uint32_t k;
     lb[0] = 0;
@@ -8612,6 +8625,9 @@ static void cu_row_trace(const cr_screen_t *s, const char *who, char *seen, uint
         cu_trace("%s: cells %s\n", who, lb);
     }
     (void)who;
+#else
+    (void)s; (void)who; (void)seen; (void)n;
+#endif
 }
 
 /* PERF's knob row: the mode's four parameters as KNOB 1..4 carry them (CU_PERF_KNOB; '-' for none), the labels the
@@ -8916,7 +8932,9 @@ static void cu_lm_marks(uint32_t start, uint32_t span, uint32_t mid)   /* window
  * knob row; the top line "Loop 3" and the state at its right */
 static void cu_loopmenu(cr_screen_t *s, uint32_t now)
 {
+#ifdef CR_TRACE
     static char seen[48];
+#endif
     const cr_snap_t *sn = &cr_snap;
     uint32_t sig = sn->lsig % CRL_NSIG, bar = sig == CRL_SIG_44 ? 384u : 288u;
     uint32_t beats = sig == CRL_SIG_44 ? 4u : sig == CRL_SIG_34 ? 3u : 6u, cap = sn->lcap, slot = cu_lm_slot();
@@ -8935,7 +8953,9 @@ static void cu_loopmenu(cr_screen_t *s, uint32_t now)
         cu_ledit_cells(s);
     } else
         cu_loop_cells(s);
+#ifdef CR_TRACE
     cu_row_trace(s, "loop", seen, sizeof seen);
+#endif
     s->lm_dirty = (uint8_t)(sn->ldirty ? cs.loop_slot + 1u : 0u);   /* changes not saved yet (SAVE held saves) */
     s->lm_used = (uint16_t)((cs.loop_used & ~cur) | (sn->lstate != CRL_EMPTY ? cur : 0u));   /* (the slot in RAM: what
                                                                                               * it holds now) */
@@ -9146,7 +9166,9 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
     uint32_t k, n;
     switch (l) {
     case L_KEY: {                                  /* the knob row with the keyboard as its band (layers sheet 1) */
+#ifdef CR_TRACE
         static char seen[48];
+#endif
         s->kind = CR_K_KNOBROW;
         s->kr_band = 1;
         s->orient = 1;
@@ -9209,11 +9231,15 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
         }
         cu_key_cells(s);
         s->footer[0] = 0;
+#ifdef CR_TRACE
         cu_row_trace(s, "key", seen, sizeof seen);
+#endif
         break;
     }
     case L_PERF: {
+#ifdef CR_TRACE
         static char seen[48];
+#endif
         uint32_t part = cu.perf_part, pm = cu_perf_mode(part);
         const cr_snap_t *sn = &cr_snap;
         if (part)
@@ -9236,11 +9262,15 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
         s->wv[6] = (uint8_t)part;
         s->wv[7] = (uint8_t)cu_pf_par(part)[pm][CR_P_DIR];
         s->wv[8] = (uint8_t)(cu_pf_par(part)[pm][CR_P_GATE] > 200 ? 200 : cu_pf_par(part)[pm][CR_P_GATE]);
+#ifdef CR_TRACE
         cu_row_trace(s, "perf", seen, sizeof seen);
+#endif
         break;
     }
     case L_FX: {                                   /* OP-1 Animated FX Rack / Routing Stage */
+#ifdef CR_TRACE
         static char seen[48];
+#endif
         if (cs.fx_page == CU_FXPG_ROUTE) {
             uint32_t o = cu_rt_ord();
             cu_picker(s, FX_ITEMS, CU_NFX + 3u, CU_NFX + 2u, CR_COL_GREEN, "", "");
@@ -9280,12 +9310,16 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
         s->wv[15] = (uint8_t)(xfp[XP_RSIZE] * 2u);
         s->wv[16] = (uint8_t)(xfp[XP_RDECAY] * 2u);
         s->wv[17] = (uint8_t)(xfp[XP_DFDBK] * 2u);
+#ifdef CR_TRACE
         cu_row_trace(s, "fx", seen, sizeof seen);
+#endif
         break;
     }
     case L_LOCK: {                                 /* B3 held: LOCK's two styles, a knob row under its name */
         static const char *const IT[1] = {"Lock"};
+#ifdef CR_TRACE
         static char seen[48];
+#endif
         cu_picker(s, IT, 1, 0, CR_COL_WHITE, cu.clock ? "lock \267 on" : "lock \267 off",
                   cu_fm1() ? "LFO: on/off \267 OCT-: back \267 HOME: home" : "B: on/off \267 OCT-: back \267 HOME: home");
         s->kind = CR_K_KNOBROW;
@@ -9296,7 +9330,9 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
         cu_cpy(s->cell[0][1].label, "Ext keys", sizeof s->cell[0][1].label);
         cu_cpy(s->cell[0][1].value, cs.lock_push ? "Pushed" : "Toggle", sizeof s->cell[0][1].value);
         cu_hot_row(s, L_LOCK);
+#ifdef CR_TRACE
         cu_row_trace(s, "lock", seen, sizeof seen);
+#endif
         break;
     }
     case L_VIEW: {                                 /* HOME held: the views, the lock as the last line */
@@ -9309,7 +9345,9 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
         break;
     }
     case L_BASS: {
+#ifdef CR_TRACE
         static char seen[48];
+#endif
         cu_picker(s, CU_BASSMODE, 4, cs.bass_mode, CR_COL_ORANGE, cs.bass_keys ? "bass \267 keys pick" : "bass \267 keys play", "");
         s->kind = CR_K_KNOBROW;
         s->orient = 1;
@@ -9321,7 +9359,9 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
         s->wv[6] = (uint8_t)(cr_snap.bass_voicing + 2 < 0 ? 0 : cr_snap.bass_voicing + 2);
         s->wv[7] = s->cell[0][3].pct;
         cu_cpy(s->sub, cs.bass_sound ? psnd[1].name : "OFF", sizeof s->sub);
+#ifdef CR_TRACE
         cu_row_trace(s, "bass", seen, sizeof seen);
+#endif
         break;
     }
     case L_EDIT:

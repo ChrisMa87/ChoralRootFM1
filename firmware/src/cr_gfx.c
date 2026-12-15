@@ -425,7 +425,7 @@ static void cr_quad(int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t cx, 
 /* the em of a face in px (aafont_t does not keep it) */
 static uint32_t cr_face_px(const aafont_t *f)
 {
-    return f == &AF_CRX ? 104u : f == &AF_CRB ? 40u : f == &AF_L ? 28u : f == &AF_M ? 15u : 12u;
+    return f == &AF_CRX ? 104u : f == &AF_CRB ? 40u : f == &AF_M ? 15u : 12u;
 }
 /* the phase-0 glyph of ch (no case folding: CRX is sparse but has lower case); not in the face: the ellipsis as
  * '.', else '?', else the first glyph */
