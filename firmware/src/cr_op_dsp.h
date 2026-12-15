@@ -19,9 +19,10 @@
 /* Stutter / Rhythm Punch-In modes */
 enum { OP_ST_OFF, OP_ST_8, OP_ST_16, OP_ST_32, OP_ST_64, OP_ST_PUMP, OP_ST_CHOP, OP_ST_N };
 
-static int16_t op_tape_buf[OP_TAPE_N] __attribute__((section(".pool")));
-static int16_t op_wob_l[OP_WOB_N] __attribute__((section(".pool")));
-static int16_t op_wob_r[OP_WOB_N] __attribute__((section(".pool")));
+/* Placed in .bss (RAM has ~8.7 KB free) so POOL keeps >9 KB headroom (build check requires >= 8192 B). */
+static int16_t op_tape_buf[OP_TAPE_N];
+static int16_t op_wob_l[OP_WOB_N];
+static int16_t op_wob_r[OP_WOB_N];
 
 static struct {
     volatile uint8_t dirt;      /* 0..100: Sculpt DIRT macro (tape flutter + warm sat + lo-fi grit + vinyl dust) */
