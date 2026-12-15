@@ -4164,7 +4164,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     } else {
         uint16_t pc = (s->wv[11] & 16u) ? CR_NAMED[CR_COL_GREEN] : T_MID;
         cr_text(P8(117), P8(96), "PLAY CHORD", 18, 1, CR_C, 4096, pc, T_BG, 0);
-        cr_text(P8(117), P8(112), "K2: Arp/Harp \267 K4: Bass", 10, 0, CR_C, 4096, T_MID, T_BG, 0);
+        cr_text(P8(117), P8(112), "ALGO: Prog \267 K2: Arp/Harp", 10, 0, CR_C, 4096, T_MID, T_BG, 0);
     }
 
     /* OP-1 Tombola Bouncing Chord / Arp Note Orbs */

@@ -479,6 +479,51 @@ static int cu_op_in_lab(void)
     return cu_op.kmode == OP_KMODE_LAB;
 }
 
+static int cu_op_in_play(void)
+{
+    cu_op_init();
+    return cu_op.kmode == OP_KMODE_PLAY;
+}
+
+static int cu_op_fx_live(void)
+{
+    cu_op_init();
+    return cu_op.p[OP_P_STUT] != 0u || cu_op.p[OP_P_BRAKE] > 5u || cu_op.p[OP_P_CRUSH] > 5u || cu_op.p[OP_P_FREEZE] > 5u;
+}
+
+/* Direct zero-combo 1-Finger Chord Progression Dial on ALGORITHM knob inside PLAY World! */
+static void cu_op_prog_step(int32_t s)
+{
+    char nm[CRPG_NAME + 1], msg[24];
+    int32_t cur = cs.prog_on ? (int32_t)cs.prog_sel + 1 : 0;
+    int32_t nxt = cur + (s > 0 ? 1 : -1);
+    cu_op_init();
+    while (nxt > 0 && nxt <= (int32_t)CRPG_N && !crp_nkeys((uint32_t)(nxt - 1)))
+        nxt += (s > 0 ? 1 : -1);
+    if (nxt < 0) {
+        nxt = (int32_t)CRPG_N;
+        while (nxt > 0 && !crp_nkeys((uint32_t)(nxt - 1)))
+            nxt--;
+    } else if (nxt > (int32_t)CRPG_N) {
+        nxt = 0;
+    }
+    if (nxt == 0) {
+        cu_prog_set(0);
+        cs.prog_off = 0;
+        cu_message("Keys: Chords", CR_COL_GREEN);
+    } else {
+        cs.prog_sel = (uint8_t)(nxt - 1);
+        cs.prog_off = 0;
+        cu_prog_fit();
+        cu_prog_set(1);
+        crp_name(cs.prog_sel, nm);
+        cu_cpy(msg, "PROG \267 ", sizeof msg);
+        cu_cat(msg, nm, sizeof msg);
+        cu_message(msg, CR_COL_PURPLE);
+    }
+    cu_op.hit = 180;
+}
+
 static int cu_op_home_tap(void)
 {
     cu_op_init();
@@ -955,7 +1000,11 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     s->right_col = CR_COL_MID;
     if (!CR_RES2_GONE(OP_VIBES))
         cu_cpy(s->sub, OP_VIBES[cu_op.vibe % 10u].name, sizeof s->sub);
-    if (cs.key_on) {
+    if (cs.prog_on) {
+        char pnm[CRPG_NAME + 1];
+        crp_name(cs.prog_sel, pnm);
+        cu_cpy(s->label, pnm[0] ? pnm : "PROG", sizeof s->label);
+    } else if (cs.key_on) {
         cu_cpy(s->label, CU_NOTE[cs.tonic % 12u], sizeof s->label);
         cu_cat(s->label, " ", sizeof s->label);
         cu_cat(s->label, cr_scale_name(cs.scale), sizeof s->label);

@@ -588,10 +588,10 @@ function loop(now) {
   const tone = st.eff[0]*2.55, morph = st.eff[1]*2.55, dirt = st.eff[2]*2.55, space = st.eff[3]*2.55;
   const phRad = (st.phase / 65536) * Math.PI * 2;
 
-  /* Top Header */
+  /* Top Header: Active Engine + Toy on left, Preset Name on right */
   ctx.font = "700 12px Inter, sans-serif";
   ctx.fillStyle = C.mid; ctx.textAlign = "left"; ctx.fillText("C", 10, 17);
-  ctx.fillStyle = TOYCOL[st.toy]; ctx.textAlign = "center"; ctx.fillText("OP-1 · " + TOYS[st.toy], 116, 17);
+  ctx.fillStyle = TOYCOL[st.toy]; ctx.textAlign = "center"; ctx.fillText(eng.name + " · " + TOYS[st.toy], 116, 17);
   ctx.fillStyle = C.mid; ctx.textAlign = "right"; ctx.fillText(eng.preset, 232, 17);
   ctx.fillStyle = C.surf; ctx.fillRect(0, 23, 240, 1);
 
@@ -614,19 +614,25 @@ function loop(now) {
     rrect(22, 49, 190, 20, 3, lit ? acc : C.surf);
     ctx.font = "800 13px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = lit ? C.bg : C.white; ctx.fillText(cname, 28, 63.5);
     ctx.font = "700 10.5px Inter, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = lit ? C.bg : C.mid; ctx.fillText(tag, 206, 63);
-    ctx.fillStyle = C.surf; ctx.fillRect(70, 96, 94, 10);
-    if (dirt > 20 || stut >= 7) { const g = 24 + (stut >= 7 ? 56 : dirt*64/255); ctx.fillStyle = stut>=7 ? acc : dirt>160 ? C.red : C.yellow; ctx.fillRect(117-g/2, 99, g, 4); }
+    ctx.fillStyle = C.surf; ctx.fillRect(70, 91, 94, 9);
+    if (dirt > 20 || stut >= 7) { const g = 24 + (stut >= 7 ? 56 : dirt*64/255); ctx.fillStyle = stut>=7 ? acc : dirt>160 ? C.red : C.yellow; ctx.fillRect(117-g/2, 94, g, 3); }
     for (let ri = 0; ri < 2; ri++) {
-      const cx=(ri===0?66:168)+(ri===0?wobx:-wobx), cy=100+(ri===0?woby:-woby), sp=21+(ri===0?tone*5/255:morph*5/255)+st.hit/64, rph=phRad+(ri?2.1:0);
-      ctx.strokeStyle = (stut>=7 || st.tapeSpd<100) ? acc : (ri===0?C.blue:C.orange); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx,cy,sp,0,Math.PI*2); ctx.stroke();
-      ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,10,0,Math.PI*2); ctx.fill();
+      const cx=(ri===0?66:168)+(ri===0?wobx:-wobx), cy=95+(ri===0?woby:-woby), sp=19+(ri===0?tone*4/255:morph*4/255)+st.hit/96, rph=phRad+(ri?2.1:0);
+      ctx.strokeStyle = (stut>=7 || st.tapeSpd<100) ? acc : (ri===0?C.blue:C.orange); ctx.lineWidth = 2.8; ctx.beginPath(); ctx.arc(cx,cy,sp,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,9,0,Math.PI*2); ctx.fill();
       ctx.fillStyle=C.bg; ctx.beginPath(); ctx.arc(cx,cy,4,0,Math.PI*2); ctx.fill();
       ctx.strokeStyle=C.white; ctx.lineWidth=1.8;
-      for(let k=0;k<3;k++){ const a=rph+k*(Math.PI*2/3); ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*4,cy+Math.sin(a)*4); ctx.lineTo(cx+Math.cos(a)*9.5,cy+Math.sin(a)*9.5); ctx.stroke(); }
+      for(let k=0;k<3;k++){ const a=rph+k*(Math.PI*2/3); ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*4,cy+Math.sin(a)*4); ctx.lineTo(cx+Math.cos(a)*8.8,cy+Math.sin(a)*8.8); ctx.stroke(); }
     }
-    ctx.fillStyle=C.line; ctx.fillRect(24,141,186,1);
-    const wc = st.spark ? C.yellow : stut>=7 ? acc : dirt>150 ? C.orange : C.green, amp = 11+st.level/24;
-    for(let x=0;x<176;x+=2){ const sv=st.wave[Math.floor(x*240/176)]||0, py=141-sv*amp; ctx.fillStyle=wc; ctx.fillRect(28+x,py-1,2,2.5); }
+    /* OP-1 4-Track Tape Strip (T1..T4 + live sweeping playhead) */
+    const tc = [C.blue, C.green, C.yellow, C.orange];
+    const layers = st.sounding ? 2 : 1;
+    for (let ti = 0; ti < 4; ti++) { ctx.fillStyle = ti < layers ? tc[ti] : C.surf; ctx.fillRect(24, 121 + ti*3, 186, 2); }
+    const playX = 24 + ((now / 4000) % 1) * 184;
+    ctx.fillStyle = C.white; ctx.fillRect(playX, 120, 2, 13);
+    ctx.fillStyle=C.line; ctx.fillRect(24,144,186,1);
+    const wc = st.spark ? C.yellow : stut>=7 ? acc : dirt>150 ? C.orange : C.green, amp = 9+st.level/26;
+    for(let x=0;x<176;x+=2){ const sv=st.wave[Math.floor(x*240/176)]||0, py=144-sv*amp; ctx.fillStyle=wc; ctx.fillRect(28+x,py-1,2,2.5); }
   };
 
   if (st.world === 1) {
@@ -652,28 +658,54 @@ function loop(now) {
     ctx.font = "800 10.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = lRate ? C.yellow : C.mid; ctx.fillText(lRate ? "LFO ON" : "LFO OFF", 20, 58);
     ctx.textAlign = "right"; ctx.fillStyle = C.purple; ctx.fillText("→ " + LDEST_TXT[lDst], 214, 58);
   } else if (st.world === 3) {
-    /* Dedicated Sound Lab Matrix */
+    /* Dedicated Sound Lab Matrix (v3: 4 Scene Pads + 3 Cards ENG/TOY/VIBE + Dice/Spark Bar) */
     const scCols = [C.blue, C.orange, C.green, C.yellow];
     for (let i=0;i<4;i++) {
       const x = 10 + i*54, act = (i === st.scene);
-      rrect(x, 42, 49, 30, 5, act ? scCols[i] : C.surf);
+      rrect(x, 42, 49, 28, 5, act ? scCols[i] : C.surf);
       ctx.font = "800 15px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = act ? C.bg : scCols[i];
-      ctx.fillText(String.fromCharCode(65+i), x+24.5, 62.5);
-      if (act && st.morphRem > 0) { ctx.fillStyle = C.white; ctx.fillRect(x+4, 68, ((20-st.morphRem)/20)*41, 2); }
+      ctx.fillText(String.fromCharCode(65+i), x+24.5, 61.5);
+      if (act && st.morphRem > 0) { ctx.fillStyle = C.white; ctx.fillRect(x+4, 66, ((20-st.morphRem)/20)*41, 2); }
     }
-    rrect(10, 78, 102, 36, 5, C.surf);
-    ctx.font = "700 9px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = C.mid; ctx.fillText("VISUAL TOY", 18, 91);
-    ctx.font = "800 13px Inter, sans-serif"; ctx.fillStyle = C.orange; ctx.fillText(TOYS[st.toy], 18, 108);
-    rrect(118, 78, 106, 36, 5, C.surf);
-    ctx.font = "700 9px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("MPC VIBE", 126, 91);
-    ctx.font = "800 12px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText(VIBES[st.vibe].name, 126, 108);
+    rrect(10, 75, 62, 37, 5, C.surf);
+    ctx.font = "700 8.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = C.mid; ctx.fillText("ENGINE", 16, 88);
+    ctx.font = "800 12.5px Inter, sans-serif"; ctx.fillStyle = C.blue; ctx.fillText(eng.name, 16, 105);
+    rrect(76, 75, 64, 37, 5, C.surf);
+    ctx.font = "700 8.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("TOY", 82, 88);
+    ctx.font = "800 12.5px Inter, sans-serif"; ctx.fillStyle = C.orange; ctx.fillText(TOYS[st.toy], 82, 105);
+    rrect(144, 75, 80, 37, 5, C.surf);
+    ctx.font = "700 8.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("VIBE", 150, 88);
+    ctx.font = "800 11px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText(VIBES[st.vibe].name.slice(0,11), 150, 105);
     const dcol = st.spark ? C.yellow : C.magenta;
-    rrect(10, 120, 214, 38, 6, C.surf); rrect(18, 127, 24, 24, 4, dcol);
-    ctx.fillStyle = C.bg; ctx.beginPath(); ctx.arc(25,134,2.2,0,Math.PI*2); ctx.arc(35,144,2.2,0,Math.PI*2); ctx.arc(30,139,2.2,0,Math.PI*2); ctx.fill();
-    ctx.font = "800 12px Inter, sans-serif"; ctx.fillStyle = dcol; ctx.fillText("DICE ROULETTE", 50, 136);
-    ctx.font = "600 9.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("K4+: Roll  ·  OPT+OCT-: Save", 50, 151);
+    rrect(10, 118, 214, 41, 6, C.surf); rrect(17, 126, 24, 24, 4, dcol);
+    ctx.fillStyle = C.bg; ctx.beginPath(); ctx.arc(24,133,2.2,0,Math.PI*2); ctx.arc(34,143,2.2,0,Math.PI*2); ctx.arc(29,138,2.2,0,Math.PI*2); ctx.fill();
+    ctx.font = "800 11px Inter, sans-serif"; ctx.fillStyle = dcol; ctx.fillText("K4+: DICE  ·  K4-: SPARK", 49, 135);
+    ctx.font = "600 9.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("PRESETS: Eng · SAVE: Store", 49, 151);
+  } else if (st.world === 4) {
+    /* Dedicated PLAY World: OP-1 FINGER / HARMONY Stage with Tombola Bouncing Note Orbs! */
+    const mcol = st.arp ? C.orange : C.green;
+    rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
+    rrect(18, 49, 98, 15, 3, C.surf);
+    ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = C.blue; ctx.fillText("MPC HARMONY", 24, 59.5);
+    rrect(144, 49, 72, 15, 3, st.arp ? mcol : C.surf);
+    ctx.textAlign = "center"; ctx.fillStyle = st.arp ? C.bg : C.mid; ctx.fillText(st.arp ? "ARP" : "CHORD", 180, 59.5);
+    ctx.font = "800 28px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText(cname, 117, 98);
+    /* Bouncing Note Orbs */
+    const nnames = ["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+    const ns = chord.notes.slice(0, 7), span = ns.length > 1 ? 176 / ns.length : 40, x0 = 117 - ((ns.length-1)*span)/2;
+    ctx.fillStyle = C.line; ctx.fillRect(22, 134, 190, 1);
+    ns.forEach((mn, i) => {
+      const act = st.arp && st.arpPos === i, nx = x0 + i * span, ny = act ? 124 : (134 - st.hit / 64);
+      if (act) { ctx.strokeStyle = C.yellow; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(nx, ny, 12.5, 0, Math.PI*2); ctx.stroke(); }
+      ctx.fillStyle = act ? C.yellow : C.surf; ctx.beginPath(); ctx.arc(nx, ny, act ? 10 : 7.5, 0, Math.PI*2); ctx.fill();
+      ctx.font = "700 8.5px Inter, sans-serif"; ctx.fillStyle = act ? C.bg : (i===0 ? C.orange : C.white);
+      ctx.fillText(nnames[mn%12] + Math.floor(mn/12-1), nx, ny + 3);
+    });
+    const bw = Math.max(st.level, st.hit) * 192 / 255;
+    ctx.fillStyle = C.surf; ctx.fillRect(21, 150, 192, 3);
+    if (bw > 0) { ctx.fillStyle = mcol; ctx.fillRect(21, 150, bw, 3); }
   } else {
-    /* Toy worlds (SYN & PLAY) */
+    /* SYN World (8 animated OP-1 toys) */
     if (st.toy === 0) drawTapeDeck();
     else if (st.toy === 1) {
       const cx=116, cy=102, r1=22+tone*8/255, r2=38+morph*8/255, r3=50+space*10/255;

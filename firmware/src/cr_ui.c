@@ -573,8 +573,11 @@ static void cu_op_scene_save(void);
 static void cu_op_scene_next(void);
 static void cu_op_world_step(int32_t s);
 static int cu_op_in_lab(void);
+static int cu_op_in_play(void);
+static int cu_op_fx_live(void);
 static int cu_op_home_tap(void);
 static void cu_op_eng_step(int32_t s);
+static void cu_op_prog_step(int32_t s);
 static void cu_op_midi_poll(void);
 
 static struct {
@@ -6741,6 +6744,10 @@ static void cu_knob(uint32_t role, int32_t s)
             cu_popup_num(cs.bpm, 0, "", "bpm", CR_COL_WHITE, 20, 300, 14);
             break;
         }
+        if (cs.view == V_PLAY && cu_op_in_play()) {
+            cu_op_prog_step(s);                   /* OP-1 PLAY world: ALGORITHM switches 1-Finger Progressions directly! */
+            break;
+        }
         {
             int32_t n = (int32_t)pool_count(trk[CR_PART_BASS].eng_req % NENGINES) + 1;
             v = ((int32_t)cs.bass_sound + s % n + n) % n;
@@ -7914,7 +7921,10 @@ static void cr_leds(void)
                                                                        * keys: play. Lit = not the default) */
     cu_led(nl, panel.btn[BT_EDIT], (cu.page == PG_EDIT || (cu.ledit && l == L_LOOP)) && blink);   /* blinks while the
                                                                        * editor is open (the sound's, the loop's) */
-    cu_led(nl, panel.btn[BT_SAVE], cu.page == PG_SAVE);
+    cu_led(nl, panel.btn[BT_SAVE], cu.page == PG_SAVE ||
+                                       (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open && cu_op_in_lab() && blink));
+    if (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open && cu_op_fx_live())
+        cu_led(nl, panel.btn[BT_FX], (int)blink);  /* OP-1 Tape-Head FX active: blink FX LED as clear tactile cue */
     cu_led(nl, panel.btn[BT_METRO], l == L_LOOP && (!cu.ledit || blink));   /* SEQ's cycle: blinking with EDIT in the
                                                                        * loop editor, lit in the PLAY menu (one more
                                                                        * tap: the view), dark on the view. The click:
