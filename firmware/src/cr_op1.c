@@ -967,6 +967,17 @@ static void cu_op_pct_text(char *dst, uint32_t n, uint32_t v)
     cu_cat(dst, "%", n);
 }
 
+static void cu_op_anim_pack(cr_screen_t *s, uint32_t now)
+{
+    cu_op_tick(now);
+    cu_scope(s);
+    s->wv[1] = (uint8_t)(cu_op.phase & 255u);
+    s->wv[2] = (uint8_t)(cu_op.phase >> 8);
+    s->wv[3] = cu_op.level;
+    s->wv[4] = cu_op.hit;
+    s->wv[11] = cu_op.blink;
+}
+
 static void cu_op_screen(cr_screen_t *s, uint32_t now)
 {
     const cr_snap_t *sn = &cr_snap;

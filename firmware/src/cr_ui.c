@@ -549,7 +549,7 @@ _Static_assert(XFE_CHORUS == 0 && XFE_DELAY == 1 && XFE_REVERB == 2 && XFE_FILTE
 static const char *const CU_XDIV[XF_NDIV] = {"1/32", "1/16T", "1/32.", "1/16", "1/8T", "1/16.", "1/8", "1/4T", "1/8.",
                                              "1/4", "1/2T", "1/4.", "1/2"};      /* cr_fx.c XF_DIV's order */
 static const char *const CU_BASSMODE[4] = {"Chords Only", "Unison Bass", "Bass Single Notes", "Solo"};
-static const char *const CU_VIEW[7] = {"Chord", "Keyboard", "Notes", "Geek Out", "Scope", "Geek Out 2", "Playground"};
+static const char *const CU_VIEW[7] = {"Chord", "Keyboard", "Notes", "Geek Out", "Scope", "Geek Out 2", "OP-1 Studio"};
 static const char *const CU_LOOPLEN[6] = {"Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars"};
 static const char *const CU_SIG[CRL_NSIG] = {"4/4", "3/4", "6/8"};
 static const char *const CU_QUANT[CRL_NQUANT] = {"none", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
@@ -578,6 +578,7 @@ static int cu_op_fx_live(void);
 static int cu_op_home_tap(void);
 static void cu_op_eng_step(int32_t s);
 static void cu_op_prog_step(int32_t s);
+static void cu_op_anim_pack(cr_screen_t *s, uint32_t now);
 static void cu_op_midi_poll(void);
 
 static struct {
@@ -4016,8 +4017,12 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
     if (cu.page == PG_EDIT && !cu_layer() && ce_button(b, CE_TAP))   /* the editor's section buttons, SHIFT, EDIT */
         return;
 #endif
-    switch (b) {                                  /* (a layer's own button: still its on/off action) */
+    switch (b) {                                  /* (OP-1 Studio OS: 1-tap opens animated modules, 2nd tap toggles!) */
     case BT_KEY:
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_KEY) {
+            cu_opened(BT_KEY);
+            break;
+        }
         if (cu_prog_kbd()) {                      /* Keyboard: Prog: the tap toggles Prog and the Chords keyboard (the
                                                    * owner, 2026-11-19); Key Mode stays as it is */
             uint32_t on = !cs.prog_on;
@@ -4031,13 +4036,25 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
         cs.key_on ^= 1u;
         cu_post_key();
         break;
-    case BT_PERF:                                 /* perform on / off (its LED lit while on) */
+    case BT_PERF:                                 /* 1-tap opens animated Tombola Arp; 2nd tap toggles on/off */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_PERF) {
+            cu_opened(BT_PERF);
+            break;
+        }
         cu_perf_toggle();
         break;
     case BT_FX:
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_FX) {
+            cu_opened(BT_FX);
+            break;
+        }
         cu_fx_toggle();
         break;
     case BT_BASS:
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_BASS) {
+            cu_opened(BT_BASS);
+            break;
+        }
         if (!cs.bass_on && !cs.bass_sound) {      /* ALGORITHM at OFF: the bass part's sound (the last one, the
                                                    * stored one at power-on) at its place in its pool */
             cs.bass_sound = (uint16_t)(cu_part_pos(1) + 1u);
@@ -4047,7 +4064,8 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
             cs.bass_on ^= 1u;
             cr_post(CRE_BASS, 0, 0, cs.bass_on);
         }
-        cu_sound_popup(1);                        /* the bass meter (mock-up 14), "00 off" when it went off */
+        if (cu.lock != L_BASS)
+            cu_sound_popup(1);                    /* keep Bass Woofer visible when toggling inside L_BASS */
         cu_trace("bass: %s (sound %u, %s)\n", cs.bass_on ? "on" : "off", (unsigned)cs.bass_sound,
                  CU_BASSMODE[cs.bass_mode & 3u]);
         break;
@@ -4198,8 +4216,8 @@ static void cu_home_tap(void)
         cu_close_all();
     else if (cs.view == V_PLAY && cu_op_home_tap())
         return;                                   /* OP-1 Studio OS: 1-tap HOME returns to SYN World first! */
-    else if (!cs.view_lock)                       /* home already: the next view, unless the view is locked */
-        cs.view = (uint8_t)((cs.view + 1u) % V_N);
+    else if (!cs.view_lock)                       /* home already: cycle OP-1 Studio -> Chord -> Keyboard */
+        cs.view = cs.view == V_PLAY ? V_CHORD : cs.view == V_CHORD ? V_KEYBOARD : V_PLAY;
 }
 
 /* HOME held CU_HOME_HOLD_MS (alone): the view menu, a picker (L_VIEW): Chord .. Geek Out 2 by SELECT / the white roots,
@@ -9155,44 +9173,42 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
                     cu_cpy(s->key_label[k], CU_NOTE[cs.tonic], sizeof s->key_label[k]);
                 }
         cu_key_cells(s);
+        s->footer[0] = 0;
         cu_row_trace(s, "key", seen, sizeof seen);
         break;
     }
     case L_PERF: {
         static char seen[48];
-        uint32_t part = cu.perf_part;
-        if (part)                                  /* the Bass PERF layer: the bass's colour and name */
+        uint32_t part = cu.perf_part, pm = cu_perf_mode(part);
+        const cr_snap_t *sn = &cr_snap;
+        if (part)
             cu_picker(s, BPERF_ITEMS, 9, cu_pf_item(part), CR_COL_ORANGE,
                       cs.bfollow && !cu_pf_off(part) ? "bass perform \267 follows chord" :
-                      cs.perform_on ? "bass perform \267 on" : "bass perform \267 off",
-                      "SELECT: mode \267 ARP: on/off \267 OCT-: back");
+                      cs.perform_on ? "bass perform \267 on" : "bass perform \267 off", "");
         else
             cu_picker(s, PERF_ITEMS, 8, cu_pf_item(part), CR_COL_WHITE,
-                      cs.perform_on ? "perform \267 on" : "perform \267 off", "SELECT: mode \267 ARP: on/off \267 OCT-: back");
+                      cs.perform_on ? "perform \267 on" : "perform \267 off", "");
         s->kind = CR_K_KNOBROW;
         s->orient = 1;
-        if (cr_snap.perf_part == part && cu_arp_layer(cu_now())) {              /* notes are being stepped and the picker's 2 s are over: the
-                                                    * band is the arp (the chord's name, the hopping note); the mode's
-                                                    * name moves into the label; the knob row as it is */
-            const cr_snap_t *sn = &cr_snap;
-            s->kr_band = 2;
-            cu_name(&s->name, &sn->ci);
-            cu_notes(s, &sn->ci);
-            s->pos = (int8_t)(sn->perf_step && sn->perf_pos >= 0 && sn->perf_pos < (int)s->n_notes ? sn->perf_pos : -1);
-            s->hop_col = part ? CR_COL_ORANGE : CR_COL_WHITE;
-            cu_cpy(s->label, part ? "bass " : "", sizeof s->label);
-            cu_cat(s->label, part ? BPERF_ITEMS[cu_pf_item(part) % 9u] : PERF_ITEMS[cu_pf_item(part) % 8u], sizeof s->label);
-            cu_cat(s->label, " \267 on", sizeof s->label);
-        }
+        s->kr_band = 5;                           /* OP-1 Tombola & Arp Stage */
         cu_perf_cells(s);
+        cu_op_anim_pack(s, cu_now());
+        cu_name(&s->name, &sn->ci);
+        cu_notes(s, &sn->ci);
+        s->pos = (int8_t)(sn->perf_step && sn->perf_pos >= 0 && sn->perf_pos < (int)s->n_notes ? sn->perf_pos : -1);
+        s->wv[0] = cs.perform_on;
+        s->wv[5] = (uint8_t)cu_pf_item(part);
+        s->wv[6] = (uint8_t)part;
+        s->wv[7] = (uint8_t)cu_pf_par(part)[pm][CR_P_DIR];
+        s->wv[8] = (uint8_t)(cu_pf_par(part)[pm][CR_P_GATE] > 200 ? 200 : cu_pf_par(part)[pm][CR_P_GATE]);
         cu_row_trace(s, "perf", seen, sizeof seen);
         break;
     }
-    case L_FX: {                                   /* the knob row: the effect over KNOB 1..4's cells */
-        static char seen[48];                      /* (the trace: the row's labels when they change) */
-        if (cs.fx_page == CU_FXPG_ROUTE) {         /* the Routing page: the signal flow (cr_draw.c cr_p_route) */
+    case L_FX: {                                   /* OP-1 Animated FX Rack / Routing Stage */
+        static char seen[48];
+        if (cs.fx_page == CU_FXPG_ROUTE) {
             uint32_t o = cu_rt_ord();
-            cu_picker(s, FX_ITEMS, CU_NFX + 3u, CU_NFX + 2u, CR_COL_GREEN, "", "hold C# D# F# G# + KNOB 1 \267 A#: mode");
+            cu_picker(s, FX_ITEMS, CU_NFX + 3u, CU_NFX + 2u, CR_COL_GREEN, "", "");
             s->kind = CR_K_ROUTE;
             cu_cpy(s->label, cs.fx_on ? (xfp[XP_RMODE] == 1 ? "fx \267 on \267 chain" : "fx \267 on \267 parallel")
                                       : (xfp[XP_RMODE] == 1 ? "fx \267 off \267 chain" : "fx \267 off \267 parallel"),
@@ -9204,17 +9220,31 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
             s->rt_held = cu_rt.held;
             s->rt_fx_on = cs.fx_on;
             s->rt_filter_on = xfp[XP_FON] != 0;
+            cu_op_anim_pack(s, cu_now());
             break;
         }
         cu_picker(s, FX_ITEMS, CU_NFX + 3u, cs.fx_page == CU_FXPG_SENDS ? 0u : cs.fx_page == CU_FXPG_FILTER ? CU_NFX + 1u
                                             : cs.fx_page == CU_FXPG_ROUTE ? CU_NFX + 2u
                                             : cs.fx_sel % CU_NFX + 1u, CR_COL_GREEN,
-                  cs.fx_on ? "fx \267 on" : "fx \267 off", "SELECT: effect \267 FX: on/off \267 OCT-: back");
-        if (CU_FXP[cu_fx_pg()].of > 1u)            /* the page, quietly (as the KEY layer's): SELECT steps through both */
-            cu_cat(s->label, cs.fx_page ? " \267 2/2" : " \267 1/2", sizeof s->label);
+                  cs.fx_on ? "fx \267 on" : "fx \267 off", "");
         s->kind = CR_K_KNOBROW;
         s->orient = 1;
+        s->kr_band = 4;                           /* OP-1 Animated FX Rack */
         cu_fx_cells(s);
+        cu_op_anim_pack(s, cu_now());
+        s->wv[0] = (uint8_t)cu_fx_pg();
+        s->wv[5] = cs.fx_on;
+        s->wv[6] = s->cell[0][0].pct;
+        s->wv[7] = s->cell[0][1].pct;
+        s->wv[8] = s->cell[0][2].pct;
+        s->wv[9] = s->cell[0][3].pct;
+        s->wv[10] = (uint8_t)xfp[XP_DMODE];
+        s->wv[12] = (uint8_t)(xfp[XP_FLOW] * 2u);
+        s->wv[13] = (uint8_t)(xfp[XP_FHIGH] * 2u);
+        s->wv[14] = (uint8_t)(xfp[XP_FON] ? 1u : 0u);
+        s->wv[15] = (uint8_t)(xfp[XP_RSIZE] * 2u);
+        s->wv[16] = (uint8_t)(xfp[XP_RDECAY] * 2u);
+        s->wv[17] = (uint8_t)(xfp[XP_DFDBK] * 2u);
         cu_row_trace(s, "fx", seen, sizeof seen);
         break;
     }
@@ -9245,11 +9275,17 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
     }
     case L_BASS: {
         static char seen[48];
-        cu_picker(s, CU_BASSMODE, 4, cs.bass_mode, CR_COL_ORANGE, cs.bass_keys ? "bass \267 keys pick" : "bass \267 keys play",
-                  cs.bass_keys ? "GLO: play \267 OCT-: back \267 HOME" : "GLO: pick \267 OCT-: back \267 HOME");
+        cu_picker(s, CU_BASSMODE, 4, cs.bass_mode, CR_COL_ORANGE, cs.bass_keys ? "bass \267 keys pick" : "bass \267 keys play", "");
         s->kind = CR_K_KNOBROW;
         s->orient = 1;
+        s->kr_band = 6;                           /* OP-1 Subwoofer Bass Stage */
         cu_bass_cells(s);
+        cu_op_anim_pack(s, cu_now());
+        s->wv[0] = cs.bass_on;
+        s->wv[5] = cs.bass_mode & 3u;
+        s->wv[6] = (uint8_t)(cr_snap.bass_voicing + 2 < 0 ? 0 : cr_snap.bass_voicing + 2);
+        s->wv[7] = s->cell[0][3].pct;
+        cu_cpy(s->sub, cs.bass_sound ? psnd[1].name : "OFF", sizeof s->sub);
         cu_row_trace(s, "bass", seen, sizeof seen);
         break;
     }
@@ -9582,90 +9618,6 @@ extern uint32_t _bss_end[], _pool_start[], _pool_end[];          /* app.ld (main
 #define CR_MEM_USED(r, p) ((r) = (uint32_t)(uintptr_t)_bss_end - 0x01C08000u, \
                            (p) = (uint32_t)(uintptr_t)_pool_end - (uint32_t)(uintptr_t)_pool_start)   /* (RAM's origin) */
 #endif
-#define CU_RAM_BYTES 98304u                       /* app.ld: RAM 96 KiB, POOL 0x54000 */
-#define CU_POOL_BYTES 0x54000u
-static void cu_g2_cell(cr_cell_t *c, const char *label, uint32_t pct, uint32_t peak, uint32_t v100)
-{
-    char b[8];
-    c->flags = CR_CF_ON | CR_CF_PCT;
-    c->glyph = CR_G_BAR;
-    cu_cpy(c->label, label, sizeof c->label);
-    c->pct = (uint8_t)(pct > 255u ? 255u : pct);
-    c->pct2 = (uint8_t)(peak > 255u ? 255u : peak);
-    cu_int(b, (int32_t)v100, 0, sizeof b);
-    cu_cat(b, "%", sizeof b);
-    cu_cpy(c->value, b, sizeof c->value);
-}
-static void cu_geek2(cr_screen_t *s, uint32_t now)
-{
-    static uint32_t shown[2], seen;              /* the core bars as shown (Q12 of a half), the last frame here */
-    uint32_t us[2], pk[2], k, ram, pool, dual = 0;
-    CR_CORE0_US(us[0], pk[0]);
-    us[1] = pk[1] = 0;
-#if CR_CPU1
-    if (cr_dbg.c1 == C1_OK) {
-        dual = 1;
-        us[0] = us[0] > cr_dbg.avg_us[CRP_WAIT] ? us[0] - cr_dbg.avg_us[CRP_WAIT] : 0u;
-        pk[0] = pk[0] > cr_dbg.max_us[CRP_WAIT] ? pk[0] - cr_dbg.max_us[CRP_WAIT] : 0u;
-        us[1] = cr_dbg.c1_avg_us;                /* (its voices and the reverb: not CRP_PART1 alone, the voices') */
-        pk[1] = cr_dbg.c1_max_us;
-    }
-#endif
-    if (now - seen > 200u)                       /* (back on the view: the bars rise from 0) */
-        shown[0] = shown[1] = 0;
-    seen = now;
-    for (k = 0; k < 2u; k++) {
-        uint32_t t = us[k] >= CPU_HALF_US ? 4096u : us[k] * 4096u / CPU_HALF_US;
-        int32_t d = (int32_t)t - (int32_t)shown[k];
-        shown[k] = cr_motion == CR_MOTION_OFF || (d > -8 && d < 8) ? t : (uint32_t)((int32_t)shown[k] + d / 4);
-    }
-    s->kind = CR_K_EDIT8;
-    s->header = 0;                               /* (its own title line, as the editor's) */
-    s->ring_on = 0;
-    s->tall = 2;
-    s->n_rows = 1;
-    s->active = 0;
-    s->batt = (uint8_t)cu_batt();
-    cu_cpy(s->title, "GEEK OUT 2", sizeof s->title);
-    s->title_col = CR_COL_WHITE;
-    if (cs.touch) {                              /* the keys sensing: the last key's velocity, the aftertouch now */
-        char b[8];
-        cu_cpy(s->page, "VEL ", sizeof s->page);
-        cu_int(b, cu.last_vel, 0, sizeof b);
-        cu_cat(s->page, b, sizeof s->page);
-        cu_cat(s->page, " AT ", sizeof s->page);
-        cu_int(b, cu.last_at, 0, sizeof b);
-        cu_cat(s->page, b, sizeof s->page);
-    } else
-        cu_cpy(s->page, dual ? "2 cores" : "1 core", sizeof s->page);
-    cu_g2_cell(&s->cell[0][0], "CORE 0", shown[0] >> 4, pk[0] * 256u / CPU_HALF_US,
-               (us[0] * 100u + CPU_HALF_US / 2u) / CPU_HALF_US);
-    if (dual)
-        cu_g2_cell(&s->cell[0][1], "CORE 1", shown[1] >> 4, pk[1] * 256u / CPU_HALF_US,
-                   (us[1] * 100u + CPU_HALF_US / 2u) / CPU_HALF_US);
-    else {                                       /* one core: core 1's word, in the grey */
-        cu_g2_cell(&s->cell[0][1], "CORE 1", 0, 0, 0);
-        s->cell[0][1].flags |= CR_CF_DIM;
-#if CR_CPU1
-        cu_cpy(s->cell[0][1].value, cr_c1_name(), sizeof s->cell[0][1].value);
-#else
-        cu_cpy(s->cell[0][1].value, "off", sizeof s->cell[0][1].value);
-#endif
-    }
-    CR_MEM_USED(ram, pool);
-    if (ram == 0xFFFFFFFFu) {                    /* (no link map: the emulator) */
-        for (k = 2; k < 4u; k++) {
-            cu_g2_cell(&s->cell[0][k], k == 2u ? "RAM" : "POOL", 0, 0, 0);
-            s->cell[0][k].flags |= CR_CF_DIM;
-            cu_cpy(s->cell[0][k].value, "n/a", sizeof s->cell[0][k].value);
-        }
-        return;
-    }
-    cu_g2_cell(&s->cell[0][2], "RAM", ram * 256u / CU_RAM_BYTES, 0, (ram * 100u + CU_RAM_BYTES / 2u) / CU_RAM_BYTES);
-    cu_g2_cell(&s->cell[0][3], "POOL", pool * 256u / CU_POOL_BYTES, 0,
-               (pool * 100u + CU_POOL_BYTES / 2u) / CU_POOL_BYTES);
-}
-
 #include "cr_op1.c"
 
 static void cu_view_screen(cr_screen_t *s, uint32_t now)
@@ -9693,150 +9645,17 @@ static void cu_view_screen(cr_screen_t *s, uint32_t now)
     }
     switch (cs.view) {
     case V_PLAY:
+    case V_NOTES:
+    case V_GEEK:
+    case V_SCOPE:
+    case V_GEEK2:
         cu_op_screen(s, now);
-        break;
-    case V_GEEK2:                                 /* four meters: the two cores, RAM, POOL */
-        cu_geek2(s, now);
-        break;
-    case V_SCOPE:                                 /* the sound itself: one bold line, the chord small on top */
-        s->kind = CR_K_SCOPE;
-        s->col = CR_COL_WHITE;
-        if (!s->mid[0] && ci->sounding) {
-            cu_cpy(s->mid, ci->root, sizeof s->mid);
-            cu_cat(s->mid, ci->qual, sizeof s->mid);
-            cu_cat(s->mid, ci->sup, sizeof s->mid);
-        }
-        cu_scope(s);
         break;
     case V_KEYBOARD:
         s->kind = CR_K_KEYBOARD;
         cu_name(&s->name, ci);
         s->lit = ci->sounding ? cu_lit(ci) : 0u;
         break;
-    case V_NOTES: {
-        uint32_t i;
-        s->kind = CR_K_TEXT;
-        cu_cpy(s->title, ci->root, sizeof s->title);
-        cu_cat(s->title, ci->qual, sizeof s->title);
-        cu_cat(s->title, ci->sup, sizeof s->title);
-        s->title_col = CR_COL_WHITE;
-        for (i = 0; i < ci->nnotes && i < CR_LINES_MAX; i++) {
-            char b[5];
-            cr_note_name(ci->notes[i], b);
-            cu_cpy(s->lines[i].t, b, sizeof s->lines[i].t);
-            s->lines[i].px = 20;
-            s->lines[i].bold = 1;
-            s->lines[i].center = 1;
-            s->lines[i].col = CR_COL_WHITE;
-        }
-        s->n_lines = (uint8_t)i;
-        break;
-    }
-    case V_GEEK: {
-        static const char *const STYLE[3] = {"simple", "advanced", "free"};
-        s->kind = CR_K_GEEK;
-        cu_name(&s->name, ci);
-        cu_notes(s, ci);
-        s->lit = ci->sounding ? cu_lit(ci) : 0u;
-        cu_cpy(s->lines[0].t, "voicing ", sizeof s->lines[0].t);
-        cu_int(s->lines[0].t + 8, sn->voicing, 1, sizeof s->lines[0].t - 8u);
-        cu_cat(s->lines[0].t, " \267 ", sizeof s->lines[0].t);
-        cu_cat(s->lines[0].t, STYLE[sn->playstyle % 3u], sizeof s->lines[0].t);
-        cu_cpy(s->lines[1].t, sn->bass_on ? "bass on \267 " : "bass off \267 ", sizeof s->lines[1].t);
-        {
-            char b[8];
-            cu_int(b, cs.bpm, 0, sizeof b);
-            cu_cat(s->lines[1].t, b, sizeof s->lines[1].t);
-        }
-        cu_cat(s->lines[1].t, " bpm", sizeof s->lines[1].t);
-        if (bootguard_unclean(&bootguard)) {     /* the last boot crashed (or SAFE MODE): "boot wdt stage 13" */
-            char b[12];
-            cu_cpy(s->lines[2].t, "boot ", sizeof s->lines[2].t);
-            cu_cat(s->lines[2].t, bootguard_class_name(bootguard.cls), sizeof s->lines[2].t);
-            cu_cat(s->lines[2].t, " stage ", sizeof s->lines[2].t);
-            cu_int(b, (int32_t)felucca_dbg.prev_stage, 0, sizeof b);
-            cu_cat(s->lines[2].t, b, sizeof s->lines[2].t);
-        } else {   /* the audio ISR, the last second (audio.c cpu_window): its longest half in us of 2902, halves late */
-            char b[12];
-            cu_cpy(s->lines[2].t, "isr ", sizeof s->lines[2].t);
-            cu_int(b, (int32_t)cpu_last.max_all_us, 0, sizeof b);
-            cu_cat(s->lines[2].t, b, sizeof s->lines[2].t);
-            cu_cat(s->lines[2].t, "us \267 late ", sizeof s->lines[2].t);
-            cu_int(b, (int32_t)felucca_dbg.late, 0, sizeof b);
-            cu_cat(s->lines[2].t, b, sizeof s->lines[2].t);
-        }
-        s->n_lines = 3;
-#if CR_CPU1
-        {   /* the second core (cr_cpu1.h, docs/DUALCORE.md): "c1 ok 1234 \267 stk 828" / "c1 failed" / "c1 gave up";
-             * then the ISR's stages, the last second's average in us per half: "t107 c443 b135 f730 m159 w102" (the tick,
-             * the chord part, the bass part, the rest of the mix and the FX, the master and the click, the wait) */
-            char b[12];
-            uint32_t k;
-            static const char *const SN[CRP_N] = {"t", "c", "b", "f", "m", "w"};   /* tick, chord, bass, fx, master, wait */
-            cu_cpy(s->lines[3].t, "c1 ", sizeof s->lines[3].t);
-            cu_cat(s->lines[3].t, cr_c1_name(), sizeof s->lines[3].t);
-            if (cr_dbg.c1 == C1_OK) {
-                cu_cat(s->lines[3].t, " ", sizeof s->lines[3].t);
-                cu_int(b, (int32_t)cr_dbg.c1_jobs, 0, sizeof b);
-                cu_cat(s->lines[3].t, b, sizeof s->lines[3].t);
-                cu_cat(s->lines[3].t, " \267 stk ", sizeof s->lines[3].t);
-                cu_int(b, (int32_t)cr_dbg.c1_stack, 0, sizeof b);
-                cu_cat(s->lines[3].t, b, sizeof s->lines[3].t);
-            }
-            if (cr_dbg.c1 == C1_OFF && cr_c1_barred) {         /* kept off: why ("c1 off \267 after a crash") */
-                cu_cat(s->lines[3].t, " \267 ", sizeof s->lines[3].t);
-                cu_cat(s->lines[3].t, cr_c1_bar_name(), sizeof s->lines[3].t);
-            }
-            if (cr_dbg.c1 == C1_GAVE_UP)                       /* the way out: the switch (docs/DUALCORE.md) */
-                cu_cat(s->lines[3].t, " \267 Options>Dual Core", sizeof s->lines[3].t);   /* (30 chars of the 31 a line holds) */
-            else if (cr_dbg.c1 == C1_OK) {                     /* misreads core 1 refused (docs/DUALCORE.md) */
-                cu_cat(s->lines[3].t, " \267 rej ", sizeof s->lines[3].t);
-                cu_int(b, (int32_t)cr_c1_rejected(), 0, sizeof b);
-                cu_cat(s->lines[3].t, b, sizeof s->lines[3].t);
-                if (cr_c1_faults()) {
-                    cu_cat(s->lines[3].t, " \267 flt ", sizeof s->lines[3].t);
-                    cu_int(b, (int32_t)cr_c1_faults(), 0, sizeof b);
-                    cu_cat(s->lines[3].t, b, sizeof s->lines[3].t);
-                }
-            }
-            s->lines[4].t[0] = 0;
-            for (k = 0; k < CRP_N; k++) {
-                if (k == CRP_WAIT && cr_dbg.c1 != C1_OK)
-                    break;
-                cu_cat(s->lines[4].t, k ? " " : "", sizeof s->lines[4].t);
-                cu_cat(s->lines[4].t, SN[k], sizeof s->lines[4].t);
-                cu_int(b, (int32_t)cr_dbg.avg_us[k], 0, sizeof b);
-                cu_cat(s->lines[4].t, b, sizeof s->lines[4].t);
-            }
-            s->n_lines = 5;
-        }
-#endif
-#if FELUCCA_UAC
-        {   /* ChoralRoot In (usb_audio_stream.c): "usb 12345 u0 o0 f256": packets sent, ring under/over-runs, its fill */
-            char b[12];
-            char *t = s->lines[s->n_lines].t;
-            cu_cpy(t, "usb ", sizeof s->lines[0].t);
-            cu_int(b, (int32_t)ua.tx_packets, 0, sizeof b);
-            cu_cat(t, b, sizeof s->lines[0].t);
-            cu_cat(t, " u", sizeof s->lines[0].t);
-            cu_int(b, (int32_t)ua.cap_underruns, 0, sizeof b);
-            cu_cat(t, b, sizeof s->lines[0].t);
-            cu_cat(t, " o", sizeof s->lines[0].t);
-            cu_int(b, (int32_t)ua.cap_overruns, 0, sizeof b);
-            cu_cat(t, b, sizeof s->lines[0].t);
-            cu_cat(t, " f", sizeof s->lines[0].t);
-            cu_int(b, (int32_t)(ua.cw - ua.cr), 0, sizeof b);
-            cu_cat(t, b, sizeof s->lines[0].t);
-            s->n_lines++;
-        }
-#endif
-        cu_cpy(s->right, "Trans ", sizeof s->right);
-        if (cs.transpose)
-            cu_int(s->right + 6, cs.transpose, 1, sizeof s->right - 6u);
-        else
-            cu_cat(s->right, "+0", sizeof s->right);
-        break;
-    }
     default:
         s->kind = CR_K_CHORD;
         cu_name(&s->name, ci);
@@ -9946,6 +9765,8 @@ static void cr_build_screen(cr_screen_t *s, uint32_t now)
                 s->line_col = CR_COL_ORANGE;
             }
         }
+        if (s->kind == CR_K_METER)
+            cu_scope(s);
         cu_dial(s, now);
         return;
     }

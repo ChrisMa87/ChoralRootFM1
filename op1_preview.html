@@ -78,6 +78,9 @@
       <button id="w2" class="t-lfo" onclick="setWorld(2)">3 · LFO</button>
       <button id="w3" class="t-lab" onclick="setWorld(3)">4 · LAB</button>
       <button id="w4" class="t-play" onclick="setWorld(4)">5 · PLAY</button>
+      <button id="w5" class="t-lfo" onclick="openFxRack()">🎛 FX RACK</button>
+      <button id="w6" class="t-lab" onclick="setWorld(6)">🌀 TOMBOLA</button>
+      <button id="w7" class="t-tape" onclick="setWorld(7)">🔊 WOOFER</button>
       <button class="spark" onclick="doSpark()">⚡ SPARK</button>
       <button class="dice" onclick="doDice()">🎲 DICE</button>
     </div>
@@ -182,7 +185,7 @@ const PACKS = [
 ];
 
 const st = {
-  world: 0, toy: 0, eng: 0, pack: 0, scene: 0,
+  world: 0, toy: 0, eng: 0, pack: 0, scene: 0, fxTab: 0, fxOn: true, fx: [32, 46, 58, 74], bassMode: 1, bassOn: true, bassLvl: 72,
   arp: false, jam: false, sendFm1: false,
   m: [75, 35, 0, 28], eff: [75, 35, 0, 28],
   morphTgt: [75, 35, 0, 28], morphRem: 0,
@@ -300,11 +303,16 @@ function triggerChord(idx, durSec = 0) {
 function toast(msg, col = C.yellow) { st.toast = msg; st.toastCol = col; st.toastUntil = performance.now() + 1350; }
 function setWorld(w) {
   st.world = w; st.hit = 160;
-  for (let i = 0; i < 5; i++) document.getElementById("w" + i).classList.toggle("active", i === w);
+  for (let i = 0; i < 8; i++) { const el = document.getElementById("w" + i); if (el) el.classList.toggle("active", i === w); }
   syncKnobUI();
+}
+function openFxRack() {
+  if (st.world === 5) st.fxTab = (st.fxTab + 1) % 6;
+  setWorld(5);
 }
 function syncKnobUI() {
   const b = document.getElementById("knobBanner");
+  const fxNames = ["MIX","REV","CHO","DLY","DRV","FLT"];
   const sets = [
     { t: "4 OP-1 Knobs — 1 · SYN (Sound Sculpt)", l: ["TONE","MORPH","DIRT","SPACE"], max: [100,100,100,100], v: st.m, txt: st.eff.map(x => Math.round(x)+"%") },
     { t: "4 OP-1 Knobs — 2 · TAPE (Tape-Head & Punch-In FX)", l: ["HEAD","BRAKE","CRUSH","FREEZ"], max: [9,100,100,100], v: st.p,
@@ -315,6 +323,12 @@ function syncKnobUI() {
       txt: [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/10", "ROLL"] },
     { t: "4 OP-1 Knobs — 5 · PLAY (ChoralRoot Performance)", l: ["VOIC","BASS","PERF","FX"], max: [12,2,1,100], v: [st.play[0]+6, st.play[1]+1, st.arp?1:0, st.play[3]],
       txt: [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"] },
+    { t: "4 OP-1 Knobs — FX RACK (" + fxNames[st.fxTab] + " — klick 🎛 FX RACK für nächsten FX!)", l: ["PAR 1","PAR 2","PAR 3","SEND"], max: [100,100,100,100], v: st.fx,
+      txt: st.fx.map(x => x+"%") },
+    { t: "4 OP-1 Knobs — TOMBOLA ARP Stage", l: ["MODE","RATE","GATE","VOIC"], max: [1,8,200,12], v: [st.arp?1:0, 4, 140, st.play[0]+6],
+      txt: [st.arp?"ARP":"off", "1/8", "70%", (st.play[0]>=0?"+":"")+st.play[0]] },
+    { t: "4 OP-1 Knobs — SUB WOOFER Bass Stage", l: ["MODE","REG","ON/OFF","LEVEL"], max: [3,6,1,100], v: [st.bassMode, st.play[1]+2, st.bassOn?1:0, st.bassLvl],
+      txt: [["CHORD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"] },
   ][st.world];
   b.textContent = sets.t;
   for (let i = 0; i < 4; i++) {
@@ -335,12 +349,22 @@ function setKnob(i, val) {
     if (i === 0) loadScene(val);
     else if (i === 1) { st.toy = val; st.hit = 200; }
     else if (i === 2) { st.vibe = val; const vb = VIBES[val]; st.m = [...vb.m]; st.eff = [...vb.m]; st.spark = 220; toast(vb.name, C.yellow); }
-    else { if (val > 5) doDice(); else doReset(); }
-  } else {
+    else { if (val > 5) doDice(); else doSpark(); }
+  } else if (st.world === 4) {
     if (i === 0) st.play[0] = val - 6;
     else if (i === 1) st.play[1] = val - 1;
     else if (i === 2) { st.arp = !!val; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); }
     else { st.play[3] = val; st.m[3] = val; st.eff[3] = val; }
+  } else if (st.world === 5) {
+    st.fx[i] = val; st.m[i === 3 ? 3 : 1] = val; st.eff[i === 3 ? 3 : 1] = val;
+  } else if (st.world === 6) {
+    if (i === 0) { st.arp = !!val; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); }
+    else if (i === 3) st.play[0] = val - 6;
+  } else {
+    if (i === 0) st.bassMode = val;
+    else if (i === 1) st.play[1] = val - 2;
+    else if (i === 2) st.bassOn = !!val;
+    else st.bassLvl = val;
   }
   syncKnobUI(); updateAudio();
 }
@@ -704,6 +728,77 @@ function loop(now) {
     const bw = Math.max(st.level, st.hit) * 192 / 255;
     ctx.fillStyle = C.surf; ctx.fillRect(21, 150, 192, 3);
     if (bw > 0) { ctx.fillStyle = mcol; ctx.fillRect(21, 150, bw, 3); }
+  } else if (st.world === 5) {
+    /* FX RACK Module (MIX / REV / CHO / DLY / DRV / FLT) */
+    const ft = ["MIX","REV","CHO","DLY","DRV","FLT"], fc = [C.white,C.green,C.blue,C.orange,C.red,C.yellow];
+    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
+    for (let i=0;i<6;i++) {
+      const tx=13+i*31, act=(i===st.fxTab);
+      rrect(tx, 33, 29, 12, 3, act?fc[i]:C.surf);
+      ctx.font="800 8.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=act?C.bg:C.mid; ctx.fillText(ft[i], tx+14.5, 42);
+    }
+    rrect(200, 33, 27, 12, 3, fc[st.fxTab]); ctx.fillStyle=C.bg; ctx.fillText("ON", 213.5, 42);
+    if (st.fxTab===0) {
+      [C.red,C.blue,C.orange,C.green].forEach((mc, i)=>{
+        const fx=28+i*48, fh=st.fx[i]*0.82, lh=fh*(0.4+st.level/300), ky=144-fh;
+        rrect(fx,56,30,92,4,C.surf); ctx.fillStyle=C.bg; ctx.fillRect(fx+13,62,4,82);
+        ctx.fillStyle=mc; ctx.fillRect(fx+11,144-lh,8,lh); rrect(fx+4,ky-4,22,8,2,C.white);
+      });
+    } else if (st.fxTab===1) {
+      const sz=st.fx[0], dec=st.fx[2], wob=Math.sin(phRad*3)*(4+(dec*12+st.level*10)/255);
+      for(let i=0;i<3;i++){ const rw=96+sz-i*28, rh=50+sz*0.4-i*14; ctx.strokeStyle=C.surf; ctx.lineWidth=2; ctx.strokeRect(117-rw/2,102-rh/2,rw,rh); }
+      ctx.strokeStyle=dec>=95?C.yellow:C.green; ctx.lineWidth=2; ctx.beginPath();
+      for(let i=0;i<=10;i++){ const x=117+(i&1?16:-16)+(i>0&&i<10?wob:0), y=62+i*8; i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
+      ctx.fillStyle=C.green; ctx.beginPath(); ctx.arc(117+wob,102,8+st.level/32,0,Math.PI*2); ctx.fill();
+    } else if (st.fxTab===2) {
+      const dep=6+st.fx[1]*0.3+st.level/32, wid=4+st.fx[2]*0.1;
+      [C.blue,C.orange].forEach((col,k)=>{ ctx.strokeStyle=col; ctx.lineWidth=2.2; ctx.beginPath();
+        for(let i=0;i<16;i++){ const a=phRad*(1+(st.fx[0]>>5))+i*0.4+(k?wid*0.2:0), x=18+i*13, y=102-Math.sin(a)*dep; i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
+      });
+    } else if (st.fxTab===3) {
+      const gap=14+st.fx[0]*0.18, pulse=Math.floor((phRad*3)%6);
+      for(let i=0;i<6;i++){ const ex=Math.min(214,26+i*gap), ey=136-(6-i)*(12+st.level/32), r=9-i+(i===pulse?2:0);
+        ctx.fillStyle=i===pulse?C.yellow:C.orange; ctx.fillRect(ex-2,ey,4,148-ey); ctx.beginPath(); ctx.arc(ex,ey,r,0,Math.PI*2); ctx.fill(); }
+    } else if (st.fxTab===4) {
+      const rail=10+(100-st.fx[3])*0.34;
+      ctx.fillStyle=C.red; ctx.fillRect(16,102-rail,208,1); ctx.fillRect(16,102+rail,208,1);
+      for(let i=0;i<98;i++){ const sv=(st.wave[Math.floor(i*240/98)]||0)*(1+st.fx[3]/70), dy=Math.max(-rail,Math.min(rail,sv*42));
+        ctx.fillStyle=Math.abs(sv*42)>rail?C.yellow:C.red; ctx.fillRect(22+i*2,102-dy-1,2,2.5); }
+    } else {
+      const lc=20+st.fx[0]*1.8, hc=Math.max(lc+14,20+st.fx[1]*1.8);
+      for(let i=0;i<12;i++){ const bx=22+i*16, h=8+Math.abs(st.wave[i*18]||0)*68; ctx.fillStyle=(bx>=lc&&bx<=hc)?C.orange:C.surf; ctx.fillRect(bx,148-h,11,h); }
+      ctx.strokeStyle=C.yellow; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(16,148); ctx.lineTo(lc,62); ctx.lineTo(hc,62); ctx.lineTo(224,148); ctx.stroke();
+    }
+  } else if (st.world === 6) {
+    /* TOMBOLA ARP Module */
+    const cx=62, cy=104, r=30+(st.arp?st.hit/32:0), ac=st.arp?C.yellow:C.mid;
+    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
+    rrect(15, 34, 108, 16, 4, st.arp?ac:C.surf);
+    ctx.font="800 10.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.arp?C.bg:C.mid; ctx.fillText(st.arp?"ARPEGGIATE":"ARP OFF", 69, 45.5);
+    ctx.textAlign="right"; ctx.fillStyle=C.white; ctx.fillText(cname, 218, 46);
+    ctx.strokeStyle=ac; ctx.lineWidth=2; ctx.beginPath();
+    for(let i=0;i<=6;i++){ const a=phRad+(i%6)*(Math.PI/3), px=cx+Math.cos(a)*r, py=cy+Math.sin(a)*r; i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); } ctx.stroke();
+    ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,9+st.hit/64,0,Math.PI*2); ctx.fill();
+    ctx.textAlign="center"; ctx.fillStyle=ac; ctx.fillText("UP", cx, cy+4);
+    const nnames=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+    chord.notes.slice(0,6).forEach((mn,i)=>{ const act=st.arp&&st.arpPos===i, nx=144+(i&1)*48, ny=66+(i>>1)*24;
+      rrect(nx-21,ny-9,42,18,5,act?C.yellow:C.surf); ctx.fillStyle=act?C.bg:C.white; ctx.fillText(nnames[mn%12]+Math.floor(mn/12-1), nx, ny+4);
+    });
+    ctx.fillStyle=C.surf; ctx.fillRect(120,146,100,4); ctx.fillStyle=ac; ctx.fillRect(120,146,70,4);
+  } else if (st.world === 7) {
+    /* SUB WOOFER Bass Module */
+    const cx=62, cy=104, th=st.bassOn?(st.level+st.hit)/56:0, oc=st.bassOn?C.orange:C.mid;
+    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
+    ["CHORD","UNIS","SNGL","SOLO"].forEach((m,i)=>{ const px=16+i*52, act=i===st.bassMode;
+      rrect(px,34,48,13,3,act?oc:C.surf); ctx.font="800 8.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=act?C.bg:C.mid; ctx.fillText(m, px+24, 43.5);
+    });
+    ctx.strokeStyle=oc; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(cx,cy,28+th,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,20+th/2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle=st.bassOn?C.yellow:C.line; ctx.beginPath(); ctx.arc(cx,cy,10+st.hit/32,0,Math.PI*2); ctx.fill();
+    ctx.font="800 12.5px Inter, sans-serif"; ctx.textAlign="left"; ctx.fillStyle=C.white; ctx.fillText("SUB BASS", 116, 70);
+    ctx.strokeStyle=oc; ctx.lineWidth=2.2; ctx.beginPath();
+    for(let i=0;i<18;i++){ const a=phRad+i*0.35*(1+(st.play[1]+2>>1)), x=118+i*6, y=108-Math.sin(a)*(6+st.bassLvl*0.14); i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
+    ctx.fillStyle=C.surf; ctx.fillRect(116,144,106,5); ctx.fillStyle=oc; ctx.fillRect(116,144,st.bassLvl*1.06,5);
   } else {
     /* SYN World (8 animated OP-1 toys) */
     if (st.toy === 0) drawTapeDeck();
@@ -754,9 +849,11 @@ function loop(now) {
   drawSparks(116, 102);
 
   /* Bottom 4 Color-Coded OP-1 Knobs */
+  const fxNames = ["MIX","REV","CHO","DLY","DRV","FLT"];
   const kNames = [
     ["TONE","MORPH","DIRT","SPACE"], ["HEAD","BRAKE","CRUSH","FREEZ"],
-    ["RATE","DEPTH","SHAPE","DEST"], ["SCENE","TOY","VIBE","DICE"], ["VOIC","BASS","PERF","FX"]
+    ["RATE","DEPTH","SHAPE","DEST"], ["SCENE","TOY","VIBE","DICE"], ["VOIC","BASS","PERF","FX"],
+    ["PAR 1","PAR 2","PAR 3","SEND"], ["MODE","RATE","GATE","VOIC"], ["MODE","REG","ON","LVL"]
   ][st.world];
   const kVals = [
     st.eff.map(v => Math.round(v)+"%"),
@@ -764,15 +861,20 @@ function loop(now) {
     [LRATE_TXT[st.lfo[0]], st.lfo[1]+"%", LSHAPE_TXT[st.lfo[2]], LDEST_TXT[st.lfo[3]]],
     [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/10", "ROLL"],
     [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"],
+    st.fx.map(v => v+"%"),
+    [st.arp?"ARP":"off", "1/8", "70%", (st.play[0]>=0?"+":"")+st.play[0]],
+    [["CHRD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"]
   ][st.world];
   const kPcts = [
     st.eff.map(v=>v/100), [st.p[0]/9, st.p[1]/100, st.p[2]/100, st.p[3]/100],
     [st.lfo[0]/8, st.lfo[1]/100, st.lfo[2]/4, st.lfo[3]/5], [st.scene/3, st.toy/7, st.vibe/9, st.spark?1:0.5],
     [(st.play[0]+6)/12, (st.play[1]+1)/2, st.arp?0.8:0, st.play[3]/100],
+    st.fx.map(v=>v/100), [st.arp?1:0, 0.5, 0.7, (st.play[0]+6)/12], [st.bassMode/3, (st.play[1]+2)/6, st.bassOn?1:0, st.bassLvl/100]
   ][st.world];
   for (let i = 0; i < 4; i++) {
     const x=i*60, cx=x+30, kc=KCOL[i], hot=st.hotKnob===i && now<st.hotUntil;
-    ctx.font="700 10px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=kc; ctx.fillText(kNames[i], cx, 180);
+    rrect(x+2, 169, 56, 68, 5, hot?kc:C.surf); rrect(x+3, 170, 54, 66, 4, C.bg);
+    ctx.font="700 10px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=kc; ctx.fillText(kNames[i], cx, 181);
     ctx.strokeStyle=C.line; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(cx,200,12,Math.PI*0.75,Math.PI*2.25); ctx.stroke();
     ctx.strokeStyle=kc; ctx.lineWidth=2.8; ctx.beginPath(); ctx.arc(cx,200,12,Math.PI*0.75,Math.PI*(0.75+kPcts[i]*1.5)); ctx.stroke();
     if (hot) { rrect(x+6,217,48,17,3,kc); ctx.fillStyle=C.bg; } else ctx.fillStyle=kc;

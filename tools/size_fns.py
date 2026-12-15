@@ -69,7 +69,14 @@ SIZE_FUNCS = ["fm1_main", "felucca_init",
               # cr_engine.c's chord naming (display only: the screen's snapshot and the UI, never a voice; HISTORY 3y318)
               "crx_str", "crx_cat", "crx_app", "crx_figure", "crx_name_std", "cr_chord_name", "crx_degree",
               "cr_chord_numeral", "cr_chord_solfege", "cr_note_name", "crx_recog_at", "crx_recog", "cr_chord_recognise",
-              "crx_single", "crx_singles", "crx_heard", "cr_chord_info"]
+              "crx_single", "crx_singles", "crx_heard", "cr_chord_info",
+              # Pure main-loop UI helpers from cr_loop.c & cr_out.c (never audio ISR ticks)
+              "cr_loop_init", "cr_loop_seed", "cr_loop_layers", "crl_put16", "crl_put32", "crl_get16", "crl_get32",
+              "cr_loop_pack", "cr_loop_unpack", "crl_ed_kill", "crl_ed_renorm", "crl_ed_flat", "crl_ed_write",
+              "crl_ed_sp", "cr_loop_ed_open", "cr_loop_ed_close", "cr_loop_ed_map", "cr_loop_ed_cursor",
+              "cr_loop_ed_clear", "cr_loop_ed_preview", "cr_loop_ed_nlen", "cr_loop_ed_setnlen", "cr_loop_ed_nfrac",
+              "cr_loop_ed_setnfrac", "cr_loop_ed_prop", "cr_loop_ed_setprop", "cr_loop_ed_len", "cr_loop_ed_vel",
+              "cr_loop_ed_transpose", "cr_mforget", "cr_mpedal_up", "cr_mbend", "cr_mcontrol"]
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",
                     re.M)

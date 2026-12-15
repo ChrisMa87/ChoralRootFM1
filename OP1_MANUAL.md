@@ -31,7 +31,24 @@ Oben im Display siehst du permanent den **aktiven Synth-Engine-Badge + Preset**,
 
 ---
 
-## 2. Alle ChoralRoot-Tasten & Power-Shortcuts
+## 2. 1-Tap Animierte OP-1 Hardware-Module (`FX · ARP · BASS · SEL`)
+Im OP-1 Studio OS öffnet **ein einziger kurzer Klick** auf die Hardware-Tasten jetzt direkt eigene, animierte OP-1 Modul-Screens *(2. Klick schaltet an/aus, `HOME` bringt dich sofort zurück ins Studio)*:
+
+- **`FX` → OP-1 FX Rack**: 6 farbcodierte FX-Tabs (`SELECT` blättert durch) mit eigenen Live-Animationen & gerahmten Regler-Karten:
+  - **`MIX`**: 4 leuchtende Studio-Fader (`DRV · CHO · DLY · REV`) mit Live-Level-LEDs
+  - **`REV`**: 3D-Spring/Cathedral-Reverb mit schwingender Feder & Size/Decay-Tiefe *(grün/gelb bis `INF`!)*
+  - **`CHO`**: Dual-Sine Stereo Chorus (`Blue L / Orange R`)
+  - **`DLY`**: CWO Echo & animierter Ping-Pong Bounce
+  - **`DRV`**: Tube Clipper Oszilloskop mit dynamischen Clipping-Rails & Funken
+  - **`FLT`**: OP-1 **Nitro Master Filter** mit 12-Band Live-Spektrum & Bandpass-Kurve
+  - **Routing**: Signalfluss mit laufendem Pulse-Orb
+- **`ARP` → OP-1 Tombola Arp**: Rotierendes Sechseck, Richtung (`UP / DN / <>`), aufleuchtende Noten-Orbs & Live-Gate-Meter
+- **`ENV` (`BASS`) → OP-1 Subwoofer Stage**: Pulsierender Speaker-Cone, 4 Mode-Pills (`CHORD · UNIS · SNGL · SOLO`), aktive Bass-Wellenform & Preset-Anzeige
+- **`PRESETS` / `ALGORITHM` Popups**: Eingerahmte OP-1 Telemetry-Cards mit Engine-Pill & Live-Mini-Oszilloskop!
+
+---
+
+## 3. Weitere ChoralRoot-Tasten & Power-Shortcuts
 Alle vertrauten ChoralRoot-Funktionen bleiben 100 % direkt erreichbar:
 - **`PRESETS`** *(in SYN/TAPE/LFO/PLAY)*: Nächster Sound · **`ALGORITHM`**: Bass-Sound
 - **`REC` / `PLAY`**: ChoralRoot Chord-Looper (steuert live den **4-Track Tape Strip `T1–T4`** im `TAPE`-Tab!)
