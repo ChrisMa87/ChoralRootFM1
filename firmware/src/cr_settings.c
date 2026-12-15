@@ -110,10 +110,6 @@ void cr_settings_defaults(cr_settings_t *s)
     s->clock_mode = CRS_CLOCK_OUT;                 /* Orchid sends clock */
     s->palette = CRS_PALETTE_MOD;
     s->view = (uint8_t)(CRS_DC_ON | 6u);           /* OP-1 Studio OS: boot straight into OP-1 Playground + Dual Core On */
-                                                    * default to using Dual Core. If users have issues, then they can
-                                                    * switch to 1 core"): a unit with no record, Reset Settings. A
-                                                    * record that is there keeps what it holds: its Off cannot be
-                                                    * told from 0.16 .. 0.21's default (docs/DUALCORE.md) */
     s->fx_on = 1;
 #if !BOARD_SMK37
     s->sticky = CRS_LAYOUT_FM1;                    /* Options > Chord Keys FM-1 (0.25.1, the owner, 2026-10-16: "let's

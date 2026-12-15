@@ -326,11 +326,8 @@ static void cu_op_apply(uint32_t k)
 
 static void cu_op_cc_out(uint32_t cc, uint32_t v127)
 {
-    if ((cr_cc_mode & 2u) && cc < 128u) {
-        uint32_t ch = cu_cc_ch(0);
-        crm_echo_note(&cr_cc_echo, ch, cc, v127, cu_now());
+    if ((cr_cc_mode & 2u) && cc < 128u)
         cu_cc_send(0, cc, v127);
-    }
 }
 
 static void cu_op_apply_vibe(uint32_t idx, int jitter)
@@ -653,7 +650,7 @@ static void cu_op_midi_poll(void)
     uint8_t cc, v;
     uint32_t ch = cu_cc_ch(0);
     while (cr_op_cc_take(&cc, &v)) {
-        if (crm_echo_hit(&cr_cc_echo, ch, cc, v, cu_now()))
+        if (ch && crm_echo_hit(&cu_echo, ch - 1u, cc, v, cu_now()))
             continue;
         cu_op_init();
         if (cc >= 12u && cc <= 15u) {
@@ -792,8 +789,9 @@ static void cu_op_tick(uint32_t now)
     else
         cu_op.level = (uint8_t)((cu_op.level * 5u + (uint32_t)peak) / 6u);
 
-    csig = sn->ci.sounding ? (((uint32_t)(uint8_t)sn->ci.root << 16) | ((uint32_t)sn->ci.mods << 8) | sn->ci.n_notes) : 0u;
-    if (csig && csig != cu_op.last_chord_sig) {
+    csig = (uint32_t)sn->ci.sounding | ((uint32_t)sn->ci.root_pc << 4) |
+           ((uint32_t)sn->ci.quality << 9) | ((uint32_t)sn->ci.nnotes << 14);
+    if (sn->ci.sounding && csig != cu_op.last_chord_sig) {
         cu_op.hit = 255;
         cu_op.seed = (uint8_t)(cu_op.seed + 37u);
     }
@@ -812,7 +810,7 @@ static void cu_op_tick(uint32_t now)
     }
 
     /* Phase speed reacts to BPM, Audio Energy, Tape-Brake, HALF, REV & OCT+! */
-    if (cr_motion != CR_MOTION_STILL) {
+    if (cr_motion != CR_MOTION_OFF) {
         int32_t spd = (int32_t)((cs.bpm ? cs.bpm : 120u) * 3u + (uint32_t)cu_op.level * 2u + (uint32_t)cu_op.eff[OP_M_MORPH] * 2u);
         spd = (spd * (int32_t)tspd) >> 8;
         if (cu_op.p[OP_P_STUT] == 7u) spd >>= 1;        /* HALF: 0.5x reel speed */

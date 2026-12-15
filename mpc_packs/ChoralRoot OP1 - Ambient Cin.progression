@@ -1,0 +1,18 @@
+{
+  "progression": {
+    "name": "ChoralRoot OP1 - Ambient Cin",
+    "rootNote": "C",
+    "scale": "Minor",
+    "recordingOctave": 3,
+    "chords": [
+      { "name": "Cmadd9",    "role": "Root",   "notes": [36, 55, 62, 63, 67] },
+      { "name": "Abmaj7#11", "role": "Normal", "notes": [44, 55, 60, 62, 67] },
+      { "name": "Ebsus2",    "role": "Normal", "notes": [39, 53, 58, 63, 70] },
+      { "name": "Bbadd9",    "role": "Normal", "notes": [46, 58, 60, 62, 69] },
+      { "name": "Fm9",       "role": "Normal", "notes": [41, 56, 60, 63, 67] },
+      { "name": "Dbmaj9",    "role": "Normal", "notes": [37, 53, 56, 60, 63] },
+      { "name": "Gm11",      "role": "Normal", "notes": [43, 55, 58, 60, 65] },
+      { "name": "Csus2",     "role": "Normal", "notes": [36, 55, 60, 62, 67] }
+    ]
+  }
+}

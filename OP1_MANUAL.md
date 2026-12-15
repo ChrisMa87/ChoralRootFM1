@@ -1,83 +1,57 @@
-# ChoralRoot 0.46-OP1 ULTIMATE — Quick-Reference & MPC Studio Guide
+# ChoralRoot 0.46-OP1 — OP-1 Studio OS × Akai MPC Handbuch
 
-Deine Custom-Firmware für den **M-VAVE FM-1** (Version `ChoralRoot 0.46-OP1`, Identity `FM-1_920`).
-
----
-
-## 1. Alle OP-1 Shortcuts (100 % konfliktfrei mit ChoralRoot)
-
-| Tastenkombination | Funktion |
-| :--- | :--- |
-| **`OPT + EDIT`** *(auf jedem Homescreen)* | **1-Klick** direkt in / aus dem **OP-1 Playground** |
-| **`OPT + HOME`** *(auf jedem Homescreen)* | **1-Klick** Wechsel zwischen **`SCULPT`** und **`PLAY`** auf den 4 Knobs (auch auf dem Chord-Screen inkl. 4-Farben-Leiste unten!) |
-| **`OPT + PLAY`** | Schaltet die 3 Playground-Knob-Bänke durch: **`SCULPT`** → **`PUNCH-IN FX`** → **`MOTION LFO`** |
-| **`OPT + FX`** *(im Playground)* | Wechselt alle **8 OP-1 Visual Toys**: `TAPE` → `ORBIT` → `WAVE` → `COW` → `PRISM` → `SKIER` → `DNA` → `NITRO` |
-| **`OPT + ARP`** *(Playground / Sculpt)* | **⚡ SPARK / MUTATE**: 10 kuratierte OP-1 × MPC Sample-Vibes mit musikalischer Variation |
-| **`OPT + KEY (SEL)`** *(Playground / Sculpt)* | **🎲 DICE Roulette**: Zufällige Synth-Engine + Preset + frischer OP-1 Vibe in 1 Klick! |
-| **`OPT + OCT-`** *(im Playground)* | **💾 Scene Save**: Speichert aktuellen Sculpt + Punch-In + Motion LFO + Toy in den aktiven Scene-Slot **`A–D`** |
-| **`OPT + OCT+`** *(im Playground)* | **🎬 Scene Recall**: Springt direkt zur nächsten OP-1 Scene **`A → B → C → D`** (4 fertige Verse/Chorus/Glitch/Cloud-Szenen ab Boot!) |
-| **`OPT + BASS`** *(Playground / Sculpt)* | **✨ Clean Reset**: Schaltet Punch-In FX & Motion LFO aus & setzt Sculpt sauber zurück (perfekt für den Drop!) |
+Deine Custom-Firmware für den **M-VAVE FM-1** (`ChoralRoot 0.46-OP1`, Identity `FM-1_920`).  
+**Kein Menü-Tauchen, keine 10 versteckten Shift-Kombos mehr:** Beim Einschalten landet dein FM-1 **direkt im 5-Welten OP-1 Studio OS** — ein einziger Dreh am großen **`SELECT`**-Regler schaltet live zwischen allen 5 kreativen OP-1-Welten um!
 
 ---
 
-## 2. Die 3 farbcodierten Playground Knob-Bänke
+## 1. Das neue 5-Welten OP-1 Studio OS (1 Dreh an `SELECT`!)
 
-### Bank 1: **SCULPT** (`TONE · MORPH · DIRT · SPACE`)
-- **KNOB 1 (Blau) `TONE`**: Engine-spezifischer Filter / Brightness + sanfter Master-Lo-Fi-Rolloff
-- **KNOB 2 (Orange) `MORPH`**: Engine-Charakter (Detune, FM-Feedback, Grain-Morph A↔B, PWM, Rotary)
-- **KNOB 3 (Weiß) `DIRT`**: Kontinuierlicher **Tape Wow & Flutter**, warme analoge **Tape-Sättigung**, Drive, Lo-Fi-Grit & **Vinyl-Dust-Knistern**
-- **KNOB 4 (Grün) `SPACE`**: Ein-Knopf-Raum (Stereo-Chorus + Tape-Echo + Reverb + **dynamischer Mid/Side-Stereo-Widener**)
+Oben auf dem 240×240 IPS-Display siehst du permanent die **5 leuchtenden OP-1 Tabs (`SYN · TAPE · LFO · LAB · PLAY`)**, rechts daneben das **Dual-Stereo 8-LED VU-Meter** und unten die **4 farbcodierten OP-1 Regler (`BLAU · ORANGE · WEISS · GRÜN`)**.
 
-### Bank 2: **PUNCH-IN FX** (`STUT · BRAKE · CRUSH · FREEZ`)
-- **KNOB 1 (Blau) `STUT`**: `off` · `1/8` · `1/16` · `1/32` · `1/64` Beat-Repeat · **`PUMP`** (BPM-gesynctes MPC-Sidechain-Pumpen!) · **`CHOP`** (1/16 OP-1 Gate-Chopper!)
-- **KNOB 2 (Orange) `BRAKE`**: Echter **Tape-Stop / Vinyl-Motor-Brake** (`run` → `STOP`) — bremst Pitch, Sound und Display-Animationen synchron ab!
-- **KNOB 3 (Weiß) `CRUSH`**: SP-1200 / OP-1 Sample-Rate- & Bit-Crusher + Vinyl-Knistern
-- **KNOB 4 (Grün) `FREEZ`**: Schaltet den Reverb bis **`INF`** (endloser Ambient-Cloud-Freeze!)
+| Welt (`SELECT`) | Eigene OP-1 Bühne | KNOB 1 (Blau) | KNOB 2 (Orange) | KNOB 3 (Weiß) | KNOB 4 (Grün) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`1 · SYN`** | Dein gewähltes OP-1 Visual Toy (`TAPE..NITRO`) + Scene-LEDs `A–D` | **`TONE`** *(Filter / Brightness aller 7 Engines)* | **`MORPH`** *(Charakter aller 7 Engines inkl. CZ-1!)* | **`DIRT`** *(Stereo Tape Wow & Flutter + Sat + Vinyl)* | **`SPACE`** *(Chorus + Echo + Reverb + Stereo-Widener)* |
+| **`2 · TAPE`** | **OP-1 4-Track Tape Machine** *(Spulen bremsen, laufen rückwärts in `REV`, halb in `HALF`, doppelt in `OCT+`!)* | **`HEAD`**: `off`, `1/8..1/64`, `PUMP`, `CHOP`, **`HALF`** *(-1 Oct)*, **`REV`** *(Rückwärts)*, **`OCT+`** *(+1 Oct Shimmer)* | **`BRAKE`** *(Echter Vinyl-/Tape-Stop `run → STOP`)* | **`CRUSH`** *(SP-1200 / OP-1 Bit- & SR-Crusher)* | **`FREEZ`** *(Ambient Reverb Cloud → `INF`)* |
+| **`3 · LFO`** | **OP-1 Element LFO Oszilloskop** *(Live-Wellenform + gleitender Playhead + Ziel-Badge)* | **`RATE`** *(BPM-Sync `off · 8bar .. 1/16`)* | **`DEPTH`** *(`0..100 %`)* | **`SHAPE`** *(`SINE · DRIFT · STEP · BRTH · PULS`)* | **`DEST`** *(`TONE · MORPH · DIRT · SPACE · T+M · ALL`)* |
+| **`4 · LAB`** | **OP-1 Sound Lab Matrix** *(4 leuchtende Scene-Pads `A–D`, Toy- & Vibe-Cards, 🎲 Dice-Bar)* | **`SCENE`** *(Smooth 300ms Morph `A ↔ B ↔ C ↔ D`!)* | **`TOY`** *(Direkt durch alle 8 Visual Toys!)* | **`VIBE`** *(Direkt durch alle 10 MPC Vibes!)* | **`DICE`** *(Rechts = 🎲 Roulette, Links = ✨ Reset!)* |
+| **`5 · PLAY`** | Dein gewähltes OP-1 Visual Toy live zu Akkorden & Arpeggios | **`VOIC`** *(Voicing `-12..+12`)* | **`BASS`** *(Bass-Register)* | **`PERF`** *(Strum / Arp / Pattern)* | **`FX`** *(Master FX Send)* |
 
-### Bank 3: **MOTION LFO** (`RATE · DEPTH · SHAPE · DEST`)
-Der lebende **OP-1 Element-LFO**, der gehaltene/gelatchte Akkorde beim Sampeln in die MPC von selbst atmen, driften und morphen lässt:
-- **KNOB 1 (Blau) `RATE`**: `off`, `8bar`, `4bar`, `2bar`, `1bar`, `1/2`, `1/4`, `1/8`, `1/16` (BPM-gesynct!)
-- **KNOB 2 (Orange) `DEPTH`**: Modulationstiefe `0..100 %`
-- **KNOB 3 (Weiß) `SHAPE`**: `SINE`, **`DRIFT`** *(organischer Boards-of-Canada Random Walk!)*, `STEP` *(Sample & Hold)*, `BRTH` *(Swell)*, `PULS`
-- **KNOB 4 (Grün) `DEST`**: `TONE`, `MORPH`, `DIRT`, `SPACE`, `T+M`, `ALL`
+> **Automatische Flash-Speicherung:** Dein aktives OP-1 Toy, Sculpt-Vibe, Motion-LFO, Crush/Freeze und Scene-Slot werden sauber im ChoralRoot-Session-Block gespeichert — nach Aus- & Einschalten startet dein FM-1 genau dort wieder!
 
 ---
 
-## 3. Bidirektionale MPC Q-Link MIDI-CC-Steuerung
-Unter *Options > MIDI CC* (`In` oder `In + Out`) lässt sich dein FM-1 direkt über die **MPC Q-Links** und die **MPC-Automation** steuern (und zeichnet FM-1-Reglerbewegungen in deiner MPC-Sequenz auf!):
+## 2. Alle ChoralRoot-Tasten & Power-User-Shortcuts
+Alle vertrauten ChoralRoot-Funktionen bleiben 100 % direkt erreichbar:
+- **`PRESETS`**: Nächster Sound (`OPT + PRESETS`: Synth-Engine wechseln — alle 7 Engines: VA, Prophet-5, FM TONE, GRAIN, FM6, WHEEL, CZ-1)
+- **`ALGORITHM`**: Bass-Sound · **`BASS`**: Bass an/aus · **`ARP`**: Strum/Arpeggio an/aus · **`LFO`**: Chord-Lock · **`REC` / `PLAY`**: Chord-Looper · **`SEQ`**: 6 Drum-Kits · **`EDIT`**: Deep Sound Editor · **`HOME`**: Wechsel zu klassischen ChoralRoot-Ansichten (`Chord`, `Keyboard`, `Notes`, `Scope`) und zurück
+- **`OPT + SELECT`**: Internes BPM verstellen (wenn kein MPC MIDI-Clock anliegt)
+- **`OPT + OCT-`** *(im OP-1 Studio)*: Aktuellen Sound + Tape-FX + LFO + Toy in den aktiven **Scene-Slot `A–D`** speichern
+- **`OPT + OCT+`** *(im OP-1 Studio)*: Weich (300 ms Morph) zur nächsten Scene `A → B → C → D` wechseln
+- **`OPT + HOME`**: 1-Klick Sculpt-Knobs auch auf dem klassischen Chord-Screen aktivieren
+
+---
+
+## 3. Bidirektionale Akai MPC Integration (MIDI CC + `.progression` + `.xpm`)
+Aktiviere am FM-1 unter *Options > MIDI CC* **`In`** oder **`In + Out`**:
 
 | MIDI CC (Chord-Kanal) | FM-1 OP-1 Funktion |
 | :--- | :--- |
-| **CC 9** | **🎬 OP-1 Scene A–D** (`0–31` = A, `32–63` = B, `64–95` = C, `96–127` = D — automatisierbar in der MPC!) |
-| **CC 12** | `TONE` (0..100 %) |
-| **CC 13** | `MORPH` (0..100 %) |
-| **CC 14** | `DIRT` (Tape Flutter + Sat + Vinyl) |
-| **CC 15** | `SPACE` (Stereo + Echo + Reverb) |
-| **CC 114** | `STUT` (`off` .. `1/64` .. `PUMP` .. `CHOP`) |
-| **CC 115** | `BRAKE` (Tape-Stop-Automation direkt aus der MPC!) |
-| **CC 116** | `CRUSH` (Bit- & Sample-Rate-Crush) |
-| **CC 117** | `FREEZ` (Reverb Cloud Freeze → `INF`) |
-| **CC 118** *(Wert ≥ 64)* | **⚡ SPARK** auslösen |
-| **CC 119** *(Wert ≥ 64)* | **🎲 DICE** (Engine+Preset+Vibe Roulette) auslösen |
+| **CC 9** | **🎬 Scene A–D (300ms Smooth Morph)**: `0–31` A · `32–63` B · `64–95` C · `96–127` D |
+| **CC 12 – 15** | **`TONE` · `MORPH` · `DIRT` · `SPACE`** *(MPC Q-Links 1–4!)* |
+| **CC 114** | **`HEAD`**: `off · 1/8..1/64 · PUMP · CHOP · HALF · REV · OCT+` |
+| **CC 115 – 117** | **`BRAKE` · `CRUSH` · `FREEZ`** |
+| **CC 118 / 119** *(≥ 64)* | **⚡ SPARK** / **🎲 DICE Roulette** |
+
+### Mitgelieferte Akai MPC Extras im Ordner `mpc_packs/` & `op1_preview.html`
+- **4 native Akai MPC `.progression`-Dateien** in `mpc_packs/` (identisch zu Slots 7–10 auf dem FM-1: `Lo-Fi Tape`, `Dilla Soul`, `Deep House`, `Ambient Cin`) — einfach auf die MPC SD-Karte in `/MPC Documents/Progressions/` kopieren!
+- **`op1_preview.html`**: 1:1 Desktop-Controller per **Web MIDI IN/OUT (`📡 SEND TO FM-1`)** + **1-Klick `📦 MPC KIT (.WAV+.XPM)` Exporter** (erstellt direkt ein vorgeslicetes 8-Pad Akai-MPC-Programm!).
 
 ---
 
-## 4. 4 neue MPC Factory-Akkord-Progressionen (`KEY > Keyboard: Prog`)
-Zusätzlich zu den 6 Original-Progressionen sind jetzt 4 neue MPC-Sample-Packs direkt an Bord (Slots 7–10 in `cr_prog.c`):
-- **7. `Lo-Fi Tape`** — Jazz-Hop 9th & 11th Voicings
-- **8. `Dilla Soul`** — Fette Neo-Soul / J-Dilla Akkorde
-- **9. `Deep House`** — Klassische Minor-9th/11th Stabs
-- **10. `Ambient Cin`** — Breite schwebende sus2 / add9 Cinema-Pads
-
----
-
-## 5. Fertige Firmware direkt flashen (lokaler Web-Installer)
-Die verifizierten `.fwsc`-Pakete liegen bereits fertig in `build/release-0.46-op1/`:
-- **`choralroot-0.46-op1.fwsc`** *(Dual-Core — Standard, empfohlen)*
-- **`choralroot-0.46-op1-1core.fwsc`** *(Single-Core — Fallback)*
-
-Lokalen Web-Installer starten (PowerShell):
+## 4. Direkt flashen (lokaler Web-Installer)
 ```powershell
+cd c:\Users\chris\Documents\Antigravity
 .\venv\Scripts\python.exe -m http.server 8000 --directory ChoralRootFM1\build\site
 ```
-Dann in **Chrome oder Edge** `http://localhost:8000/webapp/installer/` öffnen, FM-1 per USB-C anschließen, zuerst ein **Backup** speichern und **Install** klicken! *(Boot-Stub `baee55ed` bleibt 100 % unverändert, SAFE MODE & Rückweg zur Original-Firmware bleiben vollständig erhalten.)*
+Dann in **Chrome / Edge** `http://localhost:8000/webapp/installer/` öffnen, Backup sichern und **`0.46-op1`** installieren!

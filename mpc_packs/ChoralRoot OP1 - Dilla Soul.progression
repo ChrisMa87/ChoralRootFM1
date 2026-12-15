@@ -1,0 +1,18 @@
+{
+  "progression": {
+    "name": "ChoralRoot OP1 - Dilla Soul",
+    "rootNote": "Ab",
+    "scale": "Major",
+    "recordingOctave": 3,
+    "chords": [
+      { "name": "Bbm9",    "role": "Normal", "notes": [46, 56, 60, 61, 65] },
+      { "name": "Eb13",    "role": "Normal", "notes": [39, 55, 61, 65, 72] },
+      { "name": "Abmaj9",  "role": "Root",   "notes": [44, 55, 60, 63, 70] },
+      { "name": "Db13#11", "role": "Normal", "notes": [37, 53, 59, 63, 67] },
+      { "name": "Gm11",    "role": "Normal", "notes": [43, 53, 58, 60, 65] },
+      { "name": "C7alt",   "role": "Normal", "notes": [36, 52, 58, 63, 68] },
+      { "name": "Fm9",     "role": "Normal", "notes": [41, 56, 60, 63, 67] },
+      { "name": "Bb13sus", "role": "Normal", "notes": [46, 56, 60, 63, 67] }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "progression": {
+    "name": "ChoralRoot OP1 - Deep House",
+    "rootNote": "A",
+    "scale": "Minor",
+    "recordingOctave": 3,
+    "chords": [
+      { "name": "Am9",   "role": "Root",   "notes": [45, 55, 59, 60, 64] },
+      { "name": "Dm9",   "role": "Normal", "notes": [38, 53, 57, 60, 64] },
+      { "name": "Em9",   "role": "Normal", "notes": [40, 55, 59, 62, 66] },
+      { "name": "Fmaj9", "role": "Normal", "notes": [41, 52, 57, 60, 67] },
+      { "name": "Bm11",  "role": "Normal", "notes": [47, 57, 62, 64, 66] },
+      { "name": "E7#9",  "role": "Normal", "notes": [40, 56, 62, 67, 71] },
+      { "name": "Am11",  "role": "Normal", "notes": [45, 55, 60, 62, 64] },
+      { "name": "G13",   "role": "Normal", "notes": [43, 53, 59, 64, 69] }
+    ]
+  }
+}
