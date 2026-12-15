@@ -4336,8 +4336,12 @@ static void cr_op_env_stage(const cr_screen_t *s)
     cr_text(P8(52), P8(58), SHP[shp], 9, 1, CR_C, 4096, shp ? T_BG : CR_WHITE, shp ? oc : T_SURF, 0);
     {
         char gb[12] = "GLD ";
-        cu_int(gb + 4, (int32_t)gld, 0, sizeof gb - 4);
-        cu_cat(gb, "%", sizeof gb);
+        int32_t j = 4;
+        if (gld >= 100u) gb[j++] = '1';
+        if (gld >= 10u) gb[j++] = (char)('0' + (gld / 10u) % 10u);
+        gb[j++] = (char)('0' + gld % 10u);
+        gb[j++] = '%';
+        gb[j] = 0;
         cv_rrect(148, 48, 68, 14, 3, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF, T_BG);
         cr_text(P8(182), P8(58), gb, 9, 1, CR_C, 4096, gld ? T_BG : T_MID, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF, 0);
     }
@@ -4924,8 +4928,6 @@ static uint32_t cr_free_strips(const cr_screen_t *s, const uint32_t fc[CR_ED_ROW
 static uint32_t cr_lm_strips(const cr_screen_t *s, int marks)
 {
     if (s->kind != CR_K_LOOPMENU) return (1u << CR_NSTRIP) - 1u;
-    if (cr_in_strip(CR_LM_TOP - 2, ry))
-        cr_op_box(6, CR_LM_TOP - 2, 228, ry - CR_LM_TOP, 6, 2, T_SURF);
     if (s->lm_mid == CR_LM_TIMELINE) {
         int32_t sy = cr_lm_tl_y(s);
         return cr_strips_of(sy - 6, sy + 40 + 3);
