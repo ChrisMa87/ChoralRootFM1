@@ -865,6 +865,27 @@ static __attribute__((noinline)) void cr_mlost(void)
     cr_mkq_allup = 1;
 }
 
+/* OP-1 MPC Q-Link MIDI CC lock-free ring (CC 12..15 Sculpt, CC 114..119 Punch-In/Spark/Dice) */
+typedef struct { uint8_t cc, v; } cr_op_cc_t;
+static struct { cr_op_cc_t q[16]; volatile uint32_t r, w; } cr_op_ccq;
+static void cr_op_cc_post(uint32_t cc, uint32_t v)
+{
+    uint32_t w = cr_op_ccq.w;
+    if (w - cr_op_ccq.r >= 16u) return;
+    cr_op_ccq.q[w & 15u].cc = (uint8_t)cc;
+    cr_op_ccq.q[w & 15u].v = (uint8_t)v;
+    cr_op_ccq.w = w + 1u;
+}
+static int cr_op_cc_take(uint8_t *cc, uint8_t *v)
+{
+    uint32_t r = cr_op_ccq.r;
+    if (r == cr_op_ccq.w) return 0;
+    *cc = cr_op_ccq.q[r & 15u].cc;
+    *v = cr_op_ccq.q[r & 15u].v;
+    cr_op_ccq.r = r + 1u;
+    return 1;
+}
+
 static uint8_t cr_tk_clock;                       /* the Move takeover shown (cr_move.c): the clock goes out as
                                                    * Options > MIDI Clock: OUT, the setting untouched */
 static void cr_midi_in(void)
@@ -926,6 +947,11 @@ static void cr_midi_in(void)
             if ((cr_mkeys_ch | cr_mroots_ch) && cr_in_keys(status, d1, d2))
                 continue;                        /* MIDI Keys' or MIDI Roots' channel: the FM-1's keys / roots, nothing
                                                   * else */
+            if ((cr_cc_mode & 1u) && (status & 0xF0u) == 0xB0u && en[0] && (status & 0x0Fu) == (ch[0] & 15u) &&
+                ((d1 >= 12u && d1 <= 15u) || (d1 >= 114u && d1 <= 119u))) {
+                cr_op_cc_post(d1, d2);
+                continue;                        /* OP-1 MPC Q-Link MIDI CC (Sculpt / Punch-In / Spark / Dice) */
+            }
             n = crm_map(status, d1, d2, en, ch, cr_cc_mode & 1u, a);
             for (i = 0; i < n; i++) {
                 if (a[i].kind == CRM_FORWARD)

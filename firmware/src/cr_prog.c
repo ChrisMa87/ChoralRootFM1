@@ -82,12 +82,13 @@ int crp_valid(const uint8_t *b, uint32_t n)
     return 1;
 }
 
-/* ---- the factory set: ChoralRoot's own six, on keys 0..7 from C3, the bass lowest ---- */
-#define CRPG_FAC_N 6u
+/* ---- the factory set: ChoralRoot's six + four OP-1 x MPC sample progressions (keys 0..7 from C3) ---- */
+#define CRPG_FAC_N 10u
 #define CRPG_FAC_KEYS 8u
 #define CRPG_FAC_BASE 48u
 static const char CRPG_FAC_NAME[CRPG_FAC_N][CRPG_NAME + 1u] = {
-    "Pop Four", "Jazz ii-V-I", "Neo Soul", "Gospel Walk", "Minor Epic", "Dorian Days"};
+    "Pop Four", "Jazz ii-V-I", "Neo Soul", "Gospel Walk", "Minor Epic", "Dorian Days",
+    "Lo-Fi Tape", "Dilla Soul", "Deep House", "Ambient Cin"};
 /* per progression, per key: n, then n notes ascending (the bass 36..47, the upper voices 52..72) */
 static const uint8_t CRPG_FAC[] = {
     /* 1 Pop Four: C, G/B, Am, F, C/E, G, Fmaj7, Gsus4 */
@@ -108,6 +109,18 @@ static const uint8_t CRPG_FAC[] = {
     /* 6 Dorian Days: Dm7, Em7, Fmaj7, G7, Am7, Cmaj7, Dm9, G13 */
     5, 38, 53, 57, 60, 65,   5, 40, 55, 59, 62, 67,   5, 41, 53, 57, 60, 64,   5, 43, 53, 59, 62, 67,
     5, 45, 55, 60, 64, 67,   5, 36, 52, 55, 59, 64,   5, 38, 53, 57, 60, 64,   5, 43, 53, 59, 64, 69,
+    /* 7 Lo-Fi Tape: Fmaj9, Em11, Dm9, G13b9, Cmaj9, A7#9, Dm11, G9sus4 */
+    5, 41, 52, 57, 60, 67,   5, 40, 55, 59, 62, 69,   5, 38, 53, 57, 60, 64,   5, 43, 53, 59, 64, 68,
+    5, 36, 52, 55, 59, 62,   5, 45, 55, 61, 64, 72,   5, 38, 53, 57, 60, 67,   5, 43, 53, 57, 60, 62,
+    /* 8 Dilla Soul: Bbm9, Eb13, Abmaj9, Db13#11, Gm11, C7alt, Fm9, Bb13sus */
+    5, 46, 56, 60, 61, 65,   5, 39, 55, 61, 65, 72,   5, 44, 55, 60, 63, 70,   5, 37, 53, 59, 63, 67,
+    5, 43, 53, 58, 60, 65,   5, 36, 52, 58, 63, 68,   5, 41, 56, 60, 63, 67,   5, 46, 56, 60, 63, 67,
+    /* 9 Deep House: Am9, Dm9, Em9, Fmaj9, Bm11, E7#9, Am11, G13 */
+    5, 45, 55, 59, 60, 64,   5, 38, 53, 57, 60, 64,   5, 40, 55, 59, 62, 66,   5, 41, 52, 57, 60, 67,
+    5, 47, 57, 62, 64, 66,   5, 40, 56, 62, 67, 71,   5, 45, 55, 60, 62, 64,   5, 43, 53, 59, 64, 69,
+    /* 10 Ambient Cin: Cmadd9, Abmaj7#11, Ebsus2, Bbadd9, Fm9, Dbmaj9, Gm11, Csus2 */
+    5, 36, 55, 62, 63, 67,   5, 44, 55, 60, 62, 67,   5, 39, 53, 58, 63, 70,   5, 46, 58, 60, 62, 69,
+    5, 41, 56, 60, 63, 67,   5, 37, 53, 56, 60, 63,   5, 43, 55, 58, 60, 65,   5, 36, 55, 60, 62, 67,
 };
 
 uint32_t crp_factory(uint8_t *b)

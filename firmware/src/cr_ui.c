@@ -549,14 +549,27 @@ _Static_assert(XFE_CHORUS == 0 && XFE_DELAY == 1 && XFE_REVERB == 2 && XFE_FILTE
 static const char *const CU_XDIV[XF_NDIV] = {"1/32", "1/16T", "1/32.", "1/16", "1/8T", "1/16.", "1/8", "1/4T", "1/8.",
                                              "1/4", "1/2T", "1/4.", "1/2"};      /* cr_fx.c XF_DIV's order */
 static const char *const CU_BASSMODE[4] = {"Chords Only", "Unison Bass", "Bass Single Notes", "Solo"};
-static const char *const CU_VIEW[6] = {"Chord", "Keyboard", "Notes", "Geek Out", "Scope", "Geek Out 2"};
+static const char *const CU_VIEW[7] = {"Chord", "Keyboard", "Notes", "Geek Out", "Scope", "Geek Out 2", "Playground"};
 static const char *const CU_LOOPLEN[6] = {"Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars"};
 static const char *const CU_SIG[CRL_NSIG] = {"4/4", "3/4", "6/8"};
 static const char *const CU_QUANT[CRL_NQUANT] = {"none", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const CU_LOOP_MODE[CRL_NMODE] = {"Overwrite", "Advance", "Overdub", "Replace", "Step"};
 static const char *const CU_RATE[CRL_NRATE] = {"x1/16", "x1/12", "x1/8", "x1/6", "x1/4", "x1/2", "x3/4", "x1", "x1.5", "x2", "x4"};
-enum { V_CHORD, V_KEYBOARD, V_NOTES, V_GEEK, V_SCOPE, V_GEEK2, V_N };   /* (saved: cr_settings.h CRS_VIEW; a new
-                                                                         * view goes last, a record keeps its meaning) */
+enum { V_CHORD, V_KEYBOARD, V_NOTES, V_GEEK, V_SCOPE, V_GEEK2, V_PLAY, V_N };   /* (saved: cr_settings.h CRS_VIEW; a new
+                                                                                 * view goes last, a record keeps its meaning) */
+
+/* OP-1 Playground & 1-Click Sound-Sculpt forward declarations (cr_op1.c) */
+static void cu_op_init(void);
+static int cu_op_active(void);
+static void cu_op_knob(uint32_t knob, int32_t s);
+static void cu_op_toggle_sculpt(void);
+static void cu_op_toggle_punch(void);
+static void cu_op_toggle_view(void);
+static void cu_op_toy_next(void);
+static void cu_op_spark(void);
+static void cu_op_dice(void);
+static void cu_op_reset(void);
+static void cu_op_midi_poll(void);
 
 static struct {
     uint8_t playstyle, extadd, secret, key_on, tonic, scale, single, vel;
@@ -6163,7 +6176,12 @@ static void cu_btn_press(uint32_t b)
         if ((cu.bheld & octs) == octs)            /* OCT- + OCT+ + HOME: the update gesture (cr_backup.c
                                                    * cr_update_poll): no view menu, and its release is no HOME tap */
             cu.swallow |= CU_BIT(b);
-        else if (cu.armed != NB)
+        else if (cu.armed == BT_OPT && !cu_layer() && cu.page == PG_NONE && !cu.opt_open) {
+            /* OPT + HOME: 1-click toggle between Play/Voicing knobs and OP-1 Sound-Sculpt knobs */
+            cu.combo = 1;
+            cu.swallow |= CU_BIT(b);
+            cu_op_toggle_sculpt();
+        } else if (cu.armed != NB)
             cu.combo = 1;
         else {                                    /* alone: held CU_HOME_HOLD_MS opens the view menu (cu_scan) */
             cu.home_t0 = cu_now();
@@ -6193,6 +6211,36 @@ static void cu_btn_press(uint32_t b)
     }
 #endif
     cu_activity();
+    if (cu.armed == BT_OPT && b == BT_EDIT && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+        cu.combo = 1;
+        cu_op_toggle_view();                       /* OPT + EDIT (home): 1-click jump into/out of OP-1 Playground */
+        return;
+    }
+    if (cu.armed == BT_OPT && b == BT_FX && cs.view == V_PLAY && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+        cu.combo = 1;
+        cu_op_toy_next();                          /* OPT + FX (Playground): cycle TAPE / ORBIT / WAVE visual toy */
+        return;
+    }
+    if (cu.armed == BT_OPT && b == BT_PERF && cu_op_active() && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+        cu.combo = 1;
+        cu_op_spark();                             /* OPT + ARP (Playground/Sculpt): SPARK / MUTATE vibe generator */
+        return;
+    }
+    if (cu.armed == BT_OPT && b == BT_KEY && cu_op_active() && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+        cu.combo = 1;
+        cu_op_dice();                              /* OPT + KEY (Playground/Sculpt): DICE — Engine + Preset + Vibe Roulette! */
+        return;
+    }
+    if (cu.armed == BT_OPT && b == BT_LOOP && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+        cu.combo = 1;
+        cu_op_toggle_punch();                      /* OPT + PLAY: 1-click toggle Punch-In FX (Stutter/Brake/Crush/Freeze) */
+        return;
+    }
+    if (cu.armed == BT_OPT && b == BT_BASS && cu_op_active() && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
+        cu.combo = 1;
+        cu_op_reset();                             /* OPT + BASS (Playground/Sculpt): reset Sculpt macros cleanly */
+        return;
+    }
     if (cu.armed == BT_OPT && b == BT_METRO && !(cu.page == PG_EDIT && !cu_layer()))
         cu_metro_toggle();                         /* GLO held + SEQ: the click on / off, from anywhere but the sound
                                                     * editor (SHIFT and MOD there) */
@@ -6616,6 +6664,10 @@ static void cu_knob(uint32_t role, int32_t s)
             (void)cu_fav_type_turn(ce.save_part, s);
         else
             cu_trace("save: knob 1 on %s: no value\n", CU_SAVE_NAME[ce.save_choice]);
+        return;
+    }
+    if (role >= EN_K1 && role <= EN_K4 && cu_op_active()) {
+        cu_op_knob(role - EN_K1, s);
         return;
     }
     switch (role) {
@@ -8438,14 +8490,15 @@ static void cu_flash_erase(void)
 static void cu_stripes(cr_screen_t *s)
 {
     s->kind = CR_K_STRIPES;
-    s->bands[0] = CR_COL_RED;
+    s->bands[0] = CR_COL_BLUE;
     s->bands[1] = CR_COL_ORANGE;
     s->bands[2] = CR_COL_WHITE;
-    s->n_bands = 3;
-    s->band = 18;
-    s->gap = 8;
-    cu_cpy(s->title, "choralroot", sizeof s->title);
-    s->title_px = 34;
+    s->bands[3] = CR_COL_GREEN;
+    s->n_bands = 4;
+    s->band = 15;
+    s->gap = 6;
+    cu_cpy(s->title, "choralroot op-1", sizeof s->title);
+    s->title_px = 30;
     s->title_col = CR_COL_WHITE;
     s->period_ms = cr_anim_bar_ms(cs.bpm);
     if (cu_now() - cu_boot_ms < CR_SPLASH_MS) {
@@ -9566,6 +9619,8 @@ static void cu_geek2(cr_screen_t *s, uint32_t now)
                (pool * 100u + CU_POOL_BYTES / 2u) / CU_POOL_BYTES);
 }
 
+#include "cr_op1.c"
+
 static void cu_view_screen(cr_screen_t *s, uint32_t now)
 {
     const cr_snap_t *sn = &cr_snap;
@@ -9590,6 +9645,9 @@ static void cu_view_screen(cr_screen_t *s, uint32_t now)
         return;
     }
     switch (cs.view) {
+    case V_PLAY:
+        cu_op_screen(s, now);
+        break;
     case V_GEEK2:                                 /* four meters: the two cores, RAM, POOL */
         cu_geek2(s, now);
         break;
@@ -9738,6 +9796,13 @@ static void cu_view_screen(cr_screen_t *s, uint32_t now)
         cu_notes(s, ci);
         cu_numeral_put(s);
         s->line_col = CR_COL_MID;
+        if (cu_op.sculpt_on) {
+            s->wv[13] = 1;
+            s->wv[5] = (uint8_t)((uint32_t)cu_op.m[0] * 255u / 100u);
+            s->wv[6] = (uint8_t)((uint32_t)cu_op.m[1] * 255u / 100u);
+            s->wv[7] = (uint8_t)((uint32_t)cu_op.m[2] * 255u / 100u);
+            s->wv[8] = (uint8_t)((uint32_t)cu_op.m[3] * 255u / 100u);
+        }
         break;
     }
 }
@@ -10095,6 +10160,7 @@ static void cu_midi_poll(void)
         xf_bpm = cs.bpm;                          /* (the synced delay follows the clock: its times glide) */
         cu_trace("bpm: %u (clock in)\n", (unsigned)cs.bpm);
     }
+    cu_op_midi_poll();                            /* OP-1 MPC Q-Link MIDI CCs (CC 12..15, CC 114..119) */
     while (cr_min_take(&a)) {
         uint32_t p = a.part ? CR_PART_BASS : CR_PART_CHORD, i, ch = cu_cc_ch(a.part ? 1u : 0u), v;
         if (a.kind & CRM_CC) {                    /* a CC on a sound's parameter: its latest value (cr_out.c cr_cc_take) */
@@ -10364,6 +10430,7 @@ static void cr_ui_init(void)
         cu.opt_sel = O_SAFE;                      /* Options opens on Safe Mode (then Flash Data) */
     cu_boot_ms = cu_now();                        /* the splash: the idle stripes' first CR_SPLASH_MS */
     cu.last_input = cu.last_local = cu_boot_ms;
+    cu_op_init();
     cr_anim_mark(&cu_anim, cu_boot_ms);
     cr_draw_invalidate();
 }

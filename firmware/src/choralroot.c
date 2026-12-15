@@ -82,6 +82,9 @@
 #define CR_FX 1                  /* the delay and the reverb are ChoralRoot's (cr_fx.c, docs/FX.md: stereo, the delay at 44.1 kHz
                                   * and the reverb at half of it, their parameters global); Felucca's mono delay and ROOM / SPRING are not in the image */
 #endif
+#ifndef CR_OP_DSP
+#define CR_OP_DSP 1              /* OP-1 master tape-brake, stutter, bitcrush & vinyl dust stage (cr_op_dsp.h) */
+#endif
 #ifndef CR_CPU1
 #define CR_CPU1 1                /* the bass part's render on the second core (cr_cpu1.h, hal/fm1_cpu1.h, docs/DUALCORE.md):
                                   * started at power-on; if it does not answer, single core with the shared budget */
@@ -105,7 +108,7 @@
 #endif
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "ChoralRoot 0.46"   /* the dev build reads as the next tag; --release X.Y sets it */
+#define FELUCCA_VERSION "ChoralRoot 0.46-OP1" /* OP-1 Playground custom build; --release X.Y sets it */
 #endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"

@@ -704,6 +704,13 @@ static uint32_t div_samples(uint32_t div)
 }
 
 
+#ifndef CR_OP_DSP
+#define CR_OP_DSP 0              /* 1 (choralroot.c): OP-1 master tape-brake, stutter, crush & vinyl dust */
+#endif
+#if CR_OP_DSP
+#include "cr_op_dsp.h"
+#endif
+
 #if CR_FX
 #include "cr_fx.c"                                   /* ChoralRoot's delay and reverb (xf_block, after the chorus) */
 #else
@@ -1744,6 +1751,9 @@ static void mix_block(int32_t *out, uint32_t n)
     CR_PROF(CRP_FX);
 #ifdef FX_MIX_HOOK
     FX_MIX_HOOK(mix_l, mix_r, n);                       /* (tests/cr_align_test.c: a sample put into the mix) */
+#endif
+#if CR_OP_DSP
+    op_dsp_block(mix_l, mix_r, n);                      /* OP-1 Tape-Brake, Stutter, Crush & Vinyl Dust */
 #endif
     out_master(out, mix_l, mix_r, CR_FX ? (const int32_t *)0 : wet, n);
 #if FX_UA_STAGE

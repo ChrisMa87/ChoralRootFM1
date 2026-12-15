@@ -43,6 +43,8 @@ enum { CR_K_NONE, CR_K_STRIPES, CR_K_CHORD, CR_K_PICKER, CR_K_METER, CR_K_KEYBOA
        CR_K_DRUM,                   /* the SEQ layer (the beat: Metronome / Drums; the DRUMS plan's v3 mock-ups): the page
                                      * band (the knobrow's picker band, smaller), the page's middle (dr_page), the knob row
                                      * (cell[0][0..3], hot_r / hot_c as a knobrow's) */
+       CR_K_PLAYGROUND,             /* OP-1 Playground view: animated vector stage (rows 28..167, state in wv[0..15] +
+                                     * live scope in wave[]) over the four color-coded macro knob cells (cell[0][0..3]) */
        CR_K_N };
 
 /* CR_K_LOOPMENU's middle (lm_mid) */
