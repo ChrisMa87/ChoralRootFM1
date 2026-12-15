@@ -3365,6 +3365,12 @@ static void cr_p_scope(const cr_screen_t *s, int32_t ph)
  *   wv[10] focus knob (0..3, 4 none)              wv[11]   blink (0..255)
  *   wv[12] sounding (0/1)  wv[13] sculpt (0/1)    wv[14]   seed  wv[15] perf_on */
 
+static void cr_op_seg(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint16_t c)
+{
+    int16_t p[4] = {(int16_t)x0, (int16_t)y0, (int16_t)x1, (int16_t)y1};
+    cr_poly(p, 2, w, 0, 0, c);
+}
+
 static void cr_op_sparks(int32_t cx, int32_t cy, uint32_t spark, uint32_t seed)
 {
     uint32_t i;
@@ -3436,12 +3442,9 @@ static void cr_op_tape(const cr_screen_t *s)
         cr_disc(cx * 16, cy * 16, 4 * 16, T_BG);
         for (k = 0; k < 3u; k++) {
             uint32_t a = (rph + k * 21845u) & 65535u;
-            int16_t pts[4];
-            pts[0] = (int16_t)(cx * 16 + ((cr_cos(a) * 64) >> 14));
-            pts[1] = (int16_t)(cy * 16 + ((cr_sin(a) * 64) >> 14));
-            pts[2] = (int16_t)(cx * 16 + ((cr_cos(a) * 160) >> 14));
-            pts[3] = (int16_t)(cy * 16 + ((cr_sin(a) * 160) >> 14));
-            cr_poly(pts, 2, 28, 0, 0, CR_WHITE);
+            int32_t ca = cr_cos(a), sa = cr_sin(a);
+            cr_op_seg(cx * 16 + ((ca * 64) >> 14), cy * 16 + ((sa * 64) >> 14),
+                      cx * 16 + ((ca * 160) >> 14), cy * 16 + ((sa * 160) >> 14), 28, CR_WHITE);
         }
     }
 
@@ -3569,14 +3572,11 @@ static void cr_op_wave(const cr_screen_t *s)
         int32_t sway = (cr_sin((ph * 2u) & 65535u) * (4 + morph / 32)) >> 14;
         int32_t spread = 24 + tone * 14 / 255;
         int32_t tipy = cy - 46 - (morph * 10 / 255);
-        int16_t al[4] = {(int16_t)((cx - 24) * 16), (int16_t)((cy - 36) * 16),
-                         (int16_t)((cx - spread + sway) * 16), (int16_t)(tipy * 16)};
-        int16_t ar[4] = {(int16_t)((cx + 24) * 16), (int16_t)((cy - 36) * 16),
-                         (int16_t)((cx + spread + sway) * 16), (int16_t)(tipy * 16)};
-        cr_poly(al, 2, 36, 0, 0, CR_NAMED[CR_COL_ORANGE]);
-        cr_poly(ar, 2, 36, 0, 0, CR_NAMED[CR_COL_ORANGE]);
-        cr_disc(al[2], al[3], (4 + (hit >> 6)) * 16, CR_YELLOW);
-        cr_disc(ar[2], ar[3], (4 + (hit >> 6)) * 16, CR_YELLOW);
+        int32_t lx = (cx - spread + sway) * 16, rx = (cx + spread + sway) * 16, ty = tipy * 16;
+        cr_op_seg((cx - 24) * 16, (cy - 36) * 16, lx, ty, 36, CR_NAMED[CR_COL_ORANGE]);
+        cr_op_seg((cx + 24) * 16, (cy - 36) * 16, rx, ty, 36, CR_NAMED[CR_COL_ORANGE]);
+        cr_disc(lx, ty, (4 + (hit >> 6)) * 16, CR_YELLOW);
+        cr_disc(rx, ty, (4 + (hit >> 6)) * 16, CR_YELLOW);
     }
 
     /* Geometric creature head */
@@ -3647,13 +3647,9 @@ static void cr_op_cow(const cr_screen_t *s)
         uint32_t ri;
         for (ri = 0; ri < 6u; ri++) {
             uint32_t a = (ph + ri * 10922u) & 65535u;
-            int16_t ray[4] = {
-                (int16_t)(194 * 16 + ((cr_cos(a) * 240) >> 14)),
-                (int16_t)(suny * 16 + ((cr_sin(a) * 240) >> 14)),
-                (int16_t)(194 * 16 + ((cr_cos(a) * 340) >> 14)),
-                (int16_t)(suny * 16 + ((cr_sin(a) * 340) >> 14))
-            };
-            cr_poly(ray, 2, 20, 0, 0, CR_YELLOW);
+            int32_t ca = cr_cos(a), sa = cr_sin(a);
+            cr_op_seg(194 * 16 + ((ca * 240) >> 14), suny * 16 + ((sa * 240) >> 14),
+                      194 * 16 + ((ca * 340) >> 14), suny * 16 + ((sa * 340) >> 14), 20, CR_YELLOW);
         }
     }
 
@@ -3699,12 +3695,8 @@ static void cr_op_cow(const cr_screen_t *s)
     {
         int32_t hx = cx + 30, hy = cy - 22 + nod;
         /* Ears */
-        int16_t el[4] = {(int16_t)(hx * 16), (int16_t)((hy + 2) * 16),
-                         (int16_t)((hx - 12 - (morph >> 5)) * 16), (int16_t)((hy - 4) * 16)};
-        int16_t er[4] = {(int16_t)((hx + 24) * 16), (int16_t)((hy + 2) * 16),
-                         (int16_t)((hx + 34 + (morph >> 5)) * 16), (int16_t)((hy - 4) * 16)};
-        cr_poly(el, 2, 40, 0, 0, CR_WHITE);
-        cr_poly(er, 2, 40, 0, 0, CR_WHITE);
+        cr_op_seg(hx * 16, (hy + 2) * 16, (hx - 12 - (morph >> 5)) * 16, (hy - 4) * 16, 40, CR_WHITE);
+        cr_op_seg((hx + 24) * 16, (hy + 2) * 16, (hx + 34 + (morph >> 5)) * 16, (hy - 4) * 16, 40, CR_WHITE);
         /* Horns */
         cr_fill(hx + 3, hy - 7, 4, 7, CR_YELLOW);
         cr_fill(hx + 18, hy - 7, 4, 7, CR_YELLOW);
@@ -3770,10 +3762,8 @@ static void cr_op_prism_wire(int32_t cx, int32_t cy, int32_t sz, uint32_t ay, ui
         px[i] = (int16_t)(cx * 16 + (x1 * 168 * 16) / d + jx * 16);
         py[i] = (int16_t)(cy * 16 + (y2 * 168 * 16) / d);
     }
-    for (i = 0; i < 12u; i++) {
-        int16_t seg[4] = {px[E[i][0]], py[E[i][0]], px[E[i][1]], py[E[i][1]]};
-        cr_poly(seg, 2, draw_verts ? 28 : 16, 0, 0, edge_c);
-    }
+    for (i = 0; i < 12u; i++)
+        cr_op_seg(px[E[i][0]], py[E[i][0]], px[E[i][1]], py[E[i][1]], draw_verts ? 28 : 16, edge_c);
     if (draw_verts) {
         for (i = 0; i < 8u; i++)
             cr_disc(px[i], py[i], 44, (i & 1u) ? vert_c : CR_WHITE);
@@ -3903,19 +3893,13 @@ static void cr_op_skier(const cr_screen_t *s)
         uint16_t suit = dirt > 150 ? CR_RED : CR_NAMED[CR_COL_ORANGE];
         int32_t lean = carve > 8 ? 3 : carve < -8 ? -3 : 0;
         /* Skis */
-        int16_t sk1[4] = {(int16_t)((sx - 10) * 16), (int16_t)((sy + 10) * 16), (int16_t)((sx + 2) * 16), (int16_t)((sy + 14) * 16)};
-        int16_t sk2[4] = {(int16_t)((sx - 2) * 16), (int16_t)((sy + 10) * 16), (int16_t)((sx + 10) * 16), (int16_t)((sy + 14) * 16)};
-        cr_poly(sk1, 2, 28, 0, 0, CR_WHITE);
-        cr_poly(sk2, 2, 28, 0, 0, CR_WHITE);
+        cr_op_seg((sx - 10) * 16, (sy + 10) * 16, (sx + 2) * 16, (sy + 14) * 16, 28, CR_WHITE);
+        cr_op_seg((sx - 2) * 16, (sy + 10) * 16, (sx + 10) * 16, (sy + 14) * 16, 28, CR_WHITE);
         /* Body & scarf */
         cv_rrect(sx - 6 + lean, sy - 6, 12, 16, 3, suit, T_BG);
         cr_disc((sx + lean) * 16, (sy - 11) * 16, 5 * 16, CR_WHITE);
         /* Flowing neon scarf reacting to audio level */
-        {
-            int16_t scf[4] = {(int16_t)((sx + lean) * 16), (int16_t)((sy - 6) * 16),
-                              (int16_t)((sx - 12 - (lvl >> 4)) * 16), (int16_t)((sy - 10 + (hop >> 1)) * 16)};
-            cr_poly(scf, 2, 32, 0, 0, CR_YELLOW);
-        }
+        cr_op_seg((sx + lean) * 16, (sy - 6) * 16, (sx - 12 - (lvl >> 4)) * 16, (sy - 10 + (hop >> 1)) * 16, 32, CR_YELLOW);
     }
 
     if (s->name.root[0])
@@ -3950,9 +3934,7 @@ static void cr_op_dna(const cr_screen_t *s)
         int front = ca >= 0;
         int hot = (hit > 24 && (i == pwave || i + 1u == pwave)) || (s->pos >= 0 && (int)(i % (s->n_notes ? s->n_notes : 1u)) == s->pos);
         uint16_t rc = hot ? CR_YELLOW : (dirt > 165 ? CR_RED : (front ? T_MID : T_LINE));
-        int16_t rung[4] = {(int16_t)((x + jit) * 16), (int16_t)(y1 * 16), (int16_t)((x - jit) * 16), (int16_t)(y2 * 16)};
-
-        cr_poly(rung, 2, hot ? 32 : 18, 0, 0, rc);
+        cr_op_seg((x + jit) * 16, y1 * 16, (x - jit) * 16, y2 * 16, hot ? 32 : 18, rc);
         /* Space halo rings on active rungs */
         if (space > 80 && (hot || (i & 3u) == 0u))
             cr_arc(x * 16, y1 * 16, (7 + (space >> 6)) * 16, 16, 0, 65536u, 0, 0, 0, CR_NAMED[CR_COL_GREEN]);

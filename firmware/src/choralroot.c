@@ -29,8 +29,7 @@
 #define FELUCCA_OTA_DRYRUN 0
 #endif
 #ifndef FELUCCA_CDC
-#define FELUCCA_CDC 1            /* USB CDC-ACM serial console (with FELUCCA_UAC: presented while both USB audio devices
-                                  * are off, and in SAFE MODE; usb.c usb_cdc_on) */
+#define FELUCCA_CDC 0            /* OP-1 build: drop dev serial console to free XIP flash; keeps USB MIDI, UAC Audio, Host, BLE & OTA */
 #endif
 #ifndef FELUCCA_UAC
 #define FELUCCA_UAC 1            /* USB audio recording (Melodee's, docs/USB-AUDIO.md): "ChoralRoot In" records the

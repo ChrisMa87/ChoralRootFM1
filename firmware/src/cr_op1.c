@@ -39,7 +39,7 @@ typedef struct {
     uint8_t ddiv;
 } op_vibe_t;
 
-static const op_vibe_t OP_VIBES[10] = {
+static const op_vibe_t OP_VIBES[10] RES2_PRESET = {
     {"Tape Lo-Fi",     42, 48, 68, 52,  6, 58, 6},
     {"Dilla Rhodes",   46, 32, 62, 42,  2, 54, 7},
     {"BoC Warped",     38, 64, 82, 66, 16, 74, 8},
@@ -431,6 +431,8 @@ static void cu_op_spark(void)
     cu_op_init();
     idx = (cu_op.vibe + 1u + (r % 9u)) % 10u;
     cu_op.vibe = (uint8_t)idx;
+    if (CR_RES2_GONE(OP_VIBES))
+        return;
     vb = &OP_VIBES[idx];
     {
         int32_t base[4] = {vb->tone, vb->morph, vb->dirt, vb->space};
