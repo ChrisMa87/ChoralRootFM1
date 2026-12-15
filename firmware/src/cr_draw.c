@@ -585,6 +585,8 @@ static void cr_p_picker(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
         cr_pick_marks(n, sel, CR_PY0 + ph - 8, col);
 }
 
+static int cr_in_strip(int32_t y0, int32_t y1);
+
 static void cr_p_meter(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
 {
     uint16_t col = cr_rgb(s->col, CR_RED);

@@ -4011,6 +4011,8 @@ static void cu_fx_toggle(void)
     cu_trace("fx: %s\n", cs.fx_on ? "on" : "off");
 }
 
+static void cu_opened(uint32_t b);
+
 static void cu_tap(uint32_t b)                    /* a button tapped (released before HOLD with nothing touched) */
 {
 #if CR_EDIT_HOOKS
