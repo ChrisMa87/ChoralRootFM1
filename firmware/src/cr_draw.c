@@ -4512,10 +4512,18 @@ static void cr_op_lab_stage(const cr_screen_t *s)
     }
 }
 
+static const char OP_DRW_GRV[6][8] AF_RES = {"SEQ WHL", "SEQ HLF", "SEQ BAP", "SEQ HSE", "SEQ BRK", "SEQ FLW"};
+static const char OP_DRW_EN[8][4] AF_RES = {"CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
+static const uint8_t OP_DRW_EC[8] AF_RES = {CR_COL_ORANGE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_RED,
+                                            CR_COL_YELLOW, CR_COL_PURPLE, CR_COL_BLUE, CR_COL_GREEN};
+static const char OP_DRW_VWL[5][2] AF_RES = {"A", "E", "I", "O", "U"};
+static const uint8_t OP_DRW_E3C[3] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN};
+static const char OP_DRW_TABS[7][5] AF_RES = {"SYN", "ENV", "FX", "TAPE", "LFO", "LAB", "PLAY"};
+static const char OP_DRW_FXT[9][4] AF_RES = {"", "CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
+
 /* Dedicated World 6: OP-1 HARMONY & ENDLESS SEQUENCER Stage */
 static void cr_op_play_stage(const cr_screen_t *s)
 {
-    static const char *const GRV[6] = {"SEQ WHL", "SEQ HLF", "SEQ BAP", "SEQ HSE", "SEQ BRK", "SEQ FLW"};
     uint32_t lvl = s->wv[3], hit = s->wv[4], arp = (s->wv[12] >> 7) & 1u, hold = (s->wv[12] >> 6) & 1u, i;
     uint32_t slen = s->rt_from[0], spos = s->rt_from[1], sflg = s->rt_from[2];
     int32_t strns = (int32_t)s->rt_from[3] - 12;
@@ -4532,7 +4540,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     cv_rrect(130, 47, 88, 14, 3, (srun || scap || arp || hold) ? mcol : T_SURF, T_BG);
     {
         const char *badge = scap ? "REC STEP"
-                          : srun ? GRV[grv % 6u]
+                          : srun ? (CR_RES_GONE(OP_DRW_GRV) ? "SEQ" : OP_DRW_GRV[grv % 6u])
                           : hold ? "HOLD ON"
                           : arp ? s->cell[0][1].value
                           : strns ? "TRANSPOSE"
@@ -4589,14 +4597,11 @@ static void cr_op_play_stage(const cr_screen_t *s)
 /* Dedicated World 2: 8 Animated OP-1 FX Engines (CWO / NITRO / PHONE / PUNCH / SPRING / PHASE / FORMNT / ENSEMB) */
 static void cr_op_fx_engine_stage(const cr_screen_t *s)
 {
-    static const char *const EN[8] = {"CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
-    static const uint8_t EC[8] = {CR_COL_ORANGE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_RED,
-                                  CR_COL_YELLOW, CR_COL_PURPLE, CR_COL_BLUE, CR_COL_GREEN};
     uint32_t fxe = s->rt_from[0] < 9u ? s->rt_from[0] : 0u, on = s->rt_from[1], fm = s->rt_from[2];
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
     int32_t p0 = s->cell[0][0].pct, p1 = s->cell[0][1].pct, p2 = s->cell[0][2].pct, p3 = s->cell[0][3].pct;
-    uint16_t ac = (fxe && on) ? cr_rgb(EC[(fxe - 1u) & 7u], CR_WHITE) : T_MID;
+    uint16_t ac = (fxe && on && !CR_RES_GONE(OP_DRW_EC)) ? cr_rgb(OP_DRW_EC[(fxe - 1u) & 7u], CR_WHITE) : T_MID;
 
     cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
 
@@ -4606,7 +4611,7 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
         int act = (fxe == (uint32_t)(i + 1));
         uint16_t tc = act ? ac : T_SURF;
         cv_rrect(tx, 46, 23, 12, 3, tc, T_BG);
-        cr_otxtc(tx + 11, 55, EN[i], 8, act ? T_BG : T_MID, tc);
+        cr_otxtc(tx + 11, 55, CR_RES_GONE(OP_DRW_EN) ? "" : OP_DRW_EN[i], 8, act ? T_BG : T_MID, tc);
     }
     cv_rrect(186, 143, 33, 12, 3, (fxe && on) ? ac : T_SURF, T_BG);
     cr_otxtc(202, 152, !fxe ? "OFF" : on ? "ON" : "BYP", 8,
@@ -4716,7 +4721,6 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
         cr_fill(98, y, 38, 3, CR_WHITE);
     } else if (fxe == 7u) {
         /* 7: OP-1 FORMNT (Talking Vowel Face A-E-I-O-U + Resonance Halo) */
-        static const char *const VWL[5] = {"A", "E", "I", "O", "U"};
         uint32_t vi = ((uint32_t)p0 * 5u) >> 8;
         int32_t cx = 82, cy = 106;
         int32_t mw = 10 + ((p1 * 10) >> 8) + ((vi == 1u || vi == 2u) ? 7 : 0);
@@ -4728,16 +4732,15 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
         cr_odisc(cx + 12, cy - 9, eyer * 16, CR_WHITE);
         cv_rrect(cx - mw, cy + 8 - (mh >> 1), mw * 2, mh, mh >> 1, on ? CR_YELLOW : T_MID, T_BG);
         cv_rrect(144, 72, 62, 54, 6, T_SURF, ac);
-        cr_otxtc(175, 106, VWL[vi], 26, on ? CR_YELLOW : CR_WHITE, T_SURF);
+        cr_otxtc(175, 106, CR_RES_GONE(OP_DRW_VWL) ? "" : OP_DRW_VWL[vi], 26, on ? CR_YELLOW : CR_WHITE, T_SURF);
     } else {
         /* 8: OP-1 ENSEMB (3-Phase Stereo BBD Chorus Wave Ribbons) */
-        static const uint8_t E3C[3] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN};
         int32_t b, amp = 8 + ((p1 * 14) >> 8) + (lvl >> 5);
         int32_t spr = 10 + ((p2 * 10) >> 8);
         for (b = 0; b < 3; b++) {
             int16_t pts[24];
             int32_t cy = 94 + (b - 1) * spr;
-            uint16_t c = cr_rgb(E3C[b], CR_WHITE);
+            uint16_t c = CR_RES_GONE(OP_DRW_E3C) ? CR_WHITE : cr_rgb(OP_DRW_E3C[b], CR_WHITE);
             for (i = 0; i < 12; i++) {
                 uint32_t a = (ph * (1u + (uint32_t)(p0 >> 6)) + (uint32_t)b * 21845u + (uint32_t)i * 5461u) & 65535u;
                 pts[i * 2] = (int16_t)((22 + i * 16) * 16);
@@ -4751,7 +4754,6 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
 /* 7-World OP-1 Top Tab Bar (SYN / ENV / FX / TAPE / LFO / LAB / PLAY) + HOLD/LOCK + Stereo VU + FX Overlays */
 static void cr_op_punch_overlay(const cr_screen_t *s)
 {
-    static const char *const TABS[7] = {"SYN", "ENV", "FX", "TAPE", "LFO", "LAB", "PLAY"};
     uint32_t kmode = s->wv[15], tspd = s->wv[16], stut = s->wv[17], crush = s->wv[18], frz = s->wv[19], lfo = s->wv[13];
     uint32_t pkl = s->rt_order[0], pkr = s->rt_order[1], sc = s->rt_order[2] & 3u, i;
     uint32_t hold = (s->wv[12] >> 6) & 1u, lock = (s->wv[12] >> 5) & 1u;
@@ -4765,7 +4767,7 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
             int32_t tx = 3 + (int32_t)i * 34;
             int act = (i == kmode);
             cv_rrect(tx, 26, 32, 12, 3, act ? tcol[i] : T_SURF, T_BG);
-            cr_otxtc(tx + 16, 35, TABS[i], 8, act ? T_BG : T_MID, act ? tcol[i] : T_SURF);
+            cr_otxtc(tx + 16, 35, CR_RES_GONE(OP_DRW_TABS) ? "" : OP_DRW_TABS[i], 8, act ? T_BG : T_MID, act ? tcol[i] : T_SURF);
         }
     }
 
@@ -4787,13 +4789,12 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
 
     /* 4. Compact 4-Scene A B C D pills + Active FX & Endless SEQ Badges */
     if (kmode == 0u) {
-        static const char *const FXT[9] = {"", "CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
         uint32_t fx_act = s->rt_from[3];
         for (i = 0; i < 4u; i++)
             cr_fill(8 + (int32_t)i * 9, 41, 7, 3, i == sc ? CR_YELLOW : T_SURF);
         if (fx_act > 0u && fx_act < 9u) {
             cv_rrect(192, 42, 30, 11, 2, CR_NAMED[CR_COL_ORANGE], T_BG);
-            cr_otxtc(207, 50, FXT[fx_act], 8, T_BG, CR_NAMED[CR_COL_ORANGE]);
+            cr_otxtc(207, 50, CR_RES_GONE(OP_DRW_FXT) ? "" : OP_DRW_FXT[fx_act], 8, T_BG, CR_NAMED[CR_COL_ORANGE]);
         }
     }
     if ((s->wv[12] & 0x06u) && kmode != 6u) {
