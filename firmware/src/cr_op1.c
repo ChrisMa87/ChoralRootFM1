@@ -67,7 +67,11 @@ static const uint8_t OP_FX_DEF[8][4] AF_RES = {
     {36, 52, 68, 86},
     {38, 66, 78, 62},
 };
-#define OP_STR(t, i) (CR_RES_GONE(t) ? "" : (t)[i])
+static __attribute__((noinline)) const char *op_rs(const char *s)
+{
+    return cr_res_ok ? s : "";
+}
+#define OP_STR(t, i) op_rs((t)[i])
 
 typedef struct {
     char name[14];
@@ -253,7 +257,7 @@ static void cu_op_fx_select(uint32_t eng, int load_def, int silent)
     cu_op.fx_on = (uint8_t)(eng != 0u);
     if (load_def && eng > 0u) {
         for (k = 0; k < 4u; k++)
-            cu_op.fx_p[k] = CR_RES_GONE(OP_FX_DEF) ? 50u : OP_FX_DEF[eng - 1u][k];
+            cu_op.fx_p[k] = cr_res_ok ? OP_FX_DEF[eng - 1u][k] : 50u;
     }
     cu_op_sync_dsp();
     if (!silent) {
@@ -322,12 +326,12 @@ static void cu_op_init(void)
     cu_op.fx_eng = OP_FX_OFF;
     cu_op.fx_on = 0;
     for (k = 0; k < 4u; k++)
-        cu_op.fx_p[k] = CR_RES_GONE(OP_FX_DEF) ? 50u : OP_FX_DEF[0][k];
+        cu_op.fx_p[k] = cr_res_ok ? OP_FX_DEF[0][k] : 50u;
     cu_op.focus = 4;
     cu_op.last_perf_pos = -1;
     cu_op.rng = 0x51A7F00Du;
     /* 4 MPC-ready studio scenes: A Punch Soul, B Cosmic Phase, C Acid HalfTime, D Spring Cloud */
-    if (!CR_RES_GONE(OP_DEF_SC)) {
+    if (cr_res_ok) {
         for (k = 0; k < 4u; k++)
             cu_op.sc[k] = OP_DEF_SC[k];
     }
@@ -624,14 +628,16 @@ static void cu_op_glide_step(int32_t s)
 
 static void cu_op_env_shape_next(void)
 {
-    static const char *const ENM[6] = {"ENV \267 PLUCK", "ENV \267 STAB", "ENV \267 KEYS",
-                                       "ENV \267 PAD", "ENV \267 SWELL", "ENV \267 DRONE"};
-    static const uint8_t ESHP[6][4] = {
+    static const char ENM[6][14] AF_RES = {"ENV \267 PLUCK", "ENV \267 STAB", "ENV \267 KEYS",
+                                           "ENV \267 PAD", "ENV \267 SWELL", "ENV \267 DRONE"};
+    static const uint8_t ESHP[6][4] AF_RES = {
         {0, 26, 0, 24}, {0, 36, 48, 22}, {4, 58, 66, 46},
         {42, 68, 86, 72}, {74, 72, 92, 86}, {56, 80, 100, 96}
     };
     uint32_t k, sh = cu_op.env_shape % 6u;
     cu_op_init();
+    if (!cr_res_ok)
+        return;
     cu_op.env_shape = (uint8_t)(sh + 1u);
     for (k = 0; k < 4u; k++)
         cu_op_env_set(k, ESHP[sh][k]);
@@ -687,7 +693,7 @@ static void cu_op_preset_load(uint32_t idx, int full_load, int jitter)
     uint32_t k;
     const op_preset_t *pr;
     cu_op_init();
-    if (CR_RES_GONE(OP_PRESETS))
+    if (!cr_res_ok)
         return;
     idx %= OP_NPRESETS;
     cu_op.vibe = (uint8_t)idx;
@@ -943,7 +949,7 @@ static void cu_op_chord_dice(int step_genre)
     const op_genre_t *g;
     uint32_t k, i, rot;
     cu_op_init();
-    if (CR_RES_GONE(OP_GENRES))
+    if (!cr_res_ok)
         return;
     if (step_genre)
         cu_op.seq_genre = (uint8_t)((cu_op.seq_genre + (step_genre > 0 ? 1u : OP_NGENRES - 1u)) % OP_NGENRES);
@@ -1371,7 +1377,7 @@ static void cu_op_knob(uint32_t knob, int32_t s)
         cu_hot_set(CU_HOT_OP1, knob);
     } else {
         cu_popup_num(nv, 0, "%", OP_STR(OP_MAC_NAME, knob),
-                     CR_RES_GONE(OP_MAC_COL) ? CR_COL_WHITE : OP_MAC_COL[knob], 0, 100, 10);
+                     cr_res_ok ? OP_MAC_COL[knob] : CR_COL_WHITE, 0, 100, 10);
     }
 }
 
@@ -1426,7 +1432,7 @@ static void cu_op_toy_next(void)
     cu_op.hit = 220;
     cu_cpy(m, "Toy: ", sizeof m);
     cu_cat(m, OP_STR(OP_TOY_NAME, cu_op.toy), sizeof m);
-    cu_message(m, CR_RES_GONE(OP_TOY_COL) ? CR_COL_ORANGE : OP_TOY_COL[cu_op.toy]);
+    cu_message(m, cr_res_ok ? OP_TOY_COL[cu_op.toy] : CR_COL_ORANGE);
 }
 
 /* Session Flash Persistence inside cr_session_t.rsv_end[12] (v5 byte-packed, v4 0xA1 compat) */
@@ -1606,31 +1612,32 @@ static void cu_op_lfo_tick(uint32_t dt, int at_changed)
     if (!active && !at_changed)
         return;
 
-    if (active && dst == 6u) {
+    {
+        int32_t d[4] = {at_tone, at_morph, 0, 0};
+        uint32_t k, mask = at_changed ? 3u : 0u;
+        if (active) {
+            if (dst == 6u) {
 #if CR_OP_DSP
-        op_dsp.fx_p[0] = (uint8_t)cu_op_clamp((int32_t)cu_op.fx_p[0] + ofs, 0, 100);
+                op_dsp.fx_p[0] = (uint8_t)cu_op_clamp((int32_t)cu_op.fx_p[0] + ofs, 0, 100);
 #endif
-        if (at_changed) {
-            cu_op_apply_val(OP_M_TONE, (int32_t)cu_op.m[OP_M_TONE] + at_tone);
-            cu_op_apply_val(OP_M_MORPH, (int32_t)cu_op.m[OP_M_MORPH] + at_morph);
+            } else if (dst < 4u) {
+                d[dst] += ofs;
+                mask |= 1u << dst;
+            } else if (dst == 4u) {
+                d[0] += ofs;
+                d[1] -= ofs >> 1;
+                mask |= 3u;
+            } else {
+                d[0] += ofs;
+                d[1] += (ofs * 3) >> 2;
+                d[2] += ofs >> 2;
+                d[3] -= ofs >> 2;
+                mask = 15u;
+            }
         }
-    } else if (!active) {
-        cu_op_apply_val(OP_M_TONE, (int32_t)cu_op.m[OP_M_TONE] + at_tone);
-        cu_op_apply_val(OP_M_MORPH, (int32_t)cu_op.m[OP_M_MORPH] + at_morph);
-    } else if (dst < 4u) {
-        cu_op_apply_val(dst, (int32_t)cu_op.m[dst] + ofs + (dst == OP_M_TONE ? at_tone : dst == OP_M_MORPH ? at_morph : 0));
-        if (at_changed) {
-            if (dst != OP_M_TONE) cu_op_apply_val(OP_M_TONE, (int32_t)cu_op.m[OP_M_TONE] + at_tone);
-            if (dst != OP_M_MORPH) cu_op_apply_val(OP_M_MORPH, (int32_t)cu_op.m[OP_M_MORPH] + at_morph);
-        }
-    } else if (dst == 4u) {
-        cu_op_apply_val(OP_M_TONE, (int32_t)cu_op.m[OP_M_TONE] + ofs + at_tone);
-        cu_op_apply_val(OP_M_MORPH, (int32_t)cu_op.m[OP_M_MORPH] - (ofs >> 1) + at_morph);
-    } else {
-        cu_op_apply_val(OP_M_TONE, (int32_t)cu_op.m[OP_M_TONE] + ofs + at_tone);
-        cu_op_apply_val(OP_M_MORPH, (int32_t)cu_op.m[OP_M_MORPH] + ((ofs * 3) >> 2) + at_morph);
-        cu_op_apply_val(OP_M_DIRT, (int32_t)cu_op.m[OP_M_DIRT] + (ofs >> 2));
-        cu_op_apply_val(OP_M_SPACE, (int32_t)cu_op.m[OP_M_SPACE] - (ofs >> 2));
+        for (k = 0; k < 4u; k++)
+            if (mask & (1u << k))
+                cu_op_apply_val(k, (int32_t)cu_op.m[k] + d[k]);
     }
 }
 
@@ -1810,11 +1817,11 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
         cu_cpy(s->mid, en, sizeof s->mid);
         cu_cat(s->mid, " \267 ", sizeof s->mid);
         cu_cat(s->mid, OP_STR(OP_TOY_NAME, cu_op.toy % OP_TOY_N), sizeof s->mid);
-        s->mid_col = CR_RES_GONE(OP_TOY_COL) ? CR_COL_ORANGE : OP_TOY_COL[cu_op.toy % OP_TOY_N];
+        s->mid_col = cr_res_ok ? OP_TOY_COL[cu_op.toy % OP_TOY_N] : CR_COL_ORANGE;
     }
     cu_cpy(s->right, psnd[0].name, sizeof s->right);
     s->right_col = CR_COL_MID;
-    if (!CR_RES_GONE(OP_PRESETS))
+    if (cr_res_ok)
         cu_cpy(s->sub, OP_PRESETS[cu_op.vibe % OP_NPRESETS].name, sizeof s->sub);
     if (cs.prog_on) {
         char pnm[CRPG_NAME + 1];
@@ -1923,7 +1930,7 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             c->flags = CR_CF_ON | CR_CF_PCT;
             c->glyph = FXGLYPHS[k];
             c->pct = (uint8_t)(fv * 255u / 100u);
-            cu_cpy(c->label, CR_RES_GONE(OP_FX_KNOB) ? "" : OP_FX_KNOB[fi][k], sizeof c->label);
+            cu_cpy(c->label, OP_STR(OP_FX_KNOB[fi], k), sizeof c->label);
             if (cu_op.fx_eng == OP_FX_NITRO && k == 3u) {
                 uint32_t nt = fv < 34u ? 0u : fv < 67u ? 1u : fv < 86u ? 2u : 3u;
                 c->pct = (uint8_t)(nt * 85u);

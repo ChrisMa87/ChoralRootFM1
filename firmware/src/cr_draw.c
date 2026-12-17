@@ -3363,10 +3363,15 @@ static __attribute__((noinline)) void cr_otxtc(int32_t x, int32_t y, const char 
     cr_text(P8(x), P8(y), t, sz, 1, CR_C, 4096, fg, bg, 0);
 }
 
+static __attribute__((noinline)) const char *cr_op_rs(const char *s)
+{
+    return cr_res_ok ? s : "";
+}
+
 /* Dedicated OP-1 Layer Modules: FX Rack (kr_band 4), Tombola Arp (kr_band 5), Bass Woofer (kr_band 6) */
 static void cr_op_fx_stage(const cr_screen_t *s)
 {
-    static const char *const FT[6] = {"MIX", "REV", "CHO", "DLY", "DRV", "FLT"};
+    static const char FT[6][4] AF_RES = {"MIX", "REV", "CHO", "DLY", "DRV", "FLT"};
     static const uint8_t FC[6] = {CR_COL_WHITE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_ORANGE, CR_COL_RED, CR_COL_YELLOW};
     uint32_t pg = s->wv[0], fxon = s->wv[5], ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
@@ -3382,7 +3387,7 @@ static void cr_op_fx_stage(const cr_screen_t *s)
             int act = ((uint32_t)i == tab);
             uint16_t tc = fxon ? CR_NAMED[FC[i]] : T_MID;
             cv_rrect(tx, 33, 29, 12, 3, act ? tc : T_SURF, T_BG);
-            cr_otxtc(tx + 14, 42, FT[i], 9, act ? T_BG : T_MID, act ? tc : T_SURF);
+            cr_otxtc(tx + 14, 42, cr_op_rs(FT[i]), 9, act ? T_BG : T_MID, act ? tc : T_SURF);
         }
         cv_rrect(200, 33, 27, 12, 3, fxon ? ac : T_SURF, T_BG);
         cr_otxtc(213, 42, fxon ? "ON" : "BYP", 9, fxon ? T_BG : CR_RED, fxon ? ac : T_SURF);
@@ -3533,7 +3538,7 @@ static void cr_op_arp_stage(const cr_screen_t *s)
 
 static void cr_op_bass_stage(const cr_screen_t *s)
 {
-    static const char *const BM[4] = {"CHORD", "UNIS", "SNGL", "SOLO"};
+    static const char BM[4][6] AF_RES = {"CHORD", "UNIS", "SNGL", "SOLO"};
     uint32_t on = s->wv[0], mode = s->wv[5] & 3u, oct = s->wv[6], blvl = s->wv[7];
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
@@ -3548,7 +3553,7 @@ static void cr_op_bass_stage(const cr_screen_t *s)
         int act = ((uint32_t)i == mode);
         int32_t px = 16 + i * 52;
         cv_rrect(px, 34, 48, 13, 3, act ? oc : T_SURF, T_BG);
-        cr_otxtc(px + 24, 44, BM[i], 9, act ? T_BG : T_MID, act ? oc : T_SURF);
+        cr_otxtc(px + 24, 44, cr_op_rs(BM[i]), 9, act ? T_BG : T_MID, act ? oc : T_SURF);
     }
 
     /* Left: Pulsing OP-1 Subwoofer Speaker Cone */
@@ -4342,7 +4347,7 @@ static void cr_op_nitro(const cr_screen_t *s)
 /* Dedicated World 1: OP-1 Animated ADSR + Glide Envelope Studio */
 static void cr_op_env_stage(const cr_screen_t *s)
 {
-    static const char *const SHP[7] = {"CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"};
+    static const char SHP[7][7] AF_RES = {"CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"};
     uint32_t shp = s->rt_from[0] < 7u ? s->rt_from[0] : 0u;
     uint32_t gld = s->rt_from[1] > 100u ? 100u : s->rt_from[1], eph = s->rt_from[2], foc = s->rt_from[3];
     int32_t a = s->cell[0][0].pct, d = s->cell[0][1].pct, su = s->cell[0][2].pct, r = s->cell[0][3].pct;
@@ -4354,7 +4359,7 @@ static void cr_op_env_stage(const cr_screen_t *s)
 
     /* Top Shape + Glide Badges */
     cv_rrect(16, 48, 72, 14, 3, shp ? oc : T_SURF, T_BG);
-    cr_otxtc(52, 58, SHP[shp], 9, shp ? T_BG : CR_WHITE, shp ? oc : T_SURF);
+    cr_otxtc(52, 58, cr_op_rs(SHP[shp]), 9, shp ? T_BG : CR_WHITE, shp ? oc : T_SURF);
     {
         char gb[12] = "GLD ";
         int32_t j = 4;
@@ -4424,7 +4429,7 @@ static void cr_op_env_stage(const cr_screen_t *s)
 /* Dedicated World 3: OP-1 Element LFO Live Oscilloscope */
 static void cr_op_lfo_stage(const cr_screen_t *s)
 {
-    static const char *const DST[6] = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL"};
+    static const char DST[7][6] AF_RES = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL", "FX K1"};
     uint32_t shp = s->rt_from[0], dep = s->rt_from[1], dst = s->rt_from[2], lfo = s->wv[13];
     uint32_t lph = s->lm_pos, i;
     int32_t cy = 104, amp = 8 + (int32_t)(dep * 34u / 100u);
@@ -4462,13 +4467,13 @@ static void cr_op_lfo_stage(const cr_screen_t *s)
         cr_odisc(px, py, lfo ? 80 : 56, lfo ? CR_YELLOW : T_MID);
     }
     cr_text(P8(20), P8(58), lfo ? "LFO ON" : "LFO OFF", 11, 1, CR_L, 4096, lfo ? CR_YELLOW : T_MID, T_BG, 0);
-    cr_text(P8(214), P8(58), DST[dst < 6u ? dst : 5u], 11, 1, CR_R, 4096, purp, T_BG, 0);
+    cr_text(P8(214), P8(58), cr_op_rs(DST[dst < 7u ? dst : 6u]), 11, 1, CR_R, 4096, purp, T_BG, 0);
 }
 
 /* Dedicated World 3: OP-1 Sound Lab (4 Scene Pads A-D + Engine/Toy/Vibe Cards + Dice/Spark Studio!) */
 static void cr_op_lab_stage(const cr_screen_t *s)
 {
-    static const char *const TN[8] = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
+    static const char TN[8][6] AF_RES = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
     static const uint8_t SC[4] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN, CR_COL_YELLOW};
     uint32_t sc = s->rt_order[2] & 3u, mr = s->rt_order[3], i;
     uint32_t toy = s->wv[0] & 7u, hit = s->wv[4], spark = s->wv[9];
@@ -4492,7 +4497,7 @@ static void cr_op_lab_stage(const cr_screen_t *s)
 
     cv_rrect(76, 75, 64, 37, 5, T_SURF, T_BG);
     cr_text(P8(82), P8(88), "TOY", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
-    cr_text_fit(P8(82), P8(105), TN[toy], 13, 1, CR_L, CR_NAMED[CR_COL_ORANGE], T_SURF, P8(54));
+    cr_text_fit(P8(82), P8(105), cr_op_rs(TN[toy]), 13, 1, CR_L, CR_NAMED[CR_COL_ORANGE], T_SURF, P8(54));
 
     cv_rrect(144, 75, 80, 37, 5, T_SURF, T_BG);
     cr_text(P8(150), P8(88), "PRESET", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
@@ -4540,7 +4545,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     cv_rrect(130, 47, 88, 14, 3, (srun || scap || arp || hold) ? mcol : T_SURF, T_BG);
     {
         const char *badge = scap ? "REC STEP"
-                          : srun ? (CR_RES_GONE(OP_DRW_GRV) ? "SEQ" : OP_DRW_GRV[grv % 6u])
+                          : srun ? cr_op_rs(OP_DRW_GRV[grv % 6u])
                           : hold ? "HOLD ON"
                           : arp ? s->cell[0][1].value
                           : strns ? "TRANSPOSE"
@@ -4601,7 +4606,7 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
     uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
     int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
     int32_t p0 = s->cell[0][0].pct, p1 = s->cell[0][1].pct, p2 = s->cell[0][2].pct, p3 = s->cell[0][3].pct;
-    uint16_t ac = (fxe && on && !CR_RES_GONE(OP_DRW_EC)) ? cr_rgb(OP_DRW_EC[(fxe - 1u) & 7u], CR_WHITE) : T_MID;
+    uint16_t ac = (fxe && on && cr_res_ok) ? cr_rgb(OP_DRW_EC[(fxe - 1u) & 7u], CR_WHITE) : T_MID;
 
     cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
 
@@ -4611,7 +4616,7 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
         int act = (fxe == (uint32_t)(i + 1));
         uint16_t tc = act ? ac : T_SURF;
         cv_rrect(tx, 46, 23, 12, 3, tc, T_BG);
-        cr_otxtc(tx + 11, 55, CR_RES_GONE(OP_DRW_EN) ? "" : OP_DRW_EN[i], 8, act ? T_BG : T_MID, tc);
+        cr_otxtc(tx + 11, 55, cr_op_rs(OP_DRW_EN[i]), 8, act ? T_BG : T_MID, tc);
     }
     cv_rrect(186, 143, 33, 12, 3, (fxe && on) ? ac : T_SURF, T_BG);
     cr_otxtc(202, 152, !fxe ? "OFF" : on ? "ON" : "BYP", 8,
@@ -4732,7 +4737,7 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
         cr_odisc(cx + 12, cy - 9, eyer * 16, CR_WHITE);
         cv_rrect(cx - mw, cy + 8 - (mh >> 1), mw * 2, mh, mh >> 1, on ? CR_YELLOW : T_MID, T_BG);
         cv_rrect(144, 72, 62, 54, 6, T_SURF, ac);
-        cr_otxtc(175, 106, CR_RES_GONE(OP_DRW_VWL) ? "" : OP_DRW_VWL[vi], 26, on ? CR_YELLOW : CR_WHITE, T_SURF);
+        cr_otxtc(175, 106, cr_op_rs(OP_DRW_VWL[vi]), 26, on ? CR_YELLOW : CR_WHITE, T_SURF);
     } else {
         /* 8: OP-1 ENSEMB (3-Phase Stereo BBD Chorus Wave Ribbons) */
         int32_t b, amp = 8 + ((p1 * 14) >> 8) + (lvl >> 5);
@@ -4740,7 +4745,7 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
         for (b = 0; b < 3; b++) {
             int16_t pts[24];
             int32_t cy = 94 + (b - 1) * spr;
-            uint16_t c = CR_RES_GONE(OP_DRW_E3C) ? CR_WHITE : cr_rgb(OP_DRW_E3C[b], CR_WHITE);
+            uint16_t c = cr_res_ok ? cr_rgb(OP_DRW_E3C[b], CR_WHITE) : CR_WHITE;
             for (i = 0; i < 12; i++) {
                 uint32_t a = (ph * (1u + (uint32_t)(p0 >> 6)) + (uint32_t)b * 21845u + (uint32_t)i * 5461u) & 65535u;
                 pts[i * 2] = (int16_t)((22 + i * 16) * 16);
@@ -4767,7 +4772,7 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
             int32_t tx = 3 + (int32_t)i * 34;
             int act = (i == kmode);
             cv_rrect(tx, 26, 32, 12, 3, act ? tcol[i] : T_SURF, T_BG);
-            cr_otxtc(tx + 16, 35, CR_RES_GONE(OP_DRW_TABS) ? "" : OP_DRW_TABS[i], 8, act ? T_BG : T_MID, act ? tcol[i] : T_SURF);
+            cr_otxtc(tx + 16, 35, cr_op_rs(OP_DRW_TABS[i]), 8, act ? T_BG : T_MID, act ? tcol[i] : T_SURF);
         }
     }
 
@@ -4794,7 +4799,7 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
             cr_fill(8 + (int32_t)i * 9, 41, 7, 3, i == sc ? CR_YELLOW : T_SURF);
         if (fx_act > 0u && fx_act < 9u) {
             cv_rrect(192, 42, 30, 11, 2, CR_NAMED[CR_COL_ORANGE], T_BG);
-            cr_otxtc(207, 50, CR_RES_GONE(OP_DRW_FXT) ? "" : OP_DRW_FXT[fx_act], 8, T_BG, CR_NAMED[CR_COL_ORANGE]);
+            cr_otxtc(207, 50, cr_op_rs(OP_DRW_FXT[fx_act]), 8, T_BG, CR_NAMED[CR_COL_ORANGE]);
         }
     }
     if ((s->wv[12] & 0x06u) && kmode != 6u) {
