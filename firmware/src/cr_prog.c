@@ -240,3 +240,62 @@ unsigned crp_chord(unsigned p, unsigned i, uint8_t notes[CRPG_NOTES])
         notes[k] = crp_x.blk[at + 1u + k];
     return m;
 }
+
+int crp_set_ram_slot(uint32_t slot, const char *name, const uint8_t chords[8][6])
+{
+    uint32_t off, nk, new_len, k, i;
+    uint8_t *d;
+    if (slot >= CRPG_N || !name || !chords)
+        return 0;
+    if (crp_x.len < CRPG_DATA || !crp_valid(crp_x.blk, crp_x.len))
+        crp_x.len = (uint16_t)crp_factory(crp_x.blk);
+    d = crp_x.blk + CRPG_HDR + slot * CRPG_DIRENT;
+    nk = d[CRPG_NAME + 1u];
+    off = crp_rd16(d + CRPG_NAME + 2u);
+    if (nk == 8u && off >= CRPG_DATA && off + 48u <= crp_x.len) {
+        new_len = crp_x.len;
+    } else {
+        off = crp_x.len;
+        if (off + 48u > CRPG_SIZE)
+            return 0;
+        new_len = off + 48u;
+    }
+#if CRPG_FLASH
+    fm1_irq_off();
+#endif
+    for (k = 0; k < 8u; k++) {
+        uint8_t row[6];
+        for (i = 0; i < 6u; i++)
+            row[i] = chords[k][i] > 127u ? 127u : chords[k][i];
+        row[0] = 5u;
+        for (i = 1u; i < 5u; i++) {
+            uint32_t j;
+            for (j = i + 1u; j < 6u; j++)
+                if (row[j] < row[i]) {
+                    uint8_t t = row[i];
+                    row[i] = row[j];
+                    row[j] = t;
+                }
+        }
+        for (i = 2u; i < 6u; i++)
+            if (row[i] <= row[i - 1u])
+                row[i] = row[i - 1u] < 127u ? (uint8_t)(row[i - 1u] + 1u) : 127u;
+        for (i = 0; i < 6u; i++)
+            crp_x.blk[off + k * 6u + i] = row[i];
+    }
+    for (i = 0; i < CRPG_NAME && name[i] >= 0x20 && name[i] <= 0x7E; i++)
+        d[i] = (uint8_t)name[i];
+    while (i < CRPG_NAME)
+        d[i++] = 0u;
+    d[CRPG_NAME] = CRPG_FAC_BASE;
+    d[CRPG_NAME + 1u] = 8u;
+    d[CRPG_NAME + 2u] = (uint8_t)off;
+    d[CRPG_NAME + 3u] = (uint8_t)(off >> 8);
+    crp_x.len = (uint16_t)new_len;
+    crp_x.blk[6] = (uint8_t)new_len;
+    crp_x.blk[7] = (uint8_t)(new_len >> 8);
+#if CRPG_FLASH
+    fm1_irq_on();
+#endif
+    return 1;
+}

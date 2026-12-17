@@ -1,82 +1,75 @@
-# ChoralRoot 0.46-OP1 — OP-1 Studio OS v4.0 × Akai MPC Handbuch
+# ChoralRoot 0.46-OP1 — OP-1 Studio OS v5.0 × Akai MPC Handbuch
 
-Deine Custom-Firmware für den **M-VAVE FM-1** (`ChoralRoot 0.46-OP1`, Identity `FM-1_920`).  
-**7 eigenständige OP-1 Welten, 6 Echtzeit-FX-Engines mit eigenen Vektor-Animationen & 16 Full-Stack Signature Presets:** Ein einziger Dreh am großen **`SELECT`**-Regler schaltet nahtlos zwischen allen 7 OP-1-Welten um!
+Deine eigenständige **OP-1 × Akai MPC Sound-Workstation Firmware** für den **M-VAVE FM-1** (`ChoralRoot 0.46-OP1`, Identity `FM-1_920`).  
+Alle musikalischen Stärken (Chords, Progressions, Arps, 7 Synths, 6 Drumkits, Looper) bleiben vollständig erhalten – verpackt in ein klares **1:1 Hardware-UI mit 7 OP-1 Welten, 8 Stereo FX-Engines, 20 Presets, Smart Chord-Dice & Endless Chord-Sequencer**.
 
 ---
 
-## 1. Das 7-Welten OP-1 Studio OS (`SELECT` drehen!)
+## 1. 1:1 Hardware-Silkscreen Workflow (0 kryptische Menüs!)
+| Taste (FM-1) | 1. Tap im OP-1 Studio | 2. Tap (wenn schon dort) | Halten (`500 ms`) |
+| :--- | :--- | :--- | :--- |
+| **`HOME`** | → **`SYN`**-Welt | Visual Toy wechseln (`1–8`) | Ansichten-Menü (`Chord/Kbd`) |
+| **`ENV`** (`BASS`) | → **`ENV`**-Welt | ADSR Shape (`PLUCK…DRONE`) | Deep Bass Layer |
+| **`FX`** | → **`FX`**-Welt | FX Engine **ON / BYPASS** | Deep ChoralRoot FX |
+| **`LFO`** | → **`LFO`**-Welt | Element LFO **ON / OFF** | Latch / Lock Layer |
+| **`ARP`** (`PERF`) | → **`PLAY`**-Welt | Arp / Strum **ON / OFF** | Deep Perform Layer |
+| **`SEL`** (`KEY`) | **Chromatic Scale Wheel** | Scale / Free Key umschalten | Key Layer |
+| **`SAVE`** | Welt-Aktion *(SYN: Save · ENV: Shape · FX: Toggle · TAPE: Clear · LFO: Toggle · LAB: Scene Save · PLAY: **Endless Play/Stop**)* | — | — |
+| **`SELECT`-Dreh** | Nahtlos durch alle 7 Welten gleiten (`SYN · ENV · FX · TAPE · LFO · LAB · PLAY`) | — | — |
 
-Oben im Display siehst du permanent den **aktiven Synth-Engine-Badge + Preset**, darunter die **7 leuchtenden OP-1 Tabs (`SYN · ENV · FX · TAPE · LFO · LAB · PLAY`)**, rechts das **Dual-Stereo 8-LED VU-Meter** (mit **`H`/`L`**-Indikator) und unten die **4 farbcodierten OP-1 Regler (`BLAU · ORANGE · WEISS · GRÜN`)**.
+---
 
-| Welt (`SELECT`) | Eigene OP-1 Bühne | KNOB 1 (Blau) | KNOB 2 (Orange) | KNOB 3 (Weiß) | KNOB 4 (Grün) |
+## 2. Das 7-Welten OP-1 Studio OS
+
+| Welt | Eigene OP-1 Bühne | K1 (Blau) | K2 (Orange) | K3 (Weiß) | K4 (Grün) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`1 · SYN`** | 8 animierte OP-1 Toys (`TAPE · ORBIT · WAVE · COW · PRISM · SKIER · DNA · NITRO`) + aktiver **FX-Badge** oben rechts | **`TONE`** *(Filter / Brightness aller 7 Engines)* | **`MORPH`** *(Charakter aller 7 Engines inkl. CZ-1)* | **`DIRT`** *(Stereo Tape Flutter + Sat + Vinyl)* | **`SPACE`** *(Chorus + Echo + Reverb + Stereo-Widener)* |
-| **`2 · ENV`** | **OP-1 ADSR + Glide Studio** *(Live-Kurve, beweglicher Tracer-Orb, `GLD` & Shape-Badge)* | **`ATK`** *(Attack über ALLE 7 Engines)* | **`DEC`** *(Decay)* | **`SUS`** *(Sustain)* | **`REL`** *(Release)* |
-| **`3 · FX`** | **6 Animierte OP-1 Effekt-Engines** *(Cow, Nitro-Tank, Telefonhörer, Punch-Kolben, Spring-Tank, Phase-Radar!)* | **Param 1** *(je nach FX-Engine)* | **Param 2** | **Param 3** | **Param 4** *(Mix / Type)* |
-| **`4 · TAPE`** | **OP-1 4-Track Tape × Looper** *(Roter `● REC`/`● OVR`-Glow, `T1–T4`, Bar.Beat)* | **`HEAD`**: `off · 1/8..1/64 · PUMP · CHOP · HALF · REV · OCT+ · PHONE · SWIRL` | **`BRAKE`** *(Vinyl-/Tape-Stop + Spin-Up)* | **`CRUSH`** *(SP-1200 / OP-1 Bitcrusher)* | **`FREEZ`** *(Ambient Cloud → `INF`)* |
-| **`5 · LFO`** | **OP-1 Element LFO Oszilloskop** *(Live-Welle + Playhead + Ziel-Badge)* | **`RATE`** *(BPM-Sync `off · 8bar .. 1/16`)* | **`DEPTH`** *(`0..100 %`)* | **`SHAPE`** *(`SINE · DRIFT · STEP · BRTH · PULS`)* | **`DEST`** *(`TONE · MORPH · DIRT · SPACE · T+M · ALL`)* |
-| **`6 · LAB`** | **OP-1 Sound Lab Matrix** *(4 Scene-Pads `A–D`, `ENGINE / TOY / PRESET`, 🎲 Dice/Undo)* | **`SCENE`** *(Smooth 300ms Morph `A ↔ B ↔ C ↔ D`)* | **`TOY`** *(Alle 8 Visual Toys)* | **`PRST`** *(Alle **16 Signature Presets** live laden!)* | **`DICE / UNDO`** *(Rechts = 🎲 Roulette, Links = **↩ UNDO!** / ✨ SPARK)* |
-| **`7 · PLAY`** | **OP-1 Finger / Harmony Stage** *(Riesen-Akkord, `HOLD ON`-Badge & Tombola-Orbs)* | **`VOIC`** *(Voicing `-12..+12`)* | **`MODE`** *(`off · Strum · Strm2 · Slop · Arp · Arp2 · Patt · Harp`)* | **`RATE`** *(Live Arp/Strum-Speed)* | **`BASS`** *(`off` oder `-2..+4` Register)* |
+| **`1 · SYN`** | 8 animierte OP-1 Toys + **FX & SEQ Badges** (`ALGO` = 20 Presets) | **`TONE`** *(alle 7 Synths inkl. CZ-1 DCW)* | **`MORPH`** *(Charakter + Wheel Drawbar)* | **`DIRT`** *(Stereo Tape Flutter + Sat)* | **`SPACE`** *(Stereo Echo + Reverb)* |
+| **`2 · ENV`** | Live ADSR-Kurve + Tracer-Orb (`ALGO` = Glide) | **`ATK`** | **`DEC`** | **`SUS`** | **`REL`** |
+| **`3 · FX`** | **8 Animierte OP-1 Stereo FX-Engines** (`PRES` = FX, `ALGO` = 20 Presets) | **Param 1** | **Param 2** | **Param 3** | **Param 4** |
+| **`4 · TAPE`** | 4-Track Tape + Waveform + `SEQ` Marker (`SAVE` = Panic Clear) | **`HEAD`** | **`BRAKE`** | **`CRUSH`** | **`FREEZ`** |
+| **`5 · LFO`** | BPM-Synced Oszilloskop + Ziel `FX K1` | **`RATE`** | **`DEPTH`** | **`SHAPE`** | **`DEST`** *(inkl. `FX K1`)* |
+| **`6 · LAB`** | 4 Scene-Pads `A–D` + Engine/Toy/Preset + Dice/Undo (`PRES` = Engine, `ALGO` = BPM) | **`SCENE`** | **`TOY`** | **`PRST`** *(1–20)* | **`DICE / UNDO`** |
+| **`7 · PLAY`** | **8-Pad Chord Strip**, **Smart Chord-Dice** (`ALGO`) & **Endless Sequencer** (`PRES` = Transpose, `SHIFT+PRES` = Groove) | **`VOIC`** | **`MODE`** *(Arp/Strum)* | **`RATE`** | **`BASS`** *(Register / On-Off)* |
 
 ---
 
-## 2. Die 6 Echtzeit OP-1 Effekt-Engines (`3 · FX`)
-Im `FX`-Tab steuerst du **6 eigenständige Stereo-DSP-Effekte**:
-- **`PRESETS` drehen** = Direkt zwischen den 6 FX-Engines (+ `OFF`) umschalten
-- **`ALGORITHM` drehen** = Direkt durch alle **16 Signature Presets** blättern
-- **`SAVE` 1× antippen** = FX **ON / BYPASS** umschalten *(aktive FX blinken sanft an der `FX`-LED!)*
-
+## 3. Die 8 Echtzeit OP-1 Effekt-Engines (`3 · FX`)
 | FX-Engine | OP-1 Live-Animation | K1 (Blau) | K2 (Orange) | K3 (Weiß) | K4 (Grün) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`1 · CWO`** | Wireframe-Kuh mit zuckenden Ohren, Ring-Halo & Comb-Bars | **`FREQ`** *(Freq-Shift/Ring)* | **`DLY`** *(Comb Delay)* | **`FDBK`** *(Resonanz)* | **`MIX`** *(Dry/Wet)* |
-| **`2 · NITRO`** | Nitro-Druckflasche + dynamische SVF-Spektrum-Kurve | **`CUT`** *(Cutoff)* | **`RES`** *(Acid-Resonanz)* | **`ENV`** *(Bipolar `-50..+50`)* | **`TYPE`** *(`LP · BP · HP · NTCH`)* |
-| **`3 · PHONE`** | Retro-Telefonhörer + Spiralkabel + Funkwellen + Glitches | **`TONE`** *(Formant)* | **`GLCH`** *(Packet-Drops & Chirp)* | **`CRSH`** *(Transistor Clip)* | **`MIX`** *(Dry/Wet)* |
-| **`4 · PUNCH`** | Gefederter Box-Kolben + Schockwellen + Sub/Glue-Meter | **`PNCH`** *(Transient Snap)* | **`SUB`** *(Warm Bass Exciter)* | **`GLUE`** *(SP-303 Vinyl Comp)* | **`MIX`** *(Parallel NY Mix)* |
-| **`5 · SPRNG`** | Aufgehängte 3D-Spiralfedern, die bei Noten sichtbar schwingen | **`TENS`** *(Feder-Spannung)* | **`DCAY`** *(Hall-Ausklang)* | **`SHKE`** *(Feder-Twang/Shake)* | **`MIX`** *(Dry/Wet)* |
-| **`6 · PHASE`** | Doppel-Quadrature-Radare (Blau L / Orange R um 90° versetzt) | **`RATE`** *(Sweep-Speed)* | **`DPTH`** *(Tiefe)* | **`FDBK`** *(Phaser-Resonanz)* | **`MIX`** *(Dry/Wet)* |
+| **`1 · CWO`** | Wireframe-Kuh + Ring-Halo + Comb-Bars | **`FREQ`** | **`DLY`** | **`FDBK`** | **`MIX`** |
+| **`2 · NITRO`** | Nitro-Flasche + 2× Oversampled Acid-SVF | **`CUT`** | **`RES`** | **`ENV`** | **`TYPE`** *(`LP/BP/HP/NTCH`)* |
+| **`3 · PHONE`** | Telefonhörer + Spiralkabel + Glitches | **`TONE`** | **`GLCH`** | **`CRSH`** | **`MIX`** |
+| **`4 · PUNCH`** | Box-Kolben + Soft-Ceiling Saturation + Sub | **`PNCH`** | **`SUB`** | **`GLUE`** | **`MIX`** |
+| **`5 · SPRNG`** | 22 kHz Federhall-Spiralen | **`TENS`** | **`DCAY`** | **`SHKE`** | **`MIX`** |
+| **`6 · PHASE`** | Twin 90°-Quadrature-Radare | **`RATE`** | **`DPTH`** | **`FDBK`** | **`MIX`** |
+| **`7 · FRMNT`** | **Animiertes OP-1 Talking Face (`A·E·I·O·U`)** | **`VOWL`** | **`SHFT`** | **`RESO`** | **`MIX`** |
+| **`8 · ENSMB`** | **3-Phasen Stereo BBD Ensemble-Wellen** | **`RATE`** | **`DPTH`** | **`SPRD`** | **`MIX`** |
 
 ---
 
-## 3. Die 16 Full-Stack OP-1 × MPC Signature Presets
-Abrufbar im **`FX`-Tab mit `ALGORITHM`** oder im **`LAB`-Tab über K3 (`PRST`)** *(setzen automatisch Synth-Engine, Factory-Patch, Macros, ADSR/Glide, OP-1 FX-Engine, Tape-Head, LFO & Visual Toy!)*:
-
-| # | Preset | Synth-Engine | OP-1 FX-Engine | Sound-Charakter |
-| :---: | :--- | :--- | :--- | :--- |
-| **1** | **Dilla Rhodes** | `FM6` (DX Tine) | `PUNCH` | Knackige Neo-Soul E-Piano Chords mit SP-303 Glue |
-| **2** | **BoC Cassette** | `VA` (Vinyl Keys) | `PHONE` | Warme, verwaschene Boards-of-Canada Tape-Chords |
-| **3** | **CWO Dub Cow** | `FM TONE` (EP) | `CWO` | Verträumtes Dub-Metall-Delay mit Frequenz-Shift |
-| **4** | **Acid Nitro** | `VA` (Punch Bass) | `NITRO` | Resonanter Envelope-Follower Synth für fette Leads/Bässe |
-| **5** | **Surf Spring** | `P5` (Prophet) | `SPRNG` | Klassischer Vintage-Federhall mit organischem Shake |
-| **6** | **Cosmic Phase** | `FM6` (Tine EP) | `PHASE` | Breiter 90°-Quadrature-Stereo-Phaser im Orbit-Look |
-| **7** | **SP-303 Soul** | `VA` (Warm Pad) | `PUNCH` | Druckvoller Vinyl-Chopper-Soul für MPC Resampling |
-| **8** | **Glass Cloud** | `GRAIN` (Shimmer) | `SPRNG` + `OCT+` | Kristalline +1-Oktav Ambient-Wolken |
-| **9** | **Cyber Phone** | `FM TONE` (Glass Pad) | `PHONE` + Step-LFO | Futuristische Lo-Fi Funk-Modulationen |
-| **10** | **Neo-Soul Gld** | `VA` (Poly Keys) | `PHASE` + Glide `38%` | Butterweiche Glide-Akkorde mit langsamem LFO |
-| **11** | **HalfTime Sub** | `P5` (Prophet) | `NITRO` + `HALF` | -1 Oktav Halftime Tape-Sub mit tiefem Filter |
-| **12** | **Dub Organ** | `WHEEL` (Jazz Perc) | `SPRNG` + `SWIRL` | Klassische Orgel mit auto-pannender Federhall-Fahne |
-| **13** | **CZ-1 Dream** | `CZ-1` | `CWO` | Schimmernde Casio Phase-Distortion mit CWO-Feedback |
-| **14** | **Glitch Toy** | `GRAIN` (Glitch) | `CWO` + `1/16` Stutter | Spieluhr-/Glitch-Texturen mit Step-LFO |
-| **15** | **Velvet Swell** | `VA` (Cloud Pad) | `PHASE` | Extrem langes Pad-Swell mit langsamer Phasen-Drift |
-| **16** | **MPC PumpStab** | `FM TONE` (Brass) | `PUNCH` + `PUMP` | Punchy Brass-Stabs mit automatischem BPM-Sidechain |
+## 4. OP-1 Endless Chord-Sequencer & Smart Chord-Dice (`7 · PLAY`)
+- **Smart Chord-Dice**: Im `PLAY`-Tab `ALGORITHM` drehen → wählt alle Factory-Progressions sowie **8 kuratierte Chord-Dice Genres** (`NEO-SL · DILLA · HOUSE · JAZZ · GOSPEL · LO-FI · DRIFT · UKG`) und schreibt frische Stimmführungen live in RAM-Slot 16!
+- **Endless Step-Capture**: Im `PLAY`-Tab **`REC`** drücken (LED blinkt) → bis zu 16 Chord-Pads antippen (`OCT+` = Pause `REST`, `OCT-` = Undo).
+- **Playback & Grooves**: **`SAVE`** startet/stoppt den Endless Sequencer (grüne Play-LED + `SEQ`-Badge). `SHIFT + PRESETS` wählt den Groove: `WHOLE · HALF · B-BAP · HOUSE · BROKN · FLOW`; `PRESETS` alleine transponiert live `-12..+12`!
 
 ---
 
-## 4. Bidirektionale Akai MPC MIDI-CCs (`Options > MIDI CC: In / In + Out`)
+## 5. Bidirektionale Akai MPC MIDI-CCs (`Options > MIDI CC: In / In + Out`)
 | MIDI CC (Chord-Kanal) | FM-1 OP-1 Funktion |
 | :--- | :--- |
-| **CC 9** | **🎬 Scene A–D (300ms Smooth Morph)**: `0–31` A · `32–63` B · `64–95` C · `96–127` D |
-| **CC 12 – 15** | **`TONE` · `MORPH` · `DIRT` · `SPACE`** *(MPC Q-Links 1–4)* |
-| **CC 102** | **OP-1 FX Engine wählen**: `0–127` → `OFF · CWO · NITRO · PHONE · PUNCH · SPRNG · PHASE` |
-| **CC 103 – 106** | **Aktive OP-1 FX Knobs K1–K4** *(z. B. CWO Freq/Dly oder NITRO Cut/Res)* |
-| **CC 107** | **16 Signature Presets direkt anspringen** *(0–127)* |
-| **CC 114** | **`HEAD`**: `off · 1/8..1/64 · PUMP · CHOP · HALF · REV · OCT+ · PHONE · SWIRL` |
-| **CC 115 – 117** | **`BRAKE` · `CRUSH` · `FREEZ`** |
-| **CC 118 / 119** *(≥ 64)* | **⚡ SPARK** / **🎲 DICE Roulette** |
+| **CC 9** | **Scene A–D (300ms Smooth Morph)**: `0–31` A · `32–63` B · `64–95` C · `96–127` D |
+| **CC 12 – 15** | **`TONE` · `MORPH` · `DIRT` · `SPACE`** |
+| **CC 102** | **OP-1 FX Engine**: `OFF · CWO · NITRO · PHONE · PUNCH · SPRNG · PHASE · FRMNT · ENSMB` |
+| **CC 103 – 106** | **Aktive OP-1 FX Knobs K1–K4** |
+| **CC 107** | **20 Signature Presets** direkt laden *(inkl. Talkbox Vowl, BBD Ensemble, Robot Choir, Wide JunoPad)* |
+| **CC 108** *(≥ 64)* | **▶ Endless Chord-Sequencer Toggle (Play / Stop)** |
+| **CC 109** *(≥ 64)* | **🎲 Smart Chord-Dice Next Genre & Roll** |
+| **CC 114 – 117** | **`HEAD` · `BRAKE` · `CRUSH` · `FREEZ`** |
+| **CC 118 / 119** *(≥ 64)* | **⚡ SPARK** / **🎲 Engine DICE Roulette** |
 
 ---
 
-## 5. Direkt flashen (lokaler Web-Installer) & Desktop-Vorschau
+## 6. Direkt flashen & Desktop-Vorschau
 ```powershell
 cd c:\Users\chris\Documents\Antigravity
 .\venv\Scripts\python.exe -m http.server 8000 --directory ChoralRootFM1\build\site

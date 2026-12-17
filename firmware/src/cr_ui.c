@@ -572,13 +572,28 @@ static void cu_op_reset(void);
 static void cu_op_scene_save(void);
 static void cu_op_scene_next(void);
 static void cu_op_world_step(int32_t s);
+static void cu_op_jump_world(uint32_t w);
+static int cu_op_in_syn(void);
 static int cu_op_in_env(void);
 static int cu_op_in_fx(void);
 static int cu_op_in_tape(void);
+static int cu_op_in_lfo(void);
 static int cu_op_in_lab(void);
 static int cu_op_in_play(void);
 static void cu_op_fx_step(int32_t s);
 static void cu_op_fx_toggle(void);
+static void cu_op_lfo_toggle(void);
+static void cu_op_tape_panic(void);
+static void cu_op_chord_dice(int step_genre);
+static void cu_op_seq_toggle(void);
+static void cu_op_seq_stop(void);
+static void cu_op_seq_cap_toggle(void);
+static void cu_op_seq_cap_key(uint32_t k);
+static void cu_op_seq_cap_rest(void);
+static void cu_op_seq_cap_undo(void);
+static void cu_op_seq_tr_step(int32_t s);
+static int cu_op_seq_running(void);
+static int cu_op_seq_capturing(void);
 static void cu_op_preset_step(int32_t s);
 static void cu_op_glide_step(int32_t s);
 static void cu_op_env_shape_next(void);
@@ -2024,6 +2039,8 @@ static void cu_ptrig(uint32_t j, uint32_t mid, uint32_t vel, uint32_t down)
     cu.last_vel = (uint8_t)vel;
     cu_trace("prog: trigger %u key %u of prog %u vel %u%s\n", (unsigned)j, (unsigned)i + 1u, (unsigned)cs.prog_sel + 1u,
              (unsigned)vel, i < CRPG_KEYS && crp_chord(cs.prog_sel, i, (uint8_t[CRPG_NOTES]){0}) ? "" : " (no chord)");
+    if (down && !mid && cs.view == V_PLAY && !cu_layer() && !cu.opt_open && cu_op_seq_capturing())
+        cu_op_seq_cap_key(i % 8u);
     if (i < CRPG_KEYS)
         cr_post(CRE_PKEY, j, vel, (int32_t)(1u | i << 1 | (uint32_t)cs.prog_sel << 7));
 }
@@ -4052,23 +4069,26 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
         cs.key_on ^= 1u;
         cu_post_key();
         break;
-    case BT_PERF:                                 /* 1-tap opens animated Tombola Arp; 2nd tap toggles on/off */
-        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_PERF) {
-            cu_opened(BT_PERF);
+    case BT_PERF:                                 /* OP-1 Studio: 1-tap enters PLAY world, 2nd tap toggles Arp/Strum */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && !cu_layer()) {
+            if (!cu_op_in_play()) { cu_op_jump_world(6u); break; }
+            cu_perf_toggle();
             break;
         }
         cu_perf_toggle();
         break;
-    case BT_FX:
-        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_FX) {
-            cu_opened(BT_FX);
+    case BT_FX:                                   /* OP-1 Studio: 1-tap enters FX world, 2nd tap toggles FX ON/BYPASS */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && !cu_layer()) {
+            if (!cu_op_in_fx()) { cu_op_jump_world(2u); break; }
+            cu_op_fx_toggle();
             break;
         }
         cu_fx_toggle();
         break;
-    case BT_BASS:
-        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_BASS) {
-            cu_opened(BT_BASS);
+    case BT_BASS:                                 /* OP-1 Studio (ENV): 1-tap enters ENV world, 2nd tap cycles ADSR shape */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && !cu_layer()) {
+            if (!cu_op_in_env()) { cu_op_jump_world(1u); break; }
+            cu_op_env_shape_next();
             break;
         }
         if (!cs.bass_on && !cs.bass_sound) {      /* ALGORITHM at OFF: the bass part's sound (the last one, the
@@ -4085,8 +4105,12 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
         cu_trace("bass: %s (sound %u, %s)\n", cs.bass_on ? "on" : "off", (unsigned)cs.bass_sound,
                  CU_BASSMODE[cs.bass_mode & 3u]);
         break;
-    case BT_LATCH:                                /* Classic: LATCH; FM-1: LOCK on / off (held: its layer; GLO held +
-                                                   * LFO: LATCH, cu_btn_press) */
+    case BT_LATCH:                                /* OP-1 Studio (LFO): 1-tap enters LFO world, 2nd tap toggles LFO ON/OFF */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && !cu_layer()) {
+            if (!cu_op_in_lfo()) { cu_op_jump_world(4u); break; }
+            cu_op_lfo_toggle();
+            break;
+        }
         if (cu_fm1())
             cu_lock_tap();
         else
@@ -4142,12 +4166,14 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
         else
             cu_edit_open(0);
         break;
-    case BT_SAVE:                                 /* naming and saving the sound (on a bass page: the bass) */
+    case BT_SAVE:                                 /* OP-1 Studio world context action or Sound Save dialog */
         if (cs.view == V_PLAY && cu.page == PG_NONE && !cu_layer() && !cu.opt_open) {
             if (cu_op_in_lab()) { cu_op_scene_save(); break; }
             if (cu_op_in_env()) { cu_op_env_shape_next(); break; }
             if (cu_op_in_fx()) { cu_op_fx_toggle(); break; }
-            if (cu_op_in_play()) { cu_latch_toggle(); break; }
+            if (cu_op_in_tape()) { cu_op_tape_panic(); break; }
+            if (cu_op_in_lfo()) { cu_op_lfo_toggle(); break; }
+            if (cu_op_in_play()) { cu_op_seq_toggle(); break; }
         }
         if (cu.page == PG_SAVE && ce.del_ask)
             ce.del_ask = 0;                       /* "delete?": no */
@@ -4166,9 +4192,11 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
     case BT_LOOP:                                 /* play / stop (a take: commit) */
         cr_post(CRE_LOOP, LP_PLAY, 0, 0);
         break;
-    case BT_REC:                                  /* record by the mode / end the take */
+    case BT_REC:                                  /* record by the mode / OP-1 Endless Step-Capture in PLAY */
         if (cu.ledit && cu.lock == L_LOOP)        /* the loop editor: REC clears the step (no recording there) */
             cu_ledit_clear();
+        else if (cr_snap.lcap == CRL_CAP_NONE && cs.view == V_PLAY && !cu_layer() && !cu.opt_open && cu_op_in_play())
+            cu_op_seq_cap_toggle();
         else
             cu_rec();
         break;
@@ -4356,6 +4384,12 @@ static void cu_oct_tap(uint32_t b)
         return;
     }
 #endif
+    if (cs.view == V_PLAY && !cu_layer() && !cu.opt_open && cu.page == PG_NONE && cu_op_in_play() &&
+        cu_op_seq_capturing()) {
+        if (b == B_OCTUP) cu_op_seq_cap_rest();
+        else cu_op_seq_cap_undo();
+        return;
+    }
     if (cu_prog() && ((cu.ledit && cu_layer() == L_LOOP) ||
                       (!cu_layer() && !(cr_snap.lcap == CRL_CAP_STEP) && !cu.opt_open && !cu_picker_ctx()))) {
         cu_prog_oct(b == B_OCTUP);                /* Prog: the window, on the view and in the loop editor */
@@ -6773,6 +6807,10 @@ static void cu_knob(uint32_t role, int32_t s)
             cu_op_fx_step(s);                     /* OP-1 FX world: PRESETS cycles OP-1 FX Engines! */
             break;
         }
+        if (cs.view == V_PLAY && cu_op_in_play()) {
+            cu_op_seq_tr_step(s);                 /* OP-1 PLAY world: PRESETS = Transpose (SHIFT = Groove)! */
+            break;
+        }
         {
             uint32_t n = pool_count(trk[CR_PART_CHORD].eng_req % NENGINES);
             if (cuf_n(0, trk[CR_PART_CHORD].eng_req))   /* the favourites filter: the chord part's favourites, wrapping */
@@ -6788,8 +6826,8 @@ static void cu_knob(uint32_t role, int32_t s)
             cu_op_glide_step(s);
             break;
         }
-        if (cs.view == V_PLAY && cu_op_in_fx()) {
-            cu_op_preset_step(s);                 /* OP-1 FX world: ALGORITHM browses 16 Signature Presets! */
+        if (cs.view == V_PLAY && (cu_op_in_syn() || cu_op_in_fx())) {
+            cu_op_preset_step(s);                 /* OP-1 SYN/FX: ALGORITHM browses 20 Signature Presets! */
             break;
         }
         if (cs.view == V_PLAY && (cu_op_in_lab() || cu_op_in_tape())) {
@@ -7977,8 +8015,16 @@ static void cr_leds(void)
                                                                        * editor is open (the sound's, the loop's) */
     cu_led(nl, panel.btn[BT_SAVE], cu.page == PG_SAVE ||
                                        (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open && cu_op_in_lab() && blink));
-    if (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open && cu_op_fx_live())
-        cu_led(nl, panel.btn[BT_FX], (int)blink);  /* OP-1 Tape-Head FX active: blink FX LED as clear tactile cue */
+    if (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open) {
+        if (cu_op_in_fx() || cu_op_fx_live())
+            cu_led(nl, panel.btn[BT_FX], cu_op_fx_live() ? (int)blink : 1);
+        if (cu_op_in_env())
+            cu_led(nl, panel.btn[BT_BASS], 1);
+        if (cu_op_in_play())
+            cu_led(nl, panel.btn[BT_PERF], 1);
+        if (cu_op_in_lfo())
+            cu_led(nl, panel.btn[BT_LATCH], 1);
+    }
     cu_led(nl, panel.btn[BT_METRO], l == L_LOOP && (!cu.ledit || blink));   /* SEQ's cycle: blinking with EDIT in the
                                                                        * loop editor, lit in the PLAY menu (one more
                                                                        * tap: the view), dark on the view. The click:
@@ -7986,9 +8032,10 @@ static void cr_leds(void)
     {                                                    /* REC: blinks capturing, lit armed; LOOP: a loop */
         uint32_t cap = sn->lcap;
         cu_led(nl, panel.btn[BT_REC], cap == CRL_CAP_ARMED || cap == CRL_CAP_OD_ARMED || cap == CRL_CAP_STEP ||
-                                          ((cap == CRL_CAP_COUNTIN || cap == CRL_CAP_REC || cap == CRL_CAP_OD) && blink));
+                                          ((cap == CRL_CAP_COUNTIN || cap == CRL_CAP_REC || cap == CRL_CAP_OD) && blink) ||
+                                          (cs.view == V_PLAY && cu_op_seq_capturing() && blink));
         cu_led(nl, panel.btn[BT_LOOP], sn->lstate != CRL_EMPTY);
-        if (sn->lstate == CRL_PLAYING)                   /* its green LED while playing */
+        if (sn->lstate == CRL_PLAYING || cu_op_seq_running()) /* green LED while Looper or Endless Sequencer playing */
             nl[LED_PLAY_GREEN >> 3] |= (uint8_t)(1u << (LED_PLAY_GREEN & 7u));
     }
     if (l && cu_lbtn(l) != NB) {                         /* the open layer's button blinks (LOCK's: B3 in Classic,

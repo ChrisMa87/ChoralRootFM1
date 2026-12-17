@@ -52,5 +52,7 @@ unsigned crp_count(unsigned p);     /* .. the keys that hold a chord */
 void crp_name(unsigned p, char out[CRPG_NAME + 1]);   /* its name, 0-terminated ("" when empty) */
 /* the chord on key i of progression p: its notes (ascending) into notes[], their count; 0 = none (silent) */
 unsigned crp_chord(unsigned p, unsigned i, uint8_t notes[CRPG_NOTES]);
+/* update one progression slot in the RAM copy (never touches flash; used by Smart Chord-Dice) */
+int  crp_set_ram_slot(uint32_t slot, const char *name, const uint8_t chords[8][6]);
 
 #endif
