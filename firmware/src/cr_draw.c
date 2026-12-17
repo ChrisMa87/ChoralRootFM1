@@ -637,6 +637,10 @@ static void cr_p_meter(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
     if (s->title[0]) cr_text(P8(16), P8(CR_PY0 + 18), s->title, 13, 1, CR_L, 4096, T_MID, T_BG, 0);
 }
 
+static __attribute__((noinline)) void cr_odisc(int32_t x, int32_t y, int32_t r16, uint16_t col);
+static __attribute__((noinline)) void cr_oring(int32_t x, int32_t y, int32_t r, int32_t w, uint16_t col);
+static __attribute__((noinline)) void cr_otxtc(int32_t x, int32_t y, const char *t, uint32_t sz, uint16_t fg, uint16_t bg);
+
 static void cr_p_stripes(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
 {
     static const uint8_t OP_COLS[4] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_WHITE, CR_COL_GREEN};
@@ -4511,7 +4515,7 @@ static void cr_op_lab_stage(const cr_screen_t *s)
 /* Dedicated World 6: OP-1 HARMONY & ENDLESS SEQUENCER Stage */
 static void cr_op_play_stage(const cr_screen_t *s)
 {
-    static const char *const GRV[6] = {"WHL", "HLF", "BAP", "HSE", "BRK", "FLW"};
+    static const char *const GRV[6] = {"SEQ WHL", "SEQ HLF", "SEQ BAP", "SEQ HSE", "SEQ BRK", "SEQ FLW"};
     uint32_t lvl = s->wv[3], hit = s->wv[4], arp = (s->wv[12] >> 7) & 1u, hold = (s->wv[12] >> 6) & 1u, i;
     uint32_t slen = s->rt_from[0], spos = s->rt_from[1], sflg = s->rt_from[2];
     int32_t strns = (int32_t)s->rt_from[3] - 12;
@@ -4527,13 +4531,13 @@ static void cr_op_play_stage(const cr_screen_t *s)
                 (sflg & 0x40u) ? CR_YELLOW : CR_NAMED[CR_COL_BLUE], T_SURF, P8(98));
     cv_rrect(130, 47, 88, 14, 3, (srun || scap || arp || hold) ? mcol : T_SURF, T_BG);
     {
-        char badge[16];
-        if (scap) cu_cpy(badge, "REC STEP", sizeof badge);
-        else if (srun) { cu_cpy(badge, "SEQ ", sizeof badge); cu_cat(badge, GRV[grv % 6u], sizeof badge); }
-        else if (hold) cu_cpy(badge, "HOLD ON", sizeof badge);
-        else if (arp) cu_cpy(badge, s->cell[0][1].value, sizeof badge);
-        else if (strns != 0) cu_cpy(badge, "TRANSPOSE", sizeof badge);
-        else cu_cpy(badge, pron ? "PROG PAD" : "CHORD", sizeof badge);
+        const char *badge = scap ? "REC STEP"
+                          : srun ? GRV[grv % 6u]
+                          : hold ? "HOLD ON"
+                          : arp ? s->cell[0][1].value
+                          : strns ? "TRANSPOSE"
+                          : pron ? "PROG PAD"
+                          : "CHORD";
         cr_otxtc(174, 57, badge, 9, (srun || scap || arp || hold) ? T_BG : T_MID,
                  (srun || scap || arp || hold) ? mcol : T_SURF);
     }
