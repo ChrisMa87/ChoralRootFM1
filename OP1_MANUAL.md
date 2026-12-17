@@ -50,7 +50,7 @@ Alle musikalischen Stärken (Chords, Progressions, Arps, 7 Synths, 6 Drumkits, L
 ## 4. OP-1 Endless Chord-Sequencer & Smart Chord-Dice (`7 · PLAY`)
 - **Smart Chord-Dice**: Im `PLAY`-Tab `ALGORITHM` drehen → wählt alle Factory-Progressions sowie **8 kuratierte Chord-Dice Genres** (`NEO-SL · DILLA · HOUSE · JAZZ · GOSPEL · LO-FI · DRIFT · UKG`) und schreibt frische Stimmführungen live in RAM-Slot 16!
 - **Endless Step-Capture**: Im `PLAY`-Tab **`REC`** drücken (LED blinkt) → bis zu 16 Chord-Pads antippen (`OCT+` = Pause `REST`, `OCT-` = Undo).
-- **Playback & Grooves**: **`SAVE`** startet/stoppt den Endless Sequencer (grüne Play-LED + `SEQ`-Badge). `SHIFT + PRESETS` wählt den Groove: `WHOLE · HALF · B-BAP · HOUSE · BROKN · FLOW`; `PRESETS` alleine transponiert live `-12..+12`!
+- **Playback & Grooves**: Die **`PLAY`-Taste** *(wenn Looper leer)* oder **`SAVE`** im `PLAY`-Tab startet/stoppt den **Endless Chord-Sequencer** direkt (grüne Play-LED + `SEQ`-Badge). Rechte Tasten **`C4..G5`** spielen alle 8 Progression-Chords (bei aktivem PROG erklingt Akkord #1 sofort zur Vorschau). `SHIFT + PRESETS` wählt den Groove: `WHOLE · HALF · B-BAP · HOUSE · BROKN · FLOW`; `PRESETS` alleine transponiert live `-12..+12`!
 
 ---
 

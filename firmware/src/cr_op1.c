@@ -182,6 +182,8 @@ static struct {
     uint8_t seq_genre;       /* 0..7 Smart Chord-Dice genre */
     uint8_t seq_sub;         /* sub-step rhythm phase */
     uint8_t seq_trig_on;     /* 1: virtual trigger CU_ENDLESS_TRIG active */
+    uint8_t seq_pad;         /* last manually triggered pad 0..7 */
+    uint16_t seq_aud_ms;     /* auto-audition countdown in ms */
     uint32_t seq_acc_ms;     /* step timing accumulator in ms */
     uint8_t undo_ok;         /* 1: K4- in LAB reverts last DICE / SPARK */
     uint8_t undo_eng;
@@ -318,9 +320,9 @@ static void cu_op_init(void)
     cu_op.lfo[OP_L_DEPTH] = 40;
     cu_op.lfo[OP_L_SHAPE] = 1; /* DRIFT default */
     cu_op.lfo_saved_rate = 4u;
-    cu_op.seq_len = 4u;
+    cu_op.seq_len = 8u;
     for (k = 0; k < OP_SEQ_MAX; k++)
-        cu_op.seq_steps[k] = (uint8_t)(k & 3u);
+        cu_op.seq_steps[k] = (uint8_t)(k & 7u);
     cu_op.seq_groove = 2u; /* B-BAP default groove */
     cu_op.lfo[OP_L_DEST] = 4;  /* T+M default */
     cu_op.fx_eng = OP_FX_OFF;
@@ -971,7 +973,6 @@ static void cu_op_chord_dice(int step_genre)
     cs.prog_sel = 15u;
     cs.prog_win = 0;
     cs.prog_off = 0;
-    cu_prog_set(1);
     for (k = 0; k < 8u; k++)
         cu_op.seq_steps[k] = (uint8_t)k;
     cu_op.seq_len = 8u;
@@ -1004,6 +1005,19 @@ static void cu_op_seq_trig(int down, uint32_t step_v)
     }
 }
 
+static void cu_op_prog_enter(void)
+{
+    if (cu.clock)
+        cu_lock_tap();
+    cu_prog_set(1);
+    cu_post_kbd();
+    if (!cu_op.seq_run) {
+        cu_op.seq_pad = 0;
+        cu_op_seq_trig(1, 0);
+        cu_op.seq_aud_ms = 360u;
+    }
+}
+
 static void cu_op_seq_stop(void)
 {
     cu_op_init();
@@ -1014,6 +1028,7 @@ static void cu_op_seq_stop(void)
     }
     cu_op.seq_run = 0;
     cu_op.seq_cap = 0;
+    cu_op.seq_aud_ms = 0;
     cu_op.seq_acc_ms = 0;
 }
 
@@ -1025,11 +1040,13 @@ static void cu_op_seq_toggle(void)
         cu_message("Endless \267 STOP", CR_COL_MID);
     } else {
         cu_op.seq_cap = 0;
+        cu_op.seq_aud_ms = 0;
         if (!crp_nkeys(cs.prog_sel))
             cu_op_chord_dice(0);
         if (!cu_op.seq_len)
-            cu_op.seq_len = 4u;
+            cu_op.seq_len = 8u;
         cu_prog_set(1);
+        cu_post_kbd();
         cu_op.seq_run = 1;
         cu_op.seq_pos = 0;
         cu_op.seq_sub = 0;
@@ -1045,13 +1062,14 @@ static void cu_op_seq_cap_toggle(void)
     if (cu_op.seq_cap) {
         cu_op.seq_cap = 0;
         if (!cu_op.seq_len)
-            cu_op.seq_len = 4u;
+            cu_op.seq_len = 8u;
         cu_message("Endless \267 READY", CR_COL_ORANGE);
     } else {
         cu_op_seq_stop();
         if (!crp_nkeys(cs.prog_sel))
             cu_op_chord_dice(0);
         cu_prog_set(1);
+        cu_post_kbd();
         cu_op.seq_cap = 1;
         cu_op.seq_len = 0;
         cu_op.seq_pos = 0;
@@ -1060,9 +1078,11 @@ static void cu_op_seq_cap_toggle(void)
     cu_op.hit = 180;
 }
 
-static void cu_op_seq_cap_key(uint32_t k)
+static void cu_op_pad_hit(uint32_t k)
 {
     cu_op_init();
+    cu_op.seq_aud_ms = 0;
+    cu_op.seq_pad = (uint8_t)(k & 7u);
     if (!cu_op.seq_cap)
         return;
     if (cu_op.seq_len >= OP_SEQ_MAX)
@@ -1121,6 +1141,14 @@ static void cu_op_seq_tick(uint32_t dt)
     static const uint8_t GRV_GATE[OP_SEQ_NGRV] = {85, 80, 68, 55, 62, 72};
     uint32_t bpm, ms16, grv, sx, step_ms, gate_ms;
     uint8_t v, nxt;
+    if (cu_op.seq_aud_ms) {
+        if (dt >= cu_op.seq_aud_ms) {
+            cu_op.seq_aud_ms = 0;
+            if (!cu_op.seq_run) cu_op_seq_trig(0, 0);
+        } else {
+            cu_op.seq_aud_ms = (uint16_t)(cu_op.seq_aud_ms - dt);
+        }
+    }
     if (!cu_op.seq_run || !cu_op.seq_len)
         return;
     bpm = cs.bpm ? cs.bpm : 120u;
@@ -1184,15 +1212,17 @@ static void cu_op_prog_step(int32_t s)
         cu_op_seq_stop();
         cu_prog_set(0);
         cs.prog_off = 0;
+        cu_post_kbd();
         cu_message("Keys: Chords", CR_COL_GREEN);
     } else if (nxt >= (int32_t)CRPG_N) {
         cu_op.seq_genre = (uint8_t)(nxt - (int32_t)CRPG_N);
         cu_op_chord_dice(0);
+        cu_op_prog_enter();
     } else {
         cs.prog_sel = (uint8_t)(nxt - 1);
         cs.prog_off = 0;
         cu_prog_fit();
-        cu_prog_set(1);
+        cu_op_prog_enter();
         crp_name(cs.prog_sel, nm);
         cu_cpy(msg, "PROG \267 ", sizeof msg);
         cu_cat(msg, nm, sizeof msg);
@@ -1885,7 +1915,7 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
         s->rt_from[3] = cu_op.vibe;
     } else if (cu_op.kmode == OP_KMODE_PLAY) {
         s->rt_from[0] = cu_op.seq_len;
-        s->rt_from[1] = cu_op.seq_pos;
+        s->rt_from[1] = (cu_op.seq_run || cu_op.seq_cap) ? cu_op.seq_pos : cu_op.seq_pad;
         s->rt_from[2] = (uint8_t)((cu_op.seq_run ? 1u : 0u) | (cu_op.seq_cap ? 2u : 0u) |
                                   ((cu_op.seq_groove & 7u) << 2) | (cs.prog_on ? 0x20u : 0u) |
                                   (cs.prog_sel == 15u ? 0x40u : 0u));

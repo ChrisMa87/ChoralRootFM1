@@ -582,7 +582,7 @@ static void cu_op_chord_dice(int step_genre);
 static void cu_op_seq_toggle(void);
 static void cu_op_seq_stop(void);
 static void cu_op_seq_cap_toggle(void);
-static void cu_op_seq_cap_key(uint32_t k);
+static void cu_op_pad_hit(uint32_t k);
 static void cu_op_seq_cap_oct(int up);
 static void cu_op_seq_tr_step(int32_t s);
 static uint32_t cu_op_seq_state(void);
@@ -2016,9 +2016,11 @@ static uint32_t cu_ptrig_held(uint32_t j) { return j < CRPG_KEYS && (((cu_pk.pan
 static void cu_ptrig(uint32_t j, uint32_t mid, uint32_t vel, uint32_t down)
 {
     uint64_t bit = (uint64_t)1 << (j & 63u), was = (cu_pk.pan | cu_pk.mid) & bit, *m = mid ? &cu_pk.mid : &cu_pk.pan;
-    uint32_t i = CR_PROG_I(j, cs.prog_win);
+    uint32_t i = CR_PROG_I(j, cs.prog_win), nk = crp_nkeys(cs.prog_sel);
     if (j >= CRPG_KEYS)
         return;
+    if (cs.view == V_PLAY && !cs.prog_win && nk > 0u && i >= nk)
+        i = j % nk;
     *m = down ? *m | bit : *m & ~bit;
     if (!was == !((cu_pk.pan | cu_pk.mid) & bit))
         return;
@@ -2031,8 +2033,8 @@ static void cu_ptrig(uint32_t j, uint32_t mid, uint32_t vel, uint32_t down)
     cu.last_vel = (uint8_t)vel;
     cu_trace("prog: trigger %u key %u of prog %u vel %u%s\n", (unsigned)j, (unsigned)i + 1u, (unsigned)cs.prog_sel + 1u,
              (unsigned)vel, i < CRPG_KEYS && crp_chord(cs.prog_sel, i, (uint8_t[CRPG_NOTES]){0}) ? "" : " (no chord)");
-    if (down && !mid && cs.view == V_PLAY && !cu_layer() && !cu.opt_open && (cu_op_seq_state() & 2u))
-        cu_op_seq_cap_key(i % 8u);
+    if (down && !mid && cs.view == V_PLAY && !cu_layer() && !cu.opt_open)
+        cu_op_pad_hit(i);
     if (i < CRPG_KEYS)
         cr_post(CRE_PKEY, j, vel, (int32_t)(1u | i << 1 | (uint32_t)cs.prog_sel << 7));
 }
@@ -4181,7 +4183,13 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
                                                    * SEQ, and SEQ in its own layer) */
         cu_seq_tap();
         break;
-    case BT_LOOP:                                 /* play / stop (a take: commit) */
+    case BT_LOOP:                                 /* OP-1 Endless Play/Stop when looper empty, else ChoralRoot Looper */
+        if ((cu_op_seq_state() & 1u) ||
+            (cs.view == V_PLAY && !cu_layer() && !cu.opt_open && cu.page == PG_NONE &&
+             cr_snap.lstate == CRL_EMPTY && cr_snap.lcap == CRL_CAP_NONE && (cu_op_in(6u) || cs.prog_on))) {
+            cu_op_seq_toggle();
+            break;
+        }
         cr_post(CRE_LOOP, LP_PLAY, 0, 0);
         break;
     case BT_REC:                                  /* record by the mode / OP-1 Endless Step-Capture in PLAY */
@@ -5099,6 +5107,11 @@ static void cu_layer_knob(uint32_t l, uint32_t knob, int32_t s)   /* KNOB 1..4 (
                 v = (int32_t)cs.prog_sel + s;
                 cs.prog_sel = (uint8_t)(v < 0 ? 0 : v > (int32_t)CRPG_N - 1 ? CRPG_N - 1 : v);
                 cu_prog_fit();
+                if (crp_nkeys(cs.prog_sel)) {
+                    cs.prog_off = 0;
+                    cu_prog_set(1);
+                    cu_post_kbd();
+                }
                 cu_trace("key: knob 1 prog %u (%u keys, %u chords)\n", (unsigned)cs.prog_sel + 1u,
                          (unsigned)crp_nkeys(cs.prog_sel), (unsigned)crp_count(cs.prog_sel));
             } else if (knob == 1) {                /* VELOCITY 50..150 % (stored 0 = 100) */

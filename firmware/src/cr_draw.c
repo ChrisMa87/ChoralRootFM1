@@ -4563,7 +4563,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
         cr_otxtc(117, 88, scap ? "TAP CHORD KEYS" : "PLAY CHORD", 16, pc, T_BG);
         cr_text(P8(117), P8(105),
                 scap ? "OCT+: Rest \267 OCT-: Undo \267 SAVE: Play"
-                     : "SAVE: Endless \267 REC: Step \267 ALGO: Prog",
+                     : "PLAY: Endless \267 C4-G4: Pads \267 REC: Step",
                 9, 0, CR_C, 4096, T_MID, T_BG, 0);
     }
 
@@ -4584,7 +4584,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     /* 8-Pad OP-1 Endless / Chord Progression Strip */
     for (i = 0; i < 8u; i++) {
         int32_t px = 18 + (int32_t)i * 25;
-        int act = (srun || scap) ? (slen > 0u && ((spos % 8u) == i)) : 0;
+        int act = (srun || scap) ? (slen > 0u && ((spos % 8u) == i)) : (pron && (s->wv[12] & 1u) && ((spos & 7u) == i));
         int fill = (srun || scap) ? (i < slen) : (pron != 0u);
         uint16_t pc = act ? mcol : fill ? T_LINE : T_SURF;
         cv_rrect(px, 134, 22, 11, 2, pc, T_BG);
