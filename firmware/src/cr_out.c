@@ -830,12 +830,181 @@ static __attribute__((noinline)) int cr_in_keys(uint32_t status, uint32_t d1, ui
 }
 
 static void cr_loop_op(const cr_ev_in_t *e);
-static __attribute__((noinline)) void cr_in_transport(uint32_t st)   /* FA start / FB continue: the loop plays (FA: from its start); FC */
+/* ------------------------------------- M1b: Master 96-PPQN Clock + OP-1 ISR RT --- */
+#ifndef CU_ENDLESS_TRIG
+#define CU_ENDLESS_TRIG 47u
+#endif
+static struct {
+    uint32_t tick96, acc, spb, last_smp, smp, ext_rt, ext_ms;
+    uint16_t bpm_q4, disp_bpm, last_int_bpm;
+    uint8_t beat96, ext_on, ext_stopped, ext_src, ext_first;
+} cr_mclk;
+
+static struct {
+    uint8_t seq_run, seq_was_run, seq_pos, seq_len, seq_groove, seq_trig_on, seq_prog, seq_nk, seq_win, seq_sub;
+    uint8_t seq_steps[16];
+    uint16_t seq_rem96, seq_gate96;
+    uint32_t lfo_ph24, lfo_rng;
+    uint8_t lfo_rate, lfo_depth, lfo_shape, lfo_dest;
+    int8_t lfo_cur;
+    int16_t lfo_step_v, lfo_drift;
+} op_rt;
+
+static void op_rt_seq_trig(int down, uint32_t step_v)
+{
+    if (!down) {
+        if (op_rt.seq_trig_on) {
+            cr_prog_key(&cr, CU_ENDLESS_TRIG, op_rt.seq_prog, 0, 0, 0);
+            op_rt.seq_trig_on = 0;
+        }
+        return;
+    }
+    {
+        uint32_t nk = op_rt.seq_nk;
+        uint32_t idx;
+        if (!nk)
+            return;
+        idx = (step_v + 12u * (uint32_t)op_rt.seq_win) % nk;
+        cr_prog_key(&cr, CU_ENDLESS_TRIG, op_rt.seq_prog, (uint8_t)idx, 108u, 1);
+        op_rt.seq_trig_on = 1;
+    }
+}
+
+static void op_rt_seq_step1(void)
+{
+    static const uint8_t GRV_SIX[6][3] = {
+        {16, 16, 16}, {8, 8, 8}, {6, 10, 6}, {4, 4, 4}, {6, 6, 4}, {2, 2, 2}
+    };
+    static const uint8_t GRV_GATE[6] = {109, 102, 87, 70, 79, 92}; /* /128 ~= 85/80/68/55/62/72% */
+    if (!op_rt.seq_run || !op_rt.seq_len)
+        return;
+    if (op_rt.seq_rem96 == 0u) {
+        uint32_t grv = op_rt.seq_groove < 6u ? op_rt.seq_groove : 0u;
+        uint32_t dur = (uint32_t)GRV_SIX[grv][op_rt.seq_sub % 3u] * 24u;
+        uint8_t v = op_rt.seq_steps[op_rt.seq_pos % op_rt.seq_len];
+        if (v == 0xFFu) op_rt_seq_trig(0, 0);
+        else if (v != 0xFEu) op_rt_seq_trig(1, v);
+        op_rt.seq_pos = (uint8_t)((op_rt.seq_pos + 1u) % op_rt.seq_len);
+        op_rt.seq_sub = (uint8_t)((op_rt.seq_sub + 1u) % 3u);
+        op_rt.seq_rem96 = (uint16_t)dur;
+        op_rt.seq_gate96 = (uint16_t)((dur * GRV_GATE[grv]) >> 7);
+    } else if (op_rt.seq_trig_on && op_rt.seq_rem96 == (uint16_t)(op_rt.seq_gate96 ? op_rt.seq_gate96 : 1u)) {
+        uint8_t nxt = op_rt.seq_steps[op_rt.seq_pos % op_rt.seq_len];
+        if (nxt != 0xFEu) op_rt_seq_trig(0, 0);
+    }
+    if (op_rt.seq_rem96)
+        op_rt.seq_rem96--;
+}
+
+static int32_t op_rt_sin16(uint32_t ph16)
+{
+    int32_t x = (int32_t)(ph16 & 32767u);
+    int32_t s = (x * (32768 - x)) >> 14; /* 0..16384 parabola */
+    s = (s * 127) >> 14;
+    return (ph16 & 32768u) ? -s : s;
+}
+
+static void op_rt_lfo_step1(void)
+{
+    static const uint32_t OP_LFO_INC[9] = {0u, 5461u, 10923u, 21845u, 43691u, 87381u, 174763u, 349525u, 699051u};
+    uint32_t r = op_rt.lfo_rate > 8u ? 8u : op_rt.lfo_rate;
+    uint32_t prev, next, ph16;
+    int32_t w;
+    if (!r || !op_rt.lfo_depth) {
+        op_rt.lfo_cur = 0;
+#if CR_OP_DSP
+        op_dsp.fx_k1_mod = 0;
+#endif
+        return;
+    }
+    prev = op_rt.lfo_ph24;
+    next = (prev + OP_LFO_INC[r]) & 0xFFFFFFu;
+    op_rt.lfo_ph24 = next;
+    ph16 = next >> 8;
+    if (next < prev) {
+        uint32_t rx = op_rt.lfo_rng ? op_rt.lfo_rng : 0x9E3779B9u;
+        rx ^= rx << 13; rx ^= rx >> 17; rx ^= rx << 5; op_rt.lfo_rng = rx;
+        op_rt.lfo_step_v = (int16_t)((int32_t)(rx & 255u) - 128);
+        rx ^= rx << 13; rx ^= rx >> 17; rx ^= rx << 5; op_rt.lfo_rng = rx;
+        op_rt.lfo_drift = (int16_t)((int32_t)(rx & 255u) - 128);
+    }
+    switch (op_rt.lfo_shape) {
+    case 0u: w = op_rt_sin16(ph16); break;
+    case 1u:
+        op_rt.lfo_step_v = (int16_t)(op_rt.lfo_step_v + ((op_rt.lfo_drift - op_rt.lfo_step_v) >> 5));
+        w = op_rt.lfo_step_v;
+        break;
+    case 2u: w = op_rt.lfo_step_v; break;
+    case 3u:
+        w = op_rt_sin16(ph16);
+        w = (w * (w < 0 ? -w : w)) >> 7;
+        break;
+    default: w = ph16 < 16384u ? 120 : -80; break;
+    }
+    if (w < -127) w = -127;
+    if (w > 127) w = 127;
+    op_rt.lfo_cur = (int8_t)w;
+#if CR_OP_DSP
+    if (op_rt.lfo_dest == 6u)
+        op_dsp.fx_k1_mod = (int8_t)((w * (int32_t)op_rt.lfo_depth * 44) >> 14);
+    else
+        op_dsp.fx_k1_mod = 0;
+#endif
+}
+
+static void cr_mclk_step1(void)
+{
+    cr_mclk.tick96++;
+    if (++cr_mclk.beat96 >= 96u)
+        cr_mclk.beat96 = 0;
+    op_rt_lfo_step1();
+    op_rt_seq_step1();
+}
+
+static __attribute__((noinline)) void cr_in_transport(uint32_t st)   /* FA start / FB continue / FC stop */
 {
     cr_ev_in_t e = {CRE_LOOP, LP_PLAY, 0, 0, 0};
     int n;
     cr_in_rt_last = (uint8_t)st;
     cr_in_rt_n++;
+    if (st == 0xFAu) {
+        cr_mclk.ext_stopped = 0;
+        cr_mclk.tick96 = 0;
+        cr_mclk.ext_rt = 0;
+        cr_mclk.acc = 0;
+        cr_mclk.beat96 = 0;
+        cr_mclk.ext_first = 1;
+        op_rt.lfo_ph24 = 0;
+        if (op_rt.seq_run || op_rt.seq_was_run) {
+            op_rt.seq_run = 1;
+            op_rt.seq_was_run = 0;
+            op_rt.seq_pos = 0;
+            op_rt.seq_sub = 0;
+            op_rt.seq_rem96 = 0;
+        }
+        cr_transport_start(&cr);                 /* the Arp / Pattern from step 1, on the master's downbeat */
+    } else if (st == 0xFBu) {
+        cr_mclk.ext_stopped = 0;
+        cr_mclk.ext_first = 1;
+        if (op_rt.seq_was_run) {
+            op_rt.seq_run = 1;
+            op_rt.seq_was_run = 0;
+        }
+        if (cr_route.clock_in) {
+            cr_loop_continue(&crl, &cr);
+            return;
+        }
+    } else if (st == 0xFCu) {
+        cr_mclk.ext_stopped = 1;
+        if (op_rt.seq_run) {
+            op_rt.seq_was_run = 1;
+            op_rt.seq_run = 0;
+        }
+        op_rt_seq_trig(0, 0);
+        cr_transport_stop(&cr);
+        cr_loop_ext_stop(&crl, &cr);
+        return;
+    }
     n = crm_transport(st, crl.state == CRL_PLAYING, crl.state == CRL_STOPPED, crl.cap != CRL_CAP_NONE);
     if (n && !cr_route.clock_in) {               /* Out: the change it makes is the master's, not ours to announce */
         cr_rt_mute = (uint8_t)(1u + (st != 0xFCu));
@@ -843,8 +1012,6 @@ static __attribute__((noinline)) void cr_in_transport(uint32_t st)   /* FA start
     }
     while (n-- > 0)
         cr_loop_op(&e);
-    if (st == 0xFAu)
-        cr_transport_start(&cr);                 /* the Arp / Pattern from step 1, on the master's downbeat */
 }
 
 /* usb.c's usb_midi_lost (3y261): the USB peer went with notes held (a cable pulled, a computer asleep, a device gone
@@ -865,25 +1032,73 @@ static __attribute__((noinline)) void cr_mlost(void)
     cr_mkq_allup = 1;
 }
 
-/* OP-1 MPC Q-Link MIDI CC lock-free ring (CC 12..15 Sculpt, CC 114..119 Punch-In/Spark/Dice) */
-typedef struct { uint8_t cc, v; } cr_op_cc_t;
-static struct { cr_op_cc_t q[16]; volatile uint32_t r, w; } cr_op_ccq;
+/* OP-1 MPC Q-Link coalesced CC state (CC 3/8/9/12..15/20..24/78/95..97/114..119; CC 102..113 stays Editor LFO!) */
+#define OP_CC_N 22u
+static const uint8_t OP_CC_NUM[OP_CC_N] = {
+    3, 8, 9, 12, 13, 14, 15, 20, 21, 22, 23, 24, 78, 95, 96, 97, 114, 115, 116, 117, 118, 119
+};
+#define OP_CC_TRIG_MASK ((1u << 13) | (1u << 14) | (1u << 15) | (1u << 20) | (1u << 21))
+static struct {
+    uint8_t v[OP_CC_N];
+    volatile uint32_t dirty;
+    uint32_t trig_prev;
+} cr_op_cc;
+
+static int32_t cr_op_cc_slot(uint32_t cc)
+{
+    if (cc == 3u) return 0;
+    if (cc == 8u) return 1;
+    if (cc == 9u) return 2;
+    if (cc >= 12u && cc <= 15u) return (int32_t)(cc - 9u);
+    if (cc >= 20u && cc <= 24u) return (int32_t)(cc - 13u);
+    if (cc == 78u) return 12;
+    if (cc >= 95u && cc <= 97u) return (int32_t)(cc - 82u);
+    if (cc >= 114u && cc <= 119u) return (int32_t)(cc - 98u);
+    return -1;
+}
 static void cr_op_cc_post(uint32_t cc, uint32_t v)
 {
-    uint32_t w = cr_op_ccq.w;
-    if (w - cr_op_ccq.r >= 16u) return;
-    cr_op_ccq.q[w & 15u].cc = (uint8_t)cc;
-    cr_op_ccq.q[w & 15u].v = (uint8_t)v;
-    cr_op_ccq.w = w + 1u;
+    int32_t sl = cr_op_cc_slot(cc);
+    uint32_t bit;
+    if (sl < 0) return;
+    bit = 1u << (uint32_t)sl;
+    if (OP_CC_TRIG_MASK & bit) {
+        if (v >= 64u) {
+            if (!(cr_op_cc.trig_prev & bit)) {
+                cr_op_cc.v[sl] = (uint8_t)v;
+                RING_PUBLISH();
+                cr_op_cc.dirty |= bit;
+            }
+            cr_op_cc.trig_prev |= bit;
+        } else {
+            cr_op_cc.trig_prev &= ~bit;
+        }
+        return;
+    }
+    cr_op_cc.v[sl] = (uint8_t)v;
+    RING_PUBLISH();
+    cr_op_cc.dirty |= bit;
 }
 static int cr_op_cc_take(uint8_t *cc, uint8_t *v)
 {
-    uint32_t r = cr_op_ccq.r;
-    if (r == cr_op_ccq.w) return 0;
-    *cc = cr_op_ccq.q[r & 15u].cc;
-    *v = cr_op_ccq.q[r & 15u].v;
-    cr_op_ccq.r = r + 1u;
-    return 1;
+    uint32_t d, i;
+    fm1_irq_off();
+    d = cr_op_cc.dirty;
+    if (!d) {
+        fm1_irq_on();
+        return 0;
+    }
+    for (i = 0; i < OP_CC_N; i++) {
+        if (d & (1u << i)) {
+            cr_op_cc.dirty = d & ~(1u << i);
+            *cc = OP_CC_NUM[i];
+            *v = cr_op_cc.v[i];
+            fm1_irq_on();
+            return 1;
+        }
+    }
+    fm1_irq_on();
+    return 0;
 }
 
 static uint8_t cr_tk_clock;                       /* the Move takeover shown (cr_move.c): the clock goes out as
@@ -917,20 +1132,52 @@ static void cr_midi_in(void)
                 if ((cr_route.clock_out || cr_tk_clock) && (status == 0xFAu || status == 0xFBu || status == 0xFCu))
                     cr_in_transport(status);     /* (Out: start / stop only; the pulses stay ours) */
             } else if (status == 0xF8u) {
+                uint32_t src = midi_in_source[at], ds;
                 int b;
-                if (!cr_loop_clock_pulse(&crl, midi_in_source[at], cr_now_ms))
+                if (!cr_loop_clock_pulse(&crl, src, cr_now_ms))
                     continue;                    /* (the same clock on another input: counted once) */
-                b = crm_clock_pulse(&cr_cin, ms);   /* the loop's time from every pulse, the tempo from their stamps */
-                if (b) {
-                    cr_in_bpm = (uint16_t)b;
-                    cr_in_bpm_n++;
+                ds = cr_mclk.smp - cr_mclk.last_smp;
+                cr_mclk.last_smp = cr_mclk.smp;
+                if (cr_mclk.ext_on && ds >= 200u && ds <= 12000u) {
+                    uint32_t spb_p = ds * 24u, nbq4;
+                    int32_t sd = (int32_t)spb_p - (int32_t)cr_mclk.spb;
+                    uint32_t ten = cr_mclk.spb / 10u;
+                    if (sd > (int32_t)ten || sd < -(int32_t)ten)
+                        cr_mclk.spb = spb_p;
+                    else
+                        cr_mclk.spb = (cr_mclk.spb * 7u + spb_p + 4u) >> 3;
+                    if (cr_mclk.spb < 8820u) cr_mclk.spb = 8820u;
+                    if (cr_mclk.spb > 132300u) cr_mclk.spb = 132300u;
+                    nbq4 = (FS * 60u * 16u + (cr_mclk.spb >> 1)) / cr_mclk.spb;
+                    if (nbq4 < 320u) nbq4 = 320u;
+                    if (nbq4 > 4800u) nbq4 = 4800u;
+                    cr_mclk.bpm_q4 = (uint16_t)nbq4;
+                    {
+                        int32_t diff = (int32_t)nbq4 - ((int32_t)cr_mclk.disp_bpm << 4);
+                        if (diff >= 11 || diff <= -11) {
+                            cr_mclk.disp_bpm = (uint16_t)((nbq4 + 8u) >> 4);
+                            cr.bpm = cr_mclk.disp_bpm;
+                            cr_in_bpm = cr_mclk.disp_bpm;
+                            cr_out_bpm = cr_mclk.disp_bpm;
+                            cr_in_bpm_n++;
+                        }
+                    }
                 }
-                if (cr_cin.bpm && cr.bpm != cr_cin.bpm) {    /* (a SELECT turn meanwhile: the clock wins) */
-                    cr_set_tempo(&cr, cr_cin.bpm);
-                    cr_out_bpm = cr_cin.bpm;
-                    if (!b)
-                        cr_in_bpm_n++;
+                cr_mclk.ext_ms = cr_now_ms;
+                cr_mclk.ext_src = (uint8_t)src;
+                if (!cr_mclk.ext_on) {
+                    cr_mclk.ext_on = 1;
+                    cr_mclk.ext_rt = cr_mclk.tick96;
+                    cr_mclk.spb = (FS * 60u) / (cr.bpm ? cr.bpm : 120u);
+                    cr_mclk.disp_bpm = (uint16_t)(cr.bpm ? cr.bpm : 120u);
+                    cr_mclk.bpm_q4 = (uint16_t)(cr_mclk.disp_bpm << 4);
+                } else if (cr_mclk.ext_first) {
+                    cr_mclk.ext_first = 0;
+                } else {
+                    cr_mclk.ext_rt += 4u;
                 }
+                b = crm_clock_pulse(&cr_cin, ms);
+                (void)b;
             } else if (status == 0xFAu || status == 0xFBu || status == 0xFCu) {
                 uint32_t src = crl.ext_src;
                 cr_loop_ext_off(&crl);
@@ -938,20 +1185,28 @@ static void cr_midi_in(void)
                 if (status != 0xFCu) {           /* the pulse after FA / FB is the downbeat: where the loop starts */
                     cr_loop_clock_start(&crl, cr_now_ms);
                     crl.ext_src = (uint8_t)src;
+                    cr_mclk.ext_on = 1;
+                    cr_mclk.ext_src = (uint8_t)src;
+                    cr_mclk.ext_ms = cr_now_ms;
                 }
             }
         } else if (status >= 0x80u && status < 0xF0u) {
             crm_act_t a[2];
             int i, n;
             cr_in_msg_n++;
+            if ((cr_cc_mode & 1u) && (status & 0xF0u) == 0xB0u && cr_op_cc_slot(d1) >= 0) {
+                uint32_t mc = status & 0x0Fu;
+                int ok = (en[0] == 2u) || (en[0] && mc == (ch[0] & 15u)) ||
+                         (cr_mkeys_ch == 17u) || (cr_mkeys_ch && mc == cr_mkeys_ch - 1u) ||
+                         (cr_mroots_ch == 17u) || (cr_mroots_ch && mc == cr_mroots_ch - 1u);
+                if (ok) {
+                    cr_op_cc_post(d1, d2);
+                    continue;                    /* OP-1 MPC Q-Link MIDI CC (before cr_in_keys so chords/roots CCs work!) */
+                }
+            }
             if ((cr_mkeys_ch | cr_mroots_ch) && cr_in_keys(status, d1, d2))
                 continue;                        /* MIDI Keys' or MIDI Roots' channel: the FM-1's keys / roots, nothing
                                                   * else */
-            if ((cr_cc_mode & 1u) && (status & 0xF0u) == 0xB0u && en[0] && (status & 0x0Fu) == (ch[0] & 15u) &&
-                (d1 == 9u || (d1 >= 12u && d1 <= 15u) || (d1 >= 102u && d1 <= 109u) || (d1 >= 114u && d1 <= 119u))) {
-                cr_op_cc_post(d1, d2);
-                continue;                        /* OP-1 MPC Q-Link MIDI CC (Sculpt / FX / Endless / ChordDice / Punch-In / Spark / Dice) */
-            }
             n = crm_map(status, d1, d2, en, ch, cr_cc_mode & 1u, a);
             for (i = 0; i < n; i++) {
                 if (a[i].kind == CRM_FORWARD)
@@ -985,6 +1240,14 @@ static void cr_out_init(void)                    /* power-on (the audio ISR may 
     cr_loop_init(&crl);
     crl_stage_busy = 0;
     cr_now_ms = cr_ms_rem = cr_clk_acc = 0;
+    cr_mclk.tick96 = cr_mclk.acc = cr_mclk.last_smp = cr_mclk.smp = cr_mclk.ext_rt = cr_mclk.ext_ms = 0;
+    cr_mclk.spb = FS / 2u;
+    cr_mclk.bpm_q4 = 120u << 4;
+    cr_mclk.disp_bpm = cr_mclk.last_int_bpm = 120u;
+    cr_mclk.beat96 = cr_mclk.ext_on = cr_mclk.ext_stopped = cr_mclk.ext_src = cr_mclk.ext_first = 0;
+    op_rt.seq_run = op_rt.seq_was_run = op_rt.seq_trig_on = 0;
+    op_rt.lfo_ph24 = 0;
+    op_rt.lfo_rng = 0x51A7C3E9u;
     cr_evq_r = cr_evq_w = 0;
     cr_ready = 1;
     fm1_irq_on();
@@ -1018,6 +1281,37 @@ static void cr_audio_block(uint32_t n)
         cr_ms_rem -= FS;
         cr_now_ms++;
     }
+    cr_mclk.smp += n;
+    if (cr_mclk.ext_on && (cr_now_ms - cr_mclk.ext_ms) > CRL_EXT_HOLD_MS) {
+        cr_mclk.ext_on = 0;
+        cr_mclk.ext_src = 0;
+        cr_mclk.ext_first = 0;                   /* seamless EXT -> INT fallback (never restarts stopped transport!) */
+    }
+    {
+        uint32_t cbpm = cr.bpm ? cr.bpm : 120u;
+        uint32_t bq4 = cr_mclk.ext_on ? cr_mclk.bpm_q4 : (cbpm << 4);
+        if (!cr_mclk.ext_on && cr_mclk.last_int_bpm != cbpm) {
+            cr_mclk.last_int_bpm = (uint16_t)cbpm;
+            cr_mclk.spb = (FS * 60u) / cbpm;
+            cr_mclk.disp_bpm = (uint16_t)cbpm;
+        }
+        cr_mclk.acc += n * bq4 * 6u;             /* 96 PPQN: 96 * (bq4/16) = 6 * bq4 ticks/min, ZERO divide! */
+        while (cr_mclk.acc >= FS * 60u) {
+            if (cr_mclk.ext_on && (int32_t)(cr_mclk.tick96 - cr_mclk.ext_rt) >= 3) {
+                cr_mclk.acc = 0;
+                break;
+            }
+            cr_mclk.acc -= FS * 60u;
+            cr_mclk_step1();
+        }
+        while (cr_mclk.ext_on && (int32_t)(cr_mclk.ext_rt - cr_mclk.tick96) > 0)
+            cr_mclk_step1();
+    }
+#if CR_OP_DSP
+    op_dsp.bpm_hi = (uint8_t)(cr_mclk.disp_bpm > 255u ? 255u : cr_mclk.disp_bpm ? cr_mclk.disp_bpm : 120u);
+    op_dsp.beat_smp = (uint16_t)(cr_mclk.spb > 65535u ? 65535u : cr_mclk.spb);
+    op_dsp.phase96 = cr_mclk.beat96;
+#endif
     cr_tick(&cr, cr_now_ms);
     cr_loop_tick(&crl, &cr, cr_now_ms);          /* the loop's playback and capture, the click */
     if (crl_stage_busy == 2u && !crl.next_on)

@@ -1482,7 +1482,7 @@ static void ce_cc_out(uint32_t part, const track_t *t, ce_ref_t r, uint32_t g, u
             ce_scr(t, g, q, &sc);
             n += ce_lanes(t, g, &sc);
         }
-        if ((cc = crm_cc_of(g, n + ln, knob)) != 0)
+        if ((cc = crm_cc_of(g, n + ln, knob)) != 0 && !(part == 0u && cc >= 20u && cc <= 24u))
             cu_cc_send(part, cc, ccv);
     }
     for (i = 0; i < NELEM(COMMON); i++)

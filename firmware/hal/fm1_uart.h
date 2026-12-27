@@ -31,7 +31,7 @@
 /* Signal before the whole DMA ring fills: TIMER5 can defer UART service while
  * audio renders. With a 128-byte ring, 32-byte events leave 96 bytes of margin.
  * RXCNT is the event threshold, not the wrap address (wl82 SDK uart_dev.h). */
-#define FM1_UART1_RX_FRAME 32u
+#define FM1_UART1_RX_FRAME 1u
 
 FM1_INLINE void fm1_uart1_midi_init(volatile uint8_t *ring, uint32_t len)
 {
@@ -49,7 +49,7 @@ FM1_INLINE void fm1_uart1_midi_init(volatile uint8_t *ring, uint32_t len)
     FM1_UT1_RXEADR = (uint32_t)(uintptr_t)ring + len;
     FM1_UT1_RXCNT = len < FM1_UART1_RX_FRAME ? len : FM1_UART1_RX_FRAME;
     FM1_UT1_BAUD = 48000000u / 31250u / 4u - 1u;       /* 383 */
-    FM1_UT1_OTCNT = 60000u;
+    FM1_UT1_OTCNT = 18000u;
     __asm__ volatile("csync" ::: "memory");
     FM1_UT1_CON0 = 0x40u | 0x80u | 0x1000u | 0x400u;   /* RXDMA, RDC, clear R/OT; no IEs */
     __asm__ volatile("csync" ::: "memory");

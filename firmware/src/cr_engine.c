@@ -1178,6 +1178,19 @@ __attribute__((noinline)) void cr_transport_start(cr_t *c)
     }
 }
 
+/* MIDI Stop (0xFC): halt clocked Arp/Pattern voices cleanly without dropping manual fingers */
+__attribute__((noinline)) void cr_transport_stop(cr_t *c)
+{
+    int i;
+    for (i = 0; i < CR_NVOICE * CR_NPF; i++) {
+        int vi = i >> 1, part = i & 1;
+        cr_clk_t *k = &c->v[vi].pf[part].clk;
+        if (!c->v[vi].used || !k->on) continue;
+        crx_cancel(c, CR_OWN_C(vi, part));
+        k->on = 0;
+    }
+}
+
 void cr_tick(cr_t *c, uint32_t now_ms)
 {
     int d = 0, k;

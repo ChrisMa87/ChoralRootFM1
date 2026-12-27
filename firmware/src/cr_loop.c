@@ -296,8 +296,10 @@ static void crl_play_upto(cr_loop_t *lp, cr_t *c)
     }
 }
 
+static uint8_t crl_ext_stop;                     /* 1: halted by external MIDI Stop (0xFC); drums stay silent */
 static void crl_start(cr_loop_t *lp, cr_t *c)
 {
+    crl_ext_stop = 0;
     lp->state = CRL_PLAYING;
     lp->cyc0 = lp->t;
     lp->rcyc0 = lp->rt;
@@ -309,6 +311,7 @@ static void crl_start(cr_loop_t *lp, cr_t *c)
     lp->hit_on = 0;
     crl_play_upto(lp, c);
     if (lp->metro) lp->click = 2;                    /* the grid restarts here: its first beat now */
+    if (lp->drums) { lp->drum_run = 1; lp->dstep = 1; } /* bar-1 kick fires immediately after 0xFA */
 }
 
 /* ------------------------------------------------------------- capture --- */
@@ -709,7 +712,7 @@ static void crl_tick1(cr_loop_t *lp, cr_t *c, int adv)
      * the moment they were turned on, or where the loop left them: stopped, they run on in step). A 32nd's step
      * (CRL_PPQN / 8 ticks) of the bar, step 0 the bar's first; turned on while a loop plays they join on its next beat;
      * turned on with nothing playing, at once */
-    if (lp->drums) {
+    if (lp->drums && !crl_ext_stop) {
         uint32_t a = lp->cap == CRL_CAP_REC ? lp->rrec0 : lp->cap == CRL_CAP_COUNTIN ? lp->cin0 :
                      lp->state == CRL_PLAYING ? lp->rcyc0 : lp->dr0;
         lp->dr0 = a;
@@ -816,6 +819,22 @@ void cr_loop_stop(cr_loop_t *lp, cr_t *c)
     crl_voices_off(lp, c);
     lp->next_on = 0;
     lp->state = lp->d.len ? CRL_STOPPED : CRL_EMPTY;
+}
+
+void cr_loop_continue(cr_loop_t *lp, cr_t *c)
+{
+    (void)c;
+    crl_ext_stop = 0;
+    if (lp->state == CRL_STOPPED)
+        lp->state = CRL_PLAYING;
+}
+
+void cr_loop_ext_stop(cr_loop_t *lp, cr_t *c)
+{
+    crl_ext_stop = 1;
+    cr_loop_stop(lp, c);
+    lp->drum_run = 0;
+    lp->dstep = 0;
 }
 
 int cr_loop_rec(cr_loop_t *lp, cr_t *c)
@@ -1424,6 +1443,7 @@ uint32_t cr_loop_pos(const cr_loop_t *lp)
 
 void cr_loop_drums(cr_loop_t *lp, int on)
 {
+    if (on) crl_ext_stop = 0;
     lp->drums = (uint8_t)(on != 0);
     lp->drum_run = 0;
     lp->dstep = 0;

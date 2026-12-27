@@ -191,7 +191,7 @@ static int crm_map(uint32_t status, uint32_t d1, uint32_t d2, const uint8_t en[2
     int n = 0;
     for (p = 0; p < 2u; p++) {
         uint8_t k = CRM_NONE;
-        if (!en[p] || (ch[p] & 15u) != c)
+        if (!en[p] || (en[p] != 2u && (ch[p] & 15u) != c))
             continue;
         if (st == 0xB0u)
             k = d1 == 7u ? CRM_LEVEL : d1 == 91u ? CRM_SEND_REV : d1 == 93u ? CRM_SEND_CHO
@@ -221,7 +221,7 @@ static int crm_map(uint32_t status, uint32_t d1, uint32_t d2, const uint8_t en[2
 static int crm_key(uint32_t status, uint32_t d1, uint32_t d2, uint32_t keys_ch, uint32_t *ev)
 {
     uint32_t st = status & 0xF0u;
-    if (!keys_ch || (status & 0x0Fu) != keys_ch - 1u)
+    if (!keys_ch || (keys_ch != 17u && (status & 0x0Fu) != keys_ch - 1u))
         return -1;
     if (st == 0xB0u && (d1 == 120u || d1 == 123u)) {
         *ev = CRM_KEY_ALLUP;
@@ -245,7 +245,7 @@ static int crm_pkey(uint32_t status, uint32_t d1, uint32_t d2, uint32_t keys_ch,
                     uint32_t *ev)
 {
     uint32_t st = status & 0xF0u, j;
-    if (!keys_ch || (status & 0x0Fu) != keys_ch - 1u)
+    if (!keys_ch || (keys_ch != 17u && (status & 0x0Fu) != keys_ch - 1u))
         return -1;
     if ((st != 0x90u && st != 0x80u) || d1 < prog_ext || d1 < prog_low || d1 - prog_low >= 48u)
         return crm_key(status, d1, d2, keys_ch, ev);
@@ -262,7 +262,7 @@ static int crm_pkey(uint32_t status, uint32_t d1, uint32_t d2, uint32_t keys_ch,
 static int crm_root(uint32_t status, uint32_t d1, uint32_t d2, uint32_t roots_ch, uint32_t *ev)
 {
     uint32_t st = status & 0xF0u;
-    if (!roots_ch || (status & 0x0Fu) != roots_ch - 1u)
+    if (!roots_ch || (roots_ch != 17u && (status & 0x0Fu) != roots_ch - 1u))
         return -1;
     if (st == 0xB0u && (d1 == 120u || d1 == 123u)) {
         *ev = CRM_ROOT_ALLUP;

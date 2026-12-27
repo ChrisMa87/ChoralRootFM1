@@ -193,6 +193,9 @@ static struct {
     uint8_t undo_p[OP_P_N];
     uint8_t undo_fxe, undo_fxon;
     uint8_t undo_fxp[4];
+    uint8_t humanize;        /* 0..127 from CC 8 (wired globally in M3) */
+    uint8_t voicing_style;   /* 0..3 from CC 78 (CLOSE/DROP2/OPEN/SHELL in M3) */
+    int8_t lfo_last_applied; /* last ISR LFO value pushed to UI synth macros */
     uint8_t init_done;
 } cu_op;
 
@@ -221,6 +224,40 @@ static void cu_op_tset(uint32_t id, int32_t v, int32_t lo, int32_t hi)
 }
 
 static void cu_op_init(void);
+static void cu_op_rt_sync_lfo(void)
+{
+    fm1_irq_off();
+    op_rt.lfo_rate = cu_op.lfo[OP_L_RATE];
+    op_rt.lfo_depth = cu_op.lfo[OP_L_DEPTH];
+    op_rt.lfo_shape = cu_op.lfo[OP_L_SHAPE];
+    op_rt.lfo_dest = cu_op.lfo[OP_L_DEST];
+    fm1_irq_on();
+}
+
+static void cu_op_rt_sync_seq(int reset_pos)
+{
+    uint32_t k;
+    fm1_irq_off();
+    op_rt.seq_len = cu_op.seq_len;
+    op_rt.seq_groove = cu_op.seq_groove;
+    op_rt.seq_prog = (uint8_t)(cs.prog_sel % CRPG_N);
+    op_rt.seq_nk = (uint8_t)crp_nkeys(op_rt.seq_prog);
+    op_rt.seq_win = cs.prog_win;
+    for (k = 0; k < OP_SEQ_MAX; k++)
+        op_rt.seq_steps[k] = cu_op.seq_steps[k];
+    if (reset_pos) {
+        op_rt.seq_pos = 0;
+        op_rt.seq_sub = 0;
+        op_rt.seq_rem96 = 0;
+    }
+    op_rt.seq_run = cu_op.seq_run;
+    if (!cu_op.seq_run) {
+        op_rt.seq_was_run = 0;
+        op_rt_seq_trig(0, 0);
+    }
+    fm1_irq_on();
+}
+
 static void cu_op_sync_dsp(void)
 {
 #if CR_OP_DSP
@@ -233,8 +270,8 @@ static void cu_op_sync_dsp(void)
     op_dsp.fx_eng = cu_op.fx_on ? cu_op.fx_eng : 0u;
     for (k = 0; k < 4u; k++)
         op_dsp.fx_p[k] = cu_op.fx_p[k];
-    op_dsp.bpm_hi = (uint8_t)(cs.bpm > 255u ? 255u : cs.bpm ? cs.bpm : 120u);
 #endif
+    cu_op_rt_sync_lfo();
 }
 
 static void cu_op_fx_clear_if(uint32_t eng)
@@ -905,6 +942,7 @@ static int cu_op_in(uint32_t m)
 static uint32_t cu_op_seq_state(void)
 {
     cu_op_init();
+    cu_op.seq_run = op_rt.seq_run;
     return (cu_op.seq_run ? 1u : 0u) | (cu_op.seq_cap ? 2u : 0u);
 }
 
@@ -1009,6 +1047,7 @@ static void cu_op_prog_enter(void)
         cu_lock_tap();
     cu_prog_set(1);
     cu_post_kbd();
+    cu_op_rt_sync_seq(0);
     if (!cu_op.seq_run) {
         cu_op.seq_pad = 0;
         cu_op_seq_trig(1, 0);
@@ -1028,11 +1067,13 @@ static void cu_op_seq_stop(void)
     cu_op.seq_cap = 0;
     cu_op.seq_aud_ms = 0;
     cu_op.seq_acc_ms = 0;
+    cu_op_rt_sync_seq(1);
 }
 
 static void cu_op_seq_toggle(void)
 {
     cu_op_init();
+    cu_op.seq_run = op_rt.seq_run;
     if (cu_op.seq_run) {
         cu_op_seq_stop();
         cu_message("Endless \267 STOP", CR_COL_MID);
@@ -1048,7 +1089,8 @@ static void cu_op_seq_toggle(void)
         cu_op.seq_run = 1;
         cu_op.seq_pos = 0;
         cu_op.seq_sub = 0;
-        cu_op.seq_acc_ms = 10000u;
+        cu_op.seq_acc_ms = 0;
+        cu_op_rt_sync_seq(1);
         cu_message("Endless \267 PLAY", CR_COL_GREEN);
     }
     cu_op.hit = 180;
@@ -1117,6 +1159,7 @@ static void cu_op_seq_tr_step(int32_t s)
     cu_op_init();
     if (kn.snap) {
         cu_op.seq_groove = (uint8_t)(((int32_t)cu_op.seq_groove + (s > 0 ? 1 : -1) + (int32_t)OP_SEQ_NGRV) % (int32_t)OP_SEQ_NGRV);
+        cu_op_rt_sync_seq(0);
         cu_op_msg2("Groove \267 ", OP_STR(OP_SEQ_GRV, cu_op.seq_groove), CR_COL_GREEN);
     } else {
         cs.prog_tr = (int8_t)cu_op_clamp((int32_t)cs.prog_tr + (s > 0 ? 1 : -1), -12, 12);
@@ -1129,50 +1172,19 @@ static void cu_op_seq_tr_step(int32_t s)
 
 static void cu_op_seq_tick(uint32_t dt)
 {
-    static const uint8_t GRV_SIX[OP_SEQ_NGRV][3] = {
-        {16, 16, 16}, {8, 8, 8}, {6, 10, 6}, {4, 4, 4}, {6, 6, 4}, {2, 2, 2}
-    };
-    static const uint8_t GRV_GATE[OP_SEQ_NGRV] = {85, 80, 68, 55, 62, 72};
-    uint32_t bpm, ms16, grv, sx, step_ms, gate_ms;
-    uint8_t v, nxt;
+    /* Audition countdown only; real 96-PPQN Endless sequencing now runs in audio ISR (cr_out.c op_rt_seq_step1)! */
     if (cu_op.seq_aud_ms) {
         if (dt >= cu_op.seq_aud_ms) {
             cu_op.seq_aud_ms = 0;
-            if (!cu_op.seq_run) cu_op_seq_trig(0, 0);
+            if (!op_rt.seq_run) cu_op_seq_trig(0, 0);
         } else {
             cu_op.seq_aud_ms = (uint16_t)(cu_op.seq_aud_ms - dt);
         }
     }
-    if (!cu_op.seq_run || !cu_op.seq_len)
-        return;
-    bpm = cs.bpm ? cs.bpm : 120u;
-    ms16 = 15000u / bpm;
-    grv = cu_op.seq_groove % OP_SEQ_NGRV;
-    sx = GRV_SIX[grv][cu_op.seq_sub % 3u];
-    step_ms = ms16 * sx;
-    if (step_ms < 40u) step_ms = 40u;
-    gate_ms = (step_ms * GRV_GATE[grv]) / 100u;
-    cu_op.seq_acc_ms += dt;
-    if (cu_op.seq_acc_ms >= step_ms) {
-        if (cu_op.seq_acc_ms >= 5000u)
-            cu_op.seq_acc_ms = 0;
-        else
-            cu_op.seq_acc_ms -= step_ms;
-        if (cu_op.seq_acc_ms >= 5000u)
-            cu_op.seq_acc_ms = 0;
-        v = cu_op.seq_steps[cu_op.seq_pos % cu_op.seq_len];
-        if (v == OP_SEQ_REST) {
-            cu_op_seq_trig(0, 0);
-        } else if (v != OP_SEQ_TIE) {
-            cu_op_seq_trig(1, v);
-            cu_op.hit = 210;
-        }
-        cu_op.seq_pos = (uint8_t)((cu_op.seq_pos + 1u) % cu_op.seq_len);
-        cu_op.seq_sub = (uint8_t)((cu_op.seq_sub + 1u) % 3u);
-    } else if (cu_op.seq_trig_on && cu_op.seq_acc_ms >= gate_ms) {
-        nxt = cu_op.seq_steps[cu_op.seq_pos % cu_op.seq_len];
-        if (nxt != OP_SEQ_TIE)
-            cu_op_seq_trig(0, 0);
+    cu_op.seq_run = op_rt.seq_run;
+    if (cu_op.seq_run && op_rt.seq_pos != cu_op.seq_pos) {
+        cu_op.seq_pos = op_rt.seq_pos;
+        cu_op.hit = 210;
     }
 }
 
@@ -1287,7 +1299,7 @@ static void cu_op_knob(uint32_t knob, int32_t s)
         nv = cu_op_clamp((int32_t)cu_op.fx_p[knob] + step, 0, 100);
         cu_op.fx_p[knob] = (uint8_t)nv;
         cu_op_sync_dsp();
-        cu_op_cc_out(103u + knob, (uint32_t)((nv * 127 + 50) / 100));
+        cu_op_cc_out(21u + knob, (uint32_t)((nv * 127 + 50) / 100));
         cu_hot_set(CU_HOT_OP1, knob);
         return;
     }
@@ -1538,7 +1550,7 @@ static void cu_op_sess_load(const uint8_t in[12])
     cu_op_sync_dsp();
 }
 
-/* Poll incoming MPC Q-Link MIDI CCs from cr_out.c lock-free ring (called from cu_midi_poll) */
+/* Poll incoming conflict-free MPC Q-Link MIDI CCs (3/8/9/12..15/20..24/78/95..97/114..119) */
 static void cu_op_midi_poll(void)
 {
     uint8_t cc, v;
@@ -1554,23 +1566,34 @@ static void cu_op_midi_poll(void)
             cu_op.focus = (uint8_t)k;
             cu_op_apply(k);
             if (cs.view == V_PLAY) cu_hot_set(CU_HOT_OP1, k);
-        } else if (cc == 102u) {
-            cu_op_fx_select((v * (uint32_t)OP_FX_N) / 128u, 1, 0);
-        } else if (cc >= 103u && cc <= 106u) {
-            uint32_t k = cc - 103u;
+        } else if (cc == 20u) {
+            uint32_t ne = (v * (uint32_t)OP_FX_N) >> 7;
+            if (ne != cu_op.fx_eng)
+                cu_op_fx_select(ne, 1, 0);
+        } else if (cc >= 21u && cc <= 24u) {
+            uint32_t k = cc - 21u;
             if (!cu_op.fx_eng) cu_op_fx_select(OP_FX_CWO, 1, 0);
             cu_op.fx_on = 1;
             cu_op.fx_p[k] = (uint8_t)((v * 100u + 63u) / 127u);
             cu_op_sync_dsp();
             if (cs.view == V_PLAY) cu_hot_set(CU_HOT_OP1, k);
-        } else if (cc == 107u) {
-            cu_op_preset_load((v * (uint32_t)OP_NPRESETS) / 128u, 1, 0);
-        } else if (cc == 108u && v >= 64u) {
+        } else if (cc == 3u) {
+            uint32_t np = (v * (uint32_t)OP_NPRESETS) >> 7;
+            if (np != cu_op.vibe)
+                cu_op_preset_load(np, 1, 0);
+        } else if (cc == 8u) {
+            cu_op.humanize = v;
+        } else if (cc == 78u) {
+            cu_op.voicing_style = (uint8_t)(v >> 5);
+        } else if (cc == 95u) {
             cu_op_seq_toggle();
-        } else if (cc == 109u && v >= 64u) {
+        } else if (cc == 96u) {
             cu_op_chord_dice(1);
+            cu_op_rt_sync_seq(0);
+        } else if (cc == 97u) {
+            cu_op_fx_toggle();
         } else if (cc == 114u) {
-            cu_op.p[OP_P_STUT] = (uint8_t)((v * (uint32_t)OP_ST_N) / 128u);
+            cu_op.p[OP_P_STUT] = (uint8_t)((v * (uint32_t)OP_ST_N) >> 7);
             cu_op_sync_dsp();
         } else if (cc >= 115u && cc <= 117u) {
             uint32_t k = cc - 114u;
@@ -1579,81 +1602,60 @@ static void cu_op_midi_poll(void)
             if (k == OP_P_FREEZE)
                 cu_op_apply_space_val((int32_t)cu_op.eff[OP_M_SPACE]);
         } else if (cc == 9u) {
-            cu_op_scene_load(v >> 5);
-        } else if (cc == 118u && v >= 64u) {
+            uint32_t ns = v >> 5;
+            if (ns != cu_op.scene)
+                cu_op_scene_load(ns);
+        } else if (cc == 118u) {
             cu_op_spark();
-        } else if (cc == 119u && v >= 64u) {
+        } else if (cc == 119u) {
             cu_op_dice();
         }
     }
 }
 
-/* Step Living OP-1 MOTION LFO (BPM-synced, 5 shapes, 7 destinations incl. FX K1) + Additive Aftertouch */
+/* Apply ISR-clocked OP-1 Element LFO (runs every frame in cu_midi_poll, NEVER freezes off-screen!) */
+static void cu_op_lfo_sync_ui(void)
+{
+    uint32_t r = cu_op.lfo[OP_L_RATE], dep = cu_op.lfo[OP_L_DEPTH], dst = cu_op.lfo[OP_L_DEST];
+    int8_t w = op_rt.lfo_cur;
+    int32_t ofs, d[4] = {0, 0, 0, 0};
+    uint32_t k, mask = 0;
+    cu_op.lfo_ph = (uint16_t)(op_rt.lfo_ph24 >> 8);
+    cu_op.lfo_cur = w;
+    if (!r || !dep || dst == 6u || w == cu_op.lfo_last_applied)
+        return;
+    cu_op.lfo_last_applied = w;
+    ofs = ((int32_t)w * (int32_t)dep * 44) >> 14;
+    if (dst < 4u) {
+        d[dst] = ofs;
+        mask = 1u << dst;
+    } else if (dst == 4u) {
+        d[0] = ofs;
+        d[1] = -(ofs >> 1);
+        mask = 3u;
+    } else {
+        d[0] = ofs;
+        d[1] = (ofs * 3) >> 2;
+        d[2] = ofs >> 2;
+        d[3] = -(ofs >> 2);
+        mask = 15u;
+    }
+    for (k = 0; k < 4u; k++)
+        if (mask & (1u << k))
+            cu_op_apply_val(k, (int32_t)cu_op.m[k] + d[k]);
+}
+
+/* Additive Aftertouch bloom only (LFO itself now runs deterministically in audio ISR!) */
 static void cu_op_lfo_tick(uint32_t dt, int at_changed)
 {
-    static const uint16_t RATE_MUL[9] = {0, 8, 16, 32, 64, 128, 256, 512, 1024};
-    uint32_t r = cu_op.lfo[OP_L_RATE], dep = cu_op.lfo[OP_L_DEPTH], shp = cu_op.lfo[OP_L_SHAPE], dst = cu_op.lfo[OP_L_DEST];
-    int32_t at_tone = (int32_t)(cu_op.at_smooth * 24u / 127u);
-    int32_t at_morph = (int32_t)(cu_op.at_smooth * 18u / 127u);
-    int32_t ofs = 0;
-    int active = (r && dep);
-
-    if (active) {
-        uint32_t bpm = cs.bpm ? cs.bpm : 120u;
-        uint16_t prev = cu_op.lfo_ph;
-        uint16_t next = (uint16_t)(prev + ((bpm * RATE_MUL[r > 8u ? 8u : r] * dt) >> 13));
-        int32_t w = 0;
-        cu_op.lfo_ph = next;
-        if (next < prev) {
-            cu_op.lfo_step_v = (int16_t)((int32_t)(cu_op_rand() & 255u) - 128);
-            cu_op.lfo_drift = (int16_t)((int32_t)(cu_op_rand() & 255u) - 128);
-        }
-        switch (shp) {
-        case 0u: w = cr_sin(next) >> 7; break;
-        case 1u:
-            cu_op.lfo_step_v = (int16_t)(cu_op.lfo_step_v + ((cu_op.lfo_drift - cu_op.lfo_step_v) >> 4));
-            w = cu_op.lfo_step_v;
-            break;
-        case 2u: w = cu_op.lfo_step_v; break;
-        case 3u:
-            w = (cr_sin(next) >> 7);
-            w = (w * w * (w < 0 ? -1 : 1)) >> 7;
-            break;
-        default: w = next < 16384u ? 120 : -80; break;
-        }
-        cu_op.lfo_cur = (int8_t)cu_op_clamp(w, -127, 127);
-        ofs = (w * (int32_t)dep * 44) >> 14;
-    }
-
-    if (!active && !at_changed)
+    (void)dt;
+    if (!at_changed)
         return;
-
     {
-        int32_t d[4] = {at_tone, at_morph, 0, 0};
-        uint32_t k, mask = at_changed ? 3u : 0u;
-        if (active) {
-            if (dst == 6u) {
-#if CR_OP_DSP
-                op_dsp.fx_p[0] = (uint8_t)cu_op_clamp((int32_t)cu_op.fx_p[0] + ofs, 0, 100);
-#endif
-            } else if (dst < 4u) {
-                d[dst] += ofs;
-                mask |= 1u << dst;
-            } else if (dst == 4u) {
-                d[0] += ofs;
-                d[1] -= ofs >> 1;
-                mask |= 3u;
-            } else {
-                d[0] += ofs;
-                d[1] += (ofs * 3) >> 2;
-                d[2] += ofs >> 2;
-                d[3] -= ofs >> 2;
-                mask = 15u;
-            }
-        }
-        for (k = 0; k < 4u; k++)
-            if (mask & (1u << k))
-                cu_op_apply_val(k, (int32_t)cu_op.m[k] + d[k]);
+        int32_t at_tone = (int32_t)(cu_op.at_smooth * 24u / 127u);
+        int32_t at_morph = (int32_t)(cu_op.at_smooth * 18u / 127u);
+        cu_op_apply_val(0u, (int32_t)cu_op.m[0] + at_tone);
+        cu_op_apply_val(1u, (int32_t)cu_op.m[1] + at_morph);
     }
 }
 
@@ -1669,7 +1671,6 @@ static void cu_op_tick(uint32_t now)
         dt = 80u;
     cu_op.last_ms = now;
 #if CR_OP_DSP
-    op_dsp.bpm_hi = (uint8_t)(cs.bpm > 255u ? 255u : cs.bpm ? cs.bpm : 120u);
     tspd = op_dsp.tape_spd;
 #endif
 

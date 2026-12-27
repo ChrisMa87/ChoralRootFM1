@@ -44,7 +44,10 @@ static struct {
     volatile uint8_t stutter;   /* OP_ST_* (0..11) */
     volatile uint8_t brake;     /* 0..100: Punch-In tape motor brake (100 = dead stop) */
     volatile uint8_t crush;     /* 0..100: Punch-In SP-1200/OP-1 bit & sample-rate crusher */
-    volatile uint8_t bpm_hi;    /* tempo synced from UI (20..255 BPM) for PUMP/CHOP */
+    volatile uint8_t bpm_hi;    /* tempo synced from UI/ISR (20..255 BPM) for PUMP/CHOP */
+    volatile int8_t fx_k1_mod;  /* ISR Element LFO offset for FX K1 (DEST == 6) */
+    volatile uint16_t beat_smp; /* samples per quarter-note beat from cr_mclk */
+    volatile uint16_t phase96;  /* 0..95 beat phase from cr_mclk (96 PPQN) */
     volatile uint8_t fx_eng;    /* OP_FX_* (0..8) */
     volatile uint8_t fx_p[4];   /* 0..100 active FX Engine knobs */
     volatile uint8_t fx_meter;  /* read by UI: 0..255 live FX modulation/activity meter */
@@ -166,7 +169,8 @@ static __attribute__((noinline)) void op_dsp_fx_run(int32_t *ml, int32_t *mr, ui
 {
     static const uint16_t F1[5] = {426, 309, 158, 333, 175};
     static const uint16_t F2[5] = {636, 1074, 1336, 490, 508};
-    uint32_t fxe = op_dsp.fx_eng, fp0 = op_dsp.fx_p[0], fp1 = op_dsp.fx_p[1], fp2 = op_dsp.fx_p[2], fp3 = op_dsp.fx_p[3];
+    int32_t fp0_m = (int32_t)op_dsp.fx_p[0] + (int32_t)op_dsp.fx_k1_mod;
+    uint32_t fxe = op_dsp.fx_eng, fp0 = (uint32_t)(fp0_m < 0 ? 0 : fp0_m > 100 ? 100 : fp0_m), fp1 = op_dsp.fx_p[1], fp2 = op_dsp.fx_p[2], fp3 = op_dsp.fx_p[3];
     uint32_t fx_mix = op_pct(fp3, 256u);
     int32_t fx_m = 0;
     uint32_t i, ch;

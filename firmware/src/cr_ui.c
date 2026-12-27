@@ -581,6 +581,7 @@ static int cu_op_in(uint32_t m);
 static void cu_op_fx_step(int32_t s);
 static void cu_op_fx_toggle(void);
 static void cu_op_lfo_toggle(void);
+static void cu_op_lfo_sync_ui(void);
 static void cu_op_tape_panic(void);
 static void cu_op_chord_dice(int step_genre);
 static void cu_op_seq_toggle(void);
@@ -1312,8 +1313,8 @@ static void cu_route(void)                        /* Options > MIDI: channels an
 {
     uint32_t s;
     for (s = 0; s < CR_NSTREAM; s++) {
-        cr_route.midi_en[s] = cs.ch[s] != 0u;
-        if (cs.ch[s])
+        cr_route.midi_en[s] = cs.ch[s] == 17u ? 2u : (uint8_t)(cs.ch[s] != 0u);
+        if (cs.ch[s] && cs.ch[s] <= 16u)
             cr_route.ch[s] = (uint8_t)(cs.ch[s] - 1u);
     }
     cr_route.part[CR_STREAM_RAW] = cs.raw_sound ? CR_PART_CHORD : CR_NOPART;
@@ -1376,12 +1377,12 @@ static const char *const O_NAME[O_N] = {"Play Style", "Extension Addition", "Sec
     "Calibrate Wheels",
 #endif
     "Reset Settings", "Safe Mode", "Flash Data"};
-static const int16_t O_MAX[O_N] = {2, 1, 2, 1, 10, 1, 16, 1, 127, CU_TOUCH_MAX, 2, CU_VCURVE_MAX, CU_ATSENS_MAX,
+static const int16_t O_MAX[O_N] = {2, 1, 2, 1, 10, 1, 17, 1, 127, CU_TOUCH_MAX, 2, CU_VCURVE_MAX, CU_ATSENS_MAX,
 #if BOARD_SMK37
                                    1,
 #endif
-                                   3, 2, 11, 16, 16,
-                                   16, 1, 2, 3, 16,
+                                   3, 2, 11, 17, 16,
+                                   16, 1, 2, 3, 17,
 #if CR_BLE
                                    1, 0,
 #endif
@@ -1503,15 +1504,18 @@ static void opt_set(uint32_t o, int32_t v)
     case O_LAYOUT: cu_layout_set((uint32_t)v); break;
     case O_SUSWIN: cs.suswin = (uint8_t)(30 + 5 * v); break;
     case O_FULLSHORT: cu_fsc_set((uint32_t)v); break;
-    case O_MIDI_KEYS: case O_MIDI_ROOTS: {           /* (a channel of its own: the parts' and the other's are
-                                                       * skipped) */
+    case O_MIDI_KEYS: case O_MIDI_ROOTS: {           /* (a channel of its own, or 17 = Omni) */
         uint8_t *mine = o == O_MIDI_KEYS ? &cs.midi_keys : &cs.midi_roots;
         uint8_t other = o == O_MIDI_KEYS ? cs.midi_roots : cs.midi_keys;
         int32_t d = v > *mine ? 1 : -1;
-        while (v && (v == cs.ch[CR_STREAM_MAIN] || v == cs.ch[CR_STREAM_BASS] || v == other))
+        while (v && v <= 16 && (v == cs.ch[CR_STREAM_MAIN] || v == cs.ch[CR_STREAM_BASS] || v == other))
             v += d;
-        if (v < 0 || v > 16)
+        if (v < 0 || v > 17)
             break;
+        if (v == 17) {
+            if (o == O_MIDI_KEYS) cs.midi_roots = 0;
+            else cs.midi_keys = 0;
+        }
         if (o == O_MIDI_ROOTS && v != *mine)
             cu_mroot_allup();                     /* (the old channel's roots held: up) */
         *mine = (uint8_t)v;
@@ -1642,6 +1646,7 @@ static void opt_text(uint32_t o, char *d, uint32_t n)
     case O_FULLSHORT: cu_cpy(d, ONOFF[v & 1], n); break;
     case O_MIDI_KEYS: case O_MIDI_ROOTS:
         if (!v) cu_cpy(d, "Off", n);
+        else if (v == 17) cu_cpy(d, "Omni", n);
         else { cu_cpy(d, "ch ", n); cu_int(d + 3, v, 0, n > 3u ? n - 3u : 0u); }
         break;
     case O_SIXTH: cu_cpy(d, v ? "Octave up" : "In place", n); break;
@@ -1661,6 +1666,7 @@ static void opt_text(uint32_t o, char *d, uint32_t n)
     case O_RAW_SOUND: cu_cpy(d, ONOFF[v & 1], n); break;
     case O_CH_MAIN: case O_CH_BASS: case O_CH_RAW:
         if (!v) cu_cpy(d, "Off", n);
+        else if (v == 17) cu_cpy(d, "Omni", n);
         else { cu_cpy(d, "ch ", n); cu_int(d + 3, v, 0, n > 3u ? n - 3u : 0u); }
         break;
     case O_CLOCK: cu_cpy(d, CLOCK[v % 3], n); break;
@@ -5939,10 +5945,13 @@ static uint32_t cr_sense_take(uint32_t k) { (void)k; return 0; }
                                                     * contact, the debounce 1.1 .. 2.2 ms after it: 15.4 ms at most */
 static uint8_t cu_press_vel;                       /* the pending key's velocity, for cu_key_press (0: none) */
 #define CU_KEY_SENSED(k) (cs.touch && ((CR_SENSE_KEYS >> (k)) & 1u) && (k) >= cu_root0())
+static uint8_t cu_midi_vel;
 static uint32_t cu_key_vel(uint32_t k)
 {
     uint32_t v = cu_press_vel;
     (void)k;
+    if (cu_midi_vel)
+        return cu_midi_vel;                        /* External MIDI velocity always respected, even when Key Touch = Fixed */
     if (!cs.touch)
         return cs.vel;                             /* Key Touch Fixed: Options > Velocity, as before */
 #if BOARD_SMK37
@@ -6216,9 +6225,11 @@ static void cu_mkeys_poll(void)
                 continue;
             cu.kmidi |= bit;
             if (!(cu.kpanel & bit)) {
-                cu_press_vel = (uint8_t)(vel ? vel : 1u);
+                cu_midi_vel = (uint8_t)(vel ? vel : 1u);
+                cu_press_vel = cu_midi_vel;
                 cu_key_press(k);
                 cu_press_vel = 0;
+                cu_midi_vel = 0;
             }
         } else if (cu.kmidi & bit) {
             cu.kmidi &= ~bit;
@@ -7329,6 +7340,8 @@ static void cr_ui_pump(void)
 {
     if (!CU_PUMP_BEGIN())
         return;
+    if (cr_mkq_r != cr_mkq_w && !cc.on && !cc.req)
+        cu_mkeys_poll();                           /* never stall MPC MIDI Keys/Roots behind LCD redraws */
     if ((fm1_in.notes != cu.kheld || CU_KEY_EDGES()) &&
         !cc.on && !cc.req && !fm1_in.buttons && !CU_BTN_EDGES() && !cu.bheld && cu.armed == NB &&
         !cu_layer_keys(cu_layer()) && !(cu.page == PG_SAVE && ce.save_step)) {
@@ -10145,7 +10158,8 @@ static void cu_midi_poll(void)
         xf_bpm = cs.bpm;                          /* (the synced delay follows the clock: its times glide) */
         cu_trace("bpm: %u (clock in)\n", (unsigned)cs.bpm);
     }
-    cu_op_midi_poll();                            /* OP-1 MPC Q-Link MIDI CCs (CC 12..15, CC 114..119) */
+    cu_op_midi_poll();                            /* OP-1 MPC Q-Link MIDI CCs (3/8/9/12..15/20..24/78/95..97/114..119) */
+    cu_op_lfo_sync_ui();                          /* Apply ISR Element LFO off-screen too (never freezes in menus!) */
     while (cr_min_take(&a)) {
         uint32_t p = a.part ? CR_PART_BASS : CR_PART_CHORD, i, ch = cu_cc_ch(a.part ? 1u : 0u), v;
         if (a.kind & CRM_CC) {                    /* a CC on a sound's parameter: its latest value (cr_out.c cr_cc_take) */
