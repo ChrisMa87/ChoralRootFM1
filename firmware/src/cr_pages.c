@@ -64,7 +64,7 @@ static int cp_lay_src(const track_t *t, uint32_t p, uint32_t c, uint32_t *bp, ui
 {
     uint32_t i = cp_lay_of(eng_idx(t->eng_req));
     const uint8_t *s;
-    if (!i || p >= CR_LAYC[i - 1u].npages || c > 3u)
+    if (!i || !cr_res_ok || p >= CR_LAYC[i - 1u].npages || c > 3u)
         return 0;
     s = CR_LAYC_SRC[CR_LAYC[i - 1u].page0 + p][c];
     if (s[0] == 0xFFu)
@@ -100,7 +100,7 @@ static const param_desc_t *cp_lay_desc(const track_t *t, uint32_t p, uint32_t c)
     uint32_t bp, bc, i = cp_lay_of(eng_idx(t->eng_req));
     if (cp_lay_src(t, p, c, &bp, &bc))
         return b->desc ? b->desc(t, bp, bc) : &b->pages[bp].col[bc];
-    return i && p < CR_LAYC[i - 1u].npages ? &CR_LAYC_PAGES[CR_LAYC[i - 1u].page0 + p].col[c & 3u] : 0;
+    return i && cr_res_ok && p < CR_LAYC[i - 1u].npages ? &CR_LAYC_PAGES[CR_LAYC[i - 1u].page0 + p].col[c & 3u] : 0;
 }
 static int32_t cp_lay_mod_dst(const track_t *t, uint32_t p, uint32_t c)
 {
@@ -115,7 +115,7 @@ static const eng_deep_t *cp_lay_deep_of(uint32_t e, const eng_deep_t *b)
     uint32_t i = cp_lay_of(e);
     eng_deep_t *d;
     const cr_layc_t *L;
-    if (!i || !b)
+    if (!i || !b || !cr_res_ok)
         return b;
     d = &cp_lay_deep[--i];
     L = &CR_LAYC[i];

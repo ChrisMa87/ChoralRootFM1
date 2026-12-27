@@ -2010,7 +2010,7 @@ void cr_note_name(uint8_t note, char buf[5])
  * pitch-class sets above a root, as Options > Chord Names' Standard writes the names (crx_name_std: "M" alone for the
  * major triad, M7, m7b5, sus4 in the quality). A set with the fifth (7) and 4 notes or more also matches without it */
 #define CRX_B(a) (1u << (a))
-static const struct { uint16_t m; char q[5]; char s[7]; } CRX_RECOG[] = {
+static const struct { uint16_t m; char q[5]; char s[7]; } CRX_RECOG[] AF_RES = {
     {CRX_B(0) | CRX_B(4) | CRX_B(7), "M", ""}, {CRX_B(0) | CRX_B(3) | CRX_B(7), "m", ""},
     {CRX_B(0) | CRX_B(3) | CRX_B(6), "dim", ""}, {CRX_B(0) | CRX_B(4) | CRX_B(8), "+", ""},
     {CRX_B(0) | CRX_B(5) | CRX_B(7), "sus4", ""}, {CRX_B(0) | CRX_B(2) | CRX_B(7), "sus2", ""},
@@ -2047,7 +2047,7 @@ static int crx_recog_at(uint32_t set, int r, int no5)
 {
     uint32_t rel = ((set >> r) | (set << (12 - r))) & 0xFFFu;
     int k;
-    if (!(rel & 1u)) return -1;
+    if (!(rel & 1u) || !cr_res_ok) return -1;
     for (k = 0; k < CRX_NRECOG; k++)
         if (no5 ? (CRX_RECOG[k].m & CRX_B(7)) && crx_bits(CRX_RECOG[k].m) >= 4 && (CRX_RECOG[k].m & ~CRX_B(7)) == rel
                 : CRX_RECOG[k].m == rel)

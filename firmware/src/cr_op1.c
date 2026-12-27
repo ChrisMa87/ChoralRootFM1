@@ -248,10 +248,17 @@ static void cu_op_fx_clear_if(uint32_t eng)
     }
 }
 
+static __attribute__((noinline)) void cu_op_msg2(const char *a, const char *b, uint8_t col)
+{
+    char msg[24];
+    cu_cpy(msg, a, sizeof msg);
+    cu_cat(msg, b, sizeof msg);
+    cu_message(msg, col);
+}
+
 static void cu_op_fx_select(uint32_t eng, int load_def, int silent)
 {
     uint32_t k;
-    char msg[20];
     cu_op_init();
     eng %= OP_FX_N;
     cu_op_fx_clear_if(eng);
@@ -264,9 +271,7 @@ static void cu_op_fx_select(uint32_t eng, int load_def, int silent)
     cu_op_sync_dsp();
     if (!silent) {
         cu_op.hit = 200;
-        cu_cpy(msg, "FX \267 ", sizeof msg);
-        cu_cat(msg, OP_STR(OP_FX_NAME, eng), sizeof msg);
-        cu_message(msg, eng ? CR_COL_ORANGE : CR_COL_MID);
+        cu_op_msg2("FX \267 ", OP_STR(OP_FX_NAME, eng), eng ? CR_COL_ORANGE : CR_COL_MID);
     }
 }
 
@@ -278,7 +283,6 @@ static void cu_op_fx_step(int32_t s)
 
 static void cu_op_fx_toggle(void)
 {
-    char msg[20];
     cu_op_init();
     if (!cu_op.fx_eng) {
         cu_op_fx_select(OP_FX_CWO, 1, 0);
@@ -287,9 +291,8 @@ static void cu_op_fx_toggle(void)
     cu_op.fx_on ^= 1u;
     cu_op_sync_dsp();
     cu_op.hit = 180;
-    cu_cpy(msg, "FX \267 ", sizeof msg);
-    cu_cat(msg, cu_op.fx_on ? OP_STR(OP_FX_NAME, cu_op.fx_eng % OP_FX_N) : "BYPASS", sizeof msg);
-    cu_message(msg, cu_op.fx_on ? CR_COL_ORANGE : CR_COL_MID);
+    cu_op_msg2("FX \267 ", cu_op.fx_on ? OP_STR(OP_FX_NAME, cu_op.fx_eng % OP_FX_N) : "BYPASS",
+               cu_op.fx_on ? CR_COL_ORANGE : CR_COL_MID);
 }
 
 static const op_scene_t OP_DEF_SC[4] AF_RES = {
@@ -776,7 +779,6 @@ static void cu_op_spark(void)
 static void cu_op_dice(void)
 {
     uint32_t neng = 0, cur, r, e, np, pos;
-    char msg[24];
     cu_op_init();
     cu_op_undo_snap();
     cu_engine_at(0, &neng);
@@ -791,9 +793,7 @@ static void cu_op_dice(void)
     cu_pool_load(0, e, pos);
     cu_sends_to_fx();
     cu_op_spark_ex(0);
-    cu_cpy(msg, "DICE \267 ", sizeof msg);
-    cu_cat(msg, ENGINES[e % NENGINES]->name, sizeof msg);
-    cu_message(msg, CR_COL_MAGENTA);
+    cu_op_msg2("DICE \267 ", ENGINES[e % NENGINES]->name, CR_COL_MAGENTA);
 }
 
 static void cu_op_reset(void)
@@ -947,7 +947,7 @@ static void cu_op_lfo_toggle(void)
 static void cu_op_chord_dice(int step_genre)
 {
     uint8_t ch[8][6];
-    char nm[CRPG_NAME + 1], msg[24];
+    char nm[CRPG_NAME + 1];
     const op_genre_t *g;
     uint32_t k, i, rot;
     cu_op_init();
@@ -979,9 +979,7 @@ static void cu_op_chord_dice(int step_genre)
     cu_op.seq_pos = 0;
     cu_op.spark = 220;
     cu_op.hit = 220;
-    cu_cpy(msg, "DICE \267 ", sizeof msg);
-    cu_cat(msg, g->name, sizeof msg);
-    cu_message(msg, CR_COL_YELLOW);
+    cu_op_msg2("DICE \267 ", g->name, CR_COL_YELLOW);
 }
 
 static void cu_op_seq_trig(int down, uint32_t step_v)
@@ -1115,20 +1113,16 @@ static void cu_op_seq_cap_oct(int up)
 
 static void cu_op_seq_tr_step(int32_t s)
 {
-    char msg[24], b[8];
+    char b[8];
     cu_op_init();
     if (kn.snap) {
         cu_op.seq_groove = (uint8_t)(((int32_t)cu_op.seq_groove + (s > 0 ? 1 : -1) + (int32_t)OP_SEQ_NGRV) % (int32_t)OP_SEQ_NGRV);
-        cu_cpy(msg, "Groove \267 ", sizeof msg);
-        cu_cat(msg, OP_STR(OP_SEQ_GRV, cu_op.seq_groove), sizeof msg);
-        cu_message(msg, CR_COL_GREEN);
+        cu_op_msg2("Groove \267 ", OP_STR(OP_SEQ_GRV, cu_op.seq_groove), CR_COL_GREEN);
     } else {
         cs.prog_tr = (int8_t)cu_op_clamp((int32_t)cs.prog_tr + (s > 0 ? 1 : -1), -12, 12);
         cr_post(CRE_PROGTR, 0, 0, cs.prog_tr);
         cu_int(b, cs.prog_tr, 1, sizeof b);
-        cu_cpy(msg, "Transpose \267 ", sizeof msg);
-        cu_cat(msg, cs.prog_tr ? b : "0", sizeof msg);
-        cu_message(msg, CR_COL_YELLOW);
+        cu_op_msg2("Transpose \267 ", cs.prog_tr ? b : "0", CR_COL_YELLOW);
     }
     cu_op.hit = 160;
 }
@@ -1192,7 +1186,7 @@ static int cu_op_fx_live(void)
 /* Direct zero-combo 1-Finger Chord Progression & Smart Chord-Dice Dial on ALGORITHM inside PLAY World! */
 static void cu_op_prog_step(int32_t s)
 {
-    char nm[CRPG_NAME + 1], msg[24];
+    char nm[CRPG_NAME + 1];
     int32_t cur, nxt, tot = (int32_t)(CRPG_N - 1u + OP_NGENRES);
     cu_op_init();
     if (!cs.prog_on)
@@ -1224,9 +1218,7 @@ static void cu_op_prog_step(int32_t s)
         cu_prog_fit();
         cu_op_prog_enter();
         crp_name(cs.prog_sel, nm);
-        cu_cpy(msg, "PROG \267 ", sizeof msg);
-        cu_cat(msg, nm, sizeof msg);
-        cu_message(msg, CR_COL_PURPLE);
+        cu_op_msg2("PROG \267 ", nm, CR_COL_PURPLE);
     }
     cu_op.hit = 180;
 }
@@ -1249,7 +1241,6 @@ static int cu_op_home_tap(void)
 static void cu_op_eng_step(int32_t s)
 {
     uint32_t neng = 0, cur, nxt, e, pos, n;
-    char msg[24];
     cu_op_init();
     cu_engine_at(0, &neng);
     if (!neng)
@@ -1266,9 +1257,7 @@ static void cu_op_eng_step(int32_t s)
     cu_sends_to_fx();
     cu_op.hit = 220;
     cu_op.spark = 160;
-    cu_cpy(msg, "ENG \267 ", sizeof msg);
-    cu_cat(msg, ENGINES[e % NENGINES]->name, sizeof msg);
-    cu_message(msg, CR_COL_BLUE);
+    cu_op_msg2("ENG \267 ", ENGINES[e % NENGINES]->name, CR_COL_BLUE);
 }
 
 static void cu_op_knob(uint32_t knob, int32_t s)
@@ -1444,7 +1433,7 @@ static void cu_op_toggle_view(void)
     cu_op_init();
     if (cs.view == V_PLAY) {
         cs.view = cu_op.prev_view < V_PLAY ? cu_op.prev_view : V_CHORD;
-        cu_message(CU_VIEW[cs.view % V_N], CR_COL_WHITE);
+        cu_message(cu_vname(cs.view), CR_COL_WHITE);
     } else {
         cu_op.prev_view = cs.view;
         cs.view = V_PLAY;
@@ -1456,13 +1445,10 @@ static void cu_op_toggle_view(void)
 
 static void cu_op_toy_next(void)
 {
-    char m[24];
     cu_op_init();
     cu_op.toy = (uint8_t)((cu_op.toy + 1u) % OP_TOY_N);
     cu_op.hit = 220;
-    cu_cpy(m, "Toy: ", sizeof m);
-    cu_cat(m, OP_STR(OP_TOY_NAME, cu_op.toy), sizeof m);
-    cu_message(m, cr_res_ok ? OP_TOY_COL[cu_op.toy] : CR_COL_ORANGE);
+    cu_op_msg2("Toy: ", OP_STR(OP_TOY_NAME, cu_op.toy), cr_res_ok ? OP_TOY_COL[cu_op.toy] : CR_COL_ORANGE);
 }
 
 /* Session Flash Persistence inside cr_session_t.rsv_end[12] (v5 byte-packed, v4 0xA1 compat) */

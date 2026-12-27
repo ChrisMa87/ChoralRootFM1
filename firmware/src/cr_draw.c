@@ -925,9 +925,10 @@ static void cr_picto(uint32_t g, int32_t x, int32_t y, int32_t w, int32_t h, uin
     }
     case CR_G_DETUNE: {                             /* a 16-segment line, the joints jittered by pct, segments dropped */
         /* the designer's sin(i 78.233 + 1.7), Q8: a fixed jitter, the same every frame */
-        static const int16_t JT[17] = {254, -252, 227, -180, 117, -42, -36, 111, -175, 223, -251, 255, -235, 193, -133,
-                                       61, 17};
+        static const int16_t JT[17] AF_RES2 = {254, -252, 227, -180, 117, -42, -36, 111, -175, 223, -251, 255, -235, 193, -133,
+                                               61, 17};
         int32_t a = H * 115 / 256 * pct / 256;                       /* 0.45 H pct */
+        if (!cr_res2_ok) break;
         for (k = 0; k < 16; k++) {
             int skip = pct > 179 ? (k & 1) : pct > 76 ? k % 3 == 2 : 0;
             if (skip) {
@@ -1033,9 +1034,10 @@ static void cr_picto(uint32_t g, int32_t x, int32_t y, int32_t w, int32_t h, uin
 /* the LFO wave k (CR_LW_*) at t (Q12 of a cycle, 0..4096), -16384..16384 (up +): the designer's lfowave */
 static int32_t cr_lfo_y(uint32_t k, int32_t t)
 {
-    static const int16_t EX[17] = {16384, 7530, 1052, -3687, -7154, -9691, -11547, -12905, -13898, -14625, -15157,
-                                   -15546, -15830, -16039, -16191, -16302, -16384};   /* 2 (e^-5t - e^-5) / (1 - e^-5) - 1 */
-    static const int16_t RN[8] = {59, 78, -149, -155, -76, 73, -201, 254};           /* the random steps, Q8 */
+    static const int16_t EX[17] AF_RES2 = {16384, 7530, 1052, -3687, -7154, -9691, -11547, -12905, -13898, -14625, -15157,
+                                           -15546, -15830, -16039, -16191, -16302, -16384};   /* 2 (e^-5t - e^-5) / (1 - e^-5) - 1 */
+    static const int16_t RN[8] AF_RES2 = {59, 78, -149, -155, -76, 73, -201, 254};            /* the random steps, Q8 */
+    if (!cr_res2_ok) return 0;
     switch (k) {
     case CR_LW_TRI: return t < 1024 ? 16 * t : t < 3072 ? 32768 - 16 * t : 16 * t - 65536;
     case CR_LW_SQUARE: return t < 2048 ? 16384 : -16384;
@@ -1442,10 +1444,11 @@ static void cr_cglyph(const cr_cell_t *c, int32_t x, int32_t y, int32_t w, int32
         int32_t m = ((int32_t)c->pct * 127 + 127) / 255, x0 = x + CR_GU(96), cw2 = (w - 2 * CR_GU(96)) / 2;
         int32_t top = y + CR_GU(160), bot = y + h - CR_GU(160), mid = (top + bot) / 2, half = (bot - top) / 2;
         int32_t e = m > 96 ? 4096 - (2048 - 1843 * (m - 96) / 31) : 2048, cyc, j, nk, px, py;
-        static const int16_t KX[10] = {0, 512, 1024, 1536, 2048, 2048, 2560, 3072, 3584, 4096};
-        static const uint8_t KL[10] = {0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        static const int16_t KX[10] AF_RES2 = {0, 512, 1024, 1536, 2048, 2048, 2560, 3072, 3584, 4096};
+        static const uint8_t KL[10] AF_RES2 = {0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         int16_t kx[12];
         uint8_t kl[12];
+        if (!cr_res2_ok) break;
         for (j = nk = 0; j < 10; j++) {              /* the eighths, the jump at 1/2 and the pulse's edge e, both sides */
             if (m > 96 && KX[j] > e && (!nk || kx[nk - 1] < e)) {
                 kx[nk] = (int16_t)e; kl[nk++] = 1;
@@ -1465,11 +1468,12 @@ static void cr_cglyph(const cr_cell_t *c, int32_t x, int32_t y, int32_t w, int32
         break;
     }
     case CR_G_NOISE: {                               /* white: dense jitter; brown: a wandering line; vinyl: spikes */
-        static const int8_t WN[21] = {10, -90, 70, -40, 110, -120, 30, 85, -70, 20, -105, 95, -15, 60, -127, 45, -55,
-                                      120, -30, 75, 0};
-        static const int8_t BN[11] = {0, 40, 70, 50, 10, -30, -45, -20, 25, 60, 35};
+        static const int8_t WN[21] AF_RES2 = {10, -90, 70, -40, 110, -120, 30, 85, -70, 20, -105, 95, -15, 60, -127, 45, -55,
+                                              120, -30, 75, 0};
+        static const int8_t BN[11] AF_RES2 = {0, 40, 70, 50, 10, -30, -45, -20, 25, 60, 35};
         int32_t x0 = x + CR_GU(96), ww = w - 2 * CR_GU(96), top = y + CR_GU(160), bot = y + h - CR_GU(160);
         int32_t mid = (top + bot) / 2, half = (bot - top) / 2, ty = pct * 3 / 256;
+        if (!cr_res2_ok) break;
         if (ty == 0) {
             for (k = 0; k < 21; k++) CR_PT(x0 + k * ww / 20, mid - WN[k] * half / 127);
             cr_poly(p, np, 24, 0, 0, col);
@@ -1703,7 +1707,7 @@ static int32_t cr_fdb(int32_t lp, int32_t bp, int32_t hp, int32_t q, int32_t res
  * side: the carriers whose line leaves the box's right side (an operator below it in its column); rows: 3 or 4;
  * pos: [row 0 top, column 0..2] */
 typedef struct { uint8_t nmod, mod[4][2], fb, x, y, xm, ym, dir, side, rows, pos[4][2]; } cr_algo_t;
-static const cr_algo_t CR_ALGOS[8] = {
+static const cr_algo_t CR_ALGOS[8] AF_RES2 = {
     /* 1: A(fb)>C, B2>B1, B1>C; X C, Y B1 (direct) */
     {3, {{1, 0}, {3, 2}, {2, 0}}, 1, 0x1, 0x4, 0, 2, 0x5, 0, 3, {{2, 0}, {1, 0}, {1, 1}, {0, 1}}},
     /* 2: A>C, B2(fb)>B1; X C, Y B1 (direct) */
@@ -1732,7 +1736,9 @@ static const char *const CR_OPS[4] = {"C", "A", "B1", "B2"};
 static void cr_algo_geom(uint32_t n, int32_t ox[4], int32_t oy[4], int32_t sx[4], int32_t lx[2])
 {
     static const int32_t ROW3[3] = {13, 37, 61}, ROW4[4] = {11, 30, 49, 68};
-    const cr_algo_t *al = &CR_ALGOS[(n < 1u ? 1u : n > 8u ? 8u : n) - 1u];
+    const cr_algo_t *al;
+    if (!cr_res2_ok) return;
+    al = &CR_ALGOS[(n < 1u ? 1u : n > 8u ? 8u : n) - 1u];
     int32_t mn = 99999, mx = -99999, k, off;
     for (k = 0; k < 4; k++) {
         ox[k] = al->pos[k][1] * CR_ALGO_COL;
@@ -1785,9 +1791,11 @@ static void cr_algo_band(const cr_screen_t *s)
     const int32_t hs = CR_ALGO_HS;
     int32_t n = s->wv[0] < 1u ? 1 : s->wv[0] > 8u ? 8 : s->wv[0], fb = s->wv[1], mix = s->wv[2];
     int32_t ox[4], oy[4], sx[4], lx[2], k, o;
-    const cr_algo_t *al = &CR_ALGOS[n - 1];
+    const cr_algo_t *al;
     char num[2] = {(char)('0' + n), 0};
     int16_t p[5 * 2];
+    if (!cr_res2_ok) return;
+    al = &CR_ALGOS[n - 1];
     cr_algo_geom((uint32_t)n, ox, oy, sx, lx);
     cr_text(P8(8), P8(24 + 12), "ALGO", 10, 1, CR_L, 4096, T_MID, T_BG, 0);
     cr_text(P8(8), P8(24 + 40), num, 24, 1, CR_L, 4096, T_TEXT, T_BG, 0);
@@ -3363,20 +3371,80 @@ static __attribute__((noinline)) void cr_otxtc(int32_t x, int32_t y, const char 
     cr_text(P8(x), P8(y), t, sz, 1, CR_C, 4096, fg, bg, 0);
 }
 
+static __attribute__((noinline)) void cr_op_pill(int32_t x, int32_t y, int32_t w, int32_t h, int32_t r,
+                                                uint16_t bg, uint16_t fg, const char *t, uint32_t sz, int32_t ty)
+{
+    cv_rrect(x, y, w, h, r, bg, T_BG);
+    cr_otxtc(x + w / 2, ty, t, sz, fg, bg);
+}
+static __attribute__((noinline)) void cr_op_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint16_t c)
+{
+    int16_t p[4] = {(int16_t)(x0 * 16), (int16_t)(y0 * 16), (int16_t)(x1 * 16), (int16_t)(y1 * 16)};
+    cr_poly(p, 2, w, 0, 0, c);
+}
+static __attribute__((noinline)) void cr_op_bar(int32_t x, int32_t y, int32_t w, int32_t h, int32_t fw, uint16_t col)
+{
+    cr_fill(x, y, w, h, T_SURF);
+    if (fw > 0) cr_fill(x, y, fw > w ? w : fw, h, col);
+}
+static __attribute__((noinline)) void cr_op_unpack(const cr_screen_t *s, uint32_t *ph, int32_t m[6])
+{
+    uint32_t i;
+    *ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
+    for (i = 0; i < 6u; i++)
+        m[i] = (int32_t)s->wv[3u + i];
+}
 static __attribute__((noinline)) const char *cr_op_rs(const char *s)
 {
     return cr_res_ok ? s : "";
 }
+static __attribute__((noinline)) uint16_t cr_op_rc(const uint8_t *t, uint32_t i)
+{
+    return cr_res_ok ? CR_NAMED[t[i]] : CR_WHITE;
+}
+static __attribute__((noinline)) uint16_t cr_op_rgb_t(const uint8_t *t, uint32_t i)
+{
+    return cr_res_ok ? cr_rgb(t[i], CR_WHITE) : CR_WHITE;
+}
+
+static const uint8_t OP_FX_FC[6] AF_RES = {CR_COL_WHITE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_ORANGE, CR_COL_RED, CR_COL_YELLOW};
+static const uint8_t OP_FX_MC[4] AF_RES = {CR_COL_RED, CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN};
+static const uint8_t OP_TP_TC[4] AF_RES = {CR_COL_BLUE, CR_COL_GREEN, CR_COL_YELLOW, CR_COL_ORANGE};
+static const uint8_t OP_SC_C[4] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN, CR_COL_YELLOW};
+static const uint8_t OP_TAB_C[7] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_YELLOW, CR_COL_RED, CR_COL_PURPLE, CR_COL_YELLOW, CR_COL_GREEN};
+static const uint8_t OP_KEY_WPC[7] AF_RES = {0, 2, 4, 5, 7, 9, 11};
+static const uint8_t OP_KEY_BPC[5] AF_RES = {1, 3, 6, 8, 10};
+static const uint8_t OP_KEY_BX[5] AF_RES = {127, 142, 172, 187, 202};
+static const int8_t OP_CUBE_V[8][3] AF_RES = {
+    {-1,-1,-1}, { 1,-1,-1}, { 1, 1,-1}, {-1, 1,-1},
+    {-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1}
+};
+static const uint8_t OP_CUBE_E[12][2] AF_RES = {
+    {0,1},{1,2},{2,3},{3,0}, {4,5},{5,6},{6,7},{7,4}, {0,4},{1,5},{2,6},{3,7}
+};
+static const char OP_DRW_FT[6][4] AF_RES = {"MIX", "REV", "CHO", "DLY", "DRV", "FLT"};
+static const char OP_DRW_BM[4][6] AF_RES = {"CHORD", "UNIS", "SNGL", "SOLO"};
+static const char OP_DRW_SHP[7][7] AF_RES = {"CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"};
+static const char OP_DRW_DST[7][6] AF_RES = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL", "FX K1"};
+static const char OP_DRW_TOY[8][6] AF_RES = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
+static const char OP_DRW_GRV[6][8] AF_RES = {"SEQ WHL", "SEQ HLF", "SEQ BAP", "SEQ HSE", "SEQ BRK", "SEQ FLW"};
+static const uint8_t OP_DRW_EC[8] AF_RES = {CR_COL_ORANGE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_RED,
+                                            CR_COL_YELLOW, CR_COL_PURPLE, CR_COL_BLUE, CR_COL_GREEN};
+static const char OP_DRW_VWL[5][2] AF_RES = {"A", "E", "I", "O", "U"};
+static const uint8_t OP_DRW_E3C[3] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN};
+static const char OP_DRW_TABS[7][5] AF_RES = {"SYN", "ENV", "FX", "TAPE", "LFO", "LAB", "PLAY"};
+static const char OP_DRW_FXT[9][4] AF_RES = {"", "CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
 
 /* Dedicated OP-1 Layer Modules: FX Rack (kr_band 4), Tombola Arp (kr_band 5), Bass Woofer (kr_band 6) */
 static void cr_op_fx_stage(const cr_screen_t *s)
 {
-    static const char FT[6][4] AF_RES = {"MIX", "REV", "CHO", "DLY", "DRV", "FLT"};
-    static const uint8_t FC[6] = {CR_COL_WHITE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_ORANGE, CR_COL_RED, CR_COL_YELLOW};
-    uint32_t pg = s->wv[0], fxon = s->wv[5], ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
+    uint32_t pg = s->wv[0], fxon = s->wv[5], ph;
+    int32_t m[6], lvl, hit, i;
     uint32_t tab = pg == 0u ? 0u : pg <= 2u ? 1u : pg == 3u ? 2u : pg <= 5u ? 3u : pg == 6u ? 4u : 5u;
-    uint16_t ac = fxon ? CR_NAMED[FC[tab]] : T_MID;
+    uint16_t ac;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1];
+    ac = fxon ? cr_op_rc(OP_FX_FC, tab) : T_MID;
 
     cr_op_box(6, 26, 228, 138, 7, 3, T_SURF);
 
@@ -3385,22 +3453,19 @@ static void cr_op_fx_stage(const cr_screen_t *s)
         for (i = 0; i < 6; i++) {
             int32_t tx = 13 + i * 31;
             int act = ((uint32_t)i == tab);
-            uint16_t tc = fxon ? CR_NAMED[FC[i]] : T_MID;
-            cv_rrect(tx, 33, 29, 12, 3, act ? tc : T_SURF, T_BG);
-            cr_otxtc(tx + 14, 42, cr_op_rs(FT[i]), 9, act ? T_BG : T_MID, act ? tc : T_SURF);
+            uint16_t tc = fxon ? cr_op_rc(OP_FX_FC, (uint32_t)i) : T_MID;
+            cr_op_pill(tx, 33, 29, 12, 3, act ? tc : T_SURF, act ? T_BG : T_MID, cr_op_rs(OP_DRW_FT[i]), 9, 42);
         }
-        cv_rrect(200, 33, 27, 12, 3, fxon ? ac : T_SURF, T_BG);
-        cr_otxtc(213, 42, fxon ? "ON" : "BYP", 9, fxon ? T_BG : CR_RED, fxon ? ac : T_SURF);
+        cr_op_pill(200, 33, 27, 12, 3, fxon ? ac : T_SURF, fxon ? T_BG : CR_RED, fxon ? "ON" : "BYP", 9, 42);
     }
 
     if (tab == 0u) {
         /* 0: OP-1 MIXER CONSOLE (4 glowing faders: DRV, CHO, DLY, REV) */
-        static const uint8_t MC[4] = {CR_COL_RED, CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN};
         for (i = 0; i < 4; i++) {
             int32_t fx = 28 + i * 48, v = (int32_t)s->wv[6u + (uint32_t)i];
             int32_t fh = (v * 82) / 255, lv = (v * (80 + lvl * 175 / 255)) >> 8;
             int32_t lh = (lv * 82) / 255, ky = 144 - fh;
-            uint16_t mc = fxon ? CR_NAMED[MC[i]] : T_MID;
+            uint16_t mc = fxon ? cr_op_rc(OP_FX_MC, (uint32_t)i) : T_MID;
             cv_rrect(fx, 56, 30, 92, 4, T_SURF, T_BG);
             cr_fill(fx + 13, 62, 4, 82, T_BG);
             if (lh > 0) cr_fill(fx + 11, 144 - lh, 8, lh, mc);
@@ -3527,33 +3592,29 @@ static void cr_op_arp_stage(const cr_screen_t *s)
         int act = (s->pos == i);
         int32_t nx = 144 + (i & 1) * 48, ny = 66 + (i >> 1) * 24;
         uint16_t nc = act ? CR_YELLOW : T_SURF;
-        cv_rrect(nx - 21, ny - 9, 42, 18, 5, nc, T_BG);
-        cr_otxtc(nx, ny + 4, s->note[i].t, 11, act ? T_BG : cr_rgb(s->note[i].col, CR_WHITE), nc);
+        cr_op_pill(nx - 21, ny - 9, 42, 18, 5, nc, act ? T_BG : cr_rgb(s->note[i].col, CR_WHITE), s->note[i].t, 11, ny + 4);
     }
     if (!n)
         cr_otxtc(168, 102, "HOLD CHORD", 11, T_MID, T_BG);
-    cr_fill(120, 146, 100, 4, T_SURF);
-    cr_fill(120, 146, (gate * 100) / 200, 4, ac);
+    cr_op_bar(120, 146, 100, 4, (gate * 100) / 200, ac);
 }
 
 static void cr_op_bass_stage(const cr_screen_t *s)
 {
-    static const char BM[4][6] AF_RES = {"CHORD", "UNIS", "SNGL", "SOLO"};
-    uint32_t on = s->wv[0], mode = s->wv[5] & 3u, oct = s->wv[6], blvl = s->wv[7];
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4], i;
-    int32_t cx = 62, cy = 104, thump = on ? (lvl + hit) / 56 : 0;
+    uint32_t on = s->wv[0], mode = s->wv[5] & 3u, oct = s->wv[6], blvl = s->wv[7], ph;
+    int32_t m[6], lvl, hit, i, cx = 62, cy = 104, thump;
     uint16_t oc = on ? CR_NAMED[CR_COL_ORANGE] : T_MID;
     int16_t pts[36];
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1];
+    thump = on ? (lvl + hit) / 56 : 0;
 
     cr_op_box(6, 26, 228, 138, 7, 3, T_SURF);
 
     /* Top 4 Bass Mode Pills */
     for (i = 0; i < 4; i++) {
         int act = ((uint32_t)i == mode);
-        int32_t px = 16 + i * 52;
-        cv_rrect(px, 34, 48, 13, 3, act ? oc : T_SURF, T_BG);
-        cr_otxtc(px + 24, 44, cr_op_rs(BM[i]), 9, act ? T_BG : T_MID, act ? oc : T_SURF);
+        cr_op_pill(16 + i * 52, 34, 48, 13, 3, act ? oc : T_SURF, act ? T_BG : T_MID, cr_op_rs(OP_DRW_BM[i]), 9, 44);
     }
 
     /* Left: Pulsing OP-1 Subwoofer Speaker Cone */
@@ -3576,15 +3637,11 @@ static void cr_op_bass_stage(const cr_screen_t *s)
         }
         cr_poly(pts, 18u, 32, 0, 0, oc);
     }
-    cr_fill(116, 144, 106, 5, T_SURF);
-    cr_fill(116, 144, (int32_t)(blvl * 106u / 255u), 5, oc);
+    cr_op_bar(116, 144, 106, 5, (int32_t)(blvl * 106u / 255u), oc);
 }
 
 static void cr_op_key_stage(const cr_screen_t *s)
 {
-    static const uint8_t WPC[7] = {0, 2, 4, 5, 7, 9, 11};
-    static const uint8_t BPC[5] = {1, 3, 6, 8, 10};
-    static const uint8_t BX[5] = {127, 142, 172, 187, 202};
     uint32_t key_on = s->wv[0], tonic = s->wv[5] % 12u, prog = s->wv[8], pg = s->wv[7], i;
     uint32_t smask = (uint32_t)s->wv[12] | ((uint32_t)s->wv[13] << 8);
     uint32_t cmask = (uint32_t)s->wv[14] | ((uint32_t)s->wv[15] << 8);
@@ -3622,8 +3679,7 @@ static void cr_op_key_stage(const cr_screen_t *s)
     }
 
     /* Right: Active Scale Card + Live Chord + 12-Key OP-1 Keyboard Strip */
-    cv_rrect(116, 34, 108, 15, 4, stcol, T_BG);
-    cr_otxtc(170, 45, prog ? "PROG \267 PAGE" : pg ? "KEY \267 2/3" : "KEY \267 1/3", 9, T_BG, stcol);
+    cr_op_pill(116, 34, 108, 15, 4, stcol, T_BG, prog ? "PROG \267 PAGE" : pg ? "KEY \267 2/3" : "KEY \267 1/3", 9, 45);
 
     cr_text(P8(118), P8(77), s->title[0] ? s->title : "C", 24, 1, CR_L, 4096, key_on ? CR_YELLOW : T_MID, T_BG, 0);
     cr_text_fit(P8(152), P8(75), s->sub[0] ? s->sub : "Major", 12, 1, CR_L, CR_NAMED[CR_COL_BLUE], T_BG, P8(74));
@@ -3634,17 +3690,19 @@ static void cr_op_key_stage(const cr_screen_t *s)
         cr_otxtc(170, 102, s->wv[6] ? "KEYS: PLAY" : "KEYS: PICK", 10, T_MID, T_BG);
 
     /* 12-Key Mini Keyboard */
-    for (i = 0; i < 7u; i++) {
-        uint32_t pc = WPC[i];
-        int snd_n = (int)((cmask >> pc) & 1u), in_sc = (int)((smask >> pc) & 1u);
-        uint16_t kc = snd_n ? CR_YELLOW : (pc == tonic && key_on) ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_GREEN] : T_MID;
-        cv_rrect(117 + (int32_t)i * 15, 118, 13, 36, 2, kc, T_BG);
-    }
-    for (i = 0; i < 5u; i++) {
-        uint32_t pc = BPC[i];
-        int snd_n = (int)((cmask >> pc) & 1u), in_sc = (int)((smask >> pc) & 1u);
-        uint16_t kc = snd_n ? CR_YELLOW : (pc == tonic && key_on) ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_BLUE] : T_SURF;
-        cv_rrect((int32_t)BX[i], 118, 10, 21, 2, kc, T_BG);
+    if (cr_res_ok) {
+        for (i = 0; i < 7u; i++) {
+            uint32_t pc = OP_KEY_WPC[i];
+            int snd_n = (int)((cmask >> pc) & 1u), in_sc = (int)((smask >> pc) & 1u);
+            uint16_t kc = snd_n ? CR_YELLOW : (pc == tonic && key_on) ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_GREEN] : T_MID;
+            cv_rrect(117 + (int32_t)i * 15, 118, 13, 36, 2, kc, T_BG);
+        }
+        for (i = 0; i < 5u; i++) {
+            uint32_t pc = OP_KEY_BPC[i];
+            int snd_n = (int)((cmask >> pc) & 1u), in_sc = (int)((smask >> pc) & 1u);
+            uint16_t kc = snd_n ? CR_YELLOW : (pc == tonic && key_on) ? CR_NAMED[CR_COL_ORANGE] : in_sc ? CR_NAMED[CR_COL_BLUE] : T_SURF;
+            cv_rrect((int32_t)OP_KEY_BX[i], 118, 10, 21, 2, kc, T_BG);
+        }
     }
 }
 
@@ -3778,12 +3836,11 @@ static void cr_op_tape(const cr_screen_t *s)
 
     /* OP-1 4-Track Tape Strip (T1..T4 ChoralRoot Loop Layers + Live Sweeping Playhead!) */
     if (cr_in_strip(119, 134)) {
-        static const uint8_t TC[4] = {CR_COL_BLUE, CR_COL_GREEN, CR_COL_YELLOW, CR_COL_ORANGE};
         uint32_t ti;
         for (ti = 0; ti < 4u; ti++) {
             int32_t ty = 121 + (int32_t)ti * 3;
             int filled = (ti < nlay) || (lrec && ti == (nlay < 4u ? nlay : 3u));
-            uint16_t col = (lrec && ti == (nlay < 4u ? nlay : 3u)) ? CR_RED : (filled ? CR_NAMED[TC[ti]] : T_SURF);
+            uint16_t col = (lrec && ti == (nlay < 4u ? nlay : 3u)) ? CR_RED : (filled ? cr_op_rc(OP_TP_TC, ti) : T_SURF);
             cr_fill(24, ty, 186, 2, col);
         }
         if (has_tape) {
@@ -3818,14 +3875,14 @@ static void cr_op_tape(const cr_screen_t *s)
 
 static void cr_op_orbit(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], n = s->n_notes ? s->n_notes : 3u, i;
-    int32_t cx = 120, cy = 98;
-    int32_t r1 = 22 + tone * 8 / 255;
-    int32_t r2 = 38 + morph * 8 / 255;
-    int32_t r3 = 52 + space * 10 / 255;
+    uint32_t ph, spark = s->wv[9], n = s->n_notes ? s->n_notes : 3u, i;
+    int32_t m[6], lvl, hit, tone, morph, dirt, space;
+    int32_t cx = 120, cy = 98, r1, r2, r3;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    r1 = 22 + tone * 8 / 255;
+    r2 = 38 + morph * 8 / 255;
+    r3 = 52 + space * 10 / 255;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -3883,15 +3940,16 @@ static void cr_op_orbit(const cr_screen_t *s)
 
 static void cr_op_wave(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t spark = s->wv[9], focus = s->wv[10], blink = s->wv[11];
-    int32_t hop = hit * 6 / 255;
-    int32_t cx = 120, cy = 104 - hop;
-    uint16_t body = dirt > 160 ? CR_NAMED[CR_COL_ORANGE] : (spark ? CR_YELLOW : CR_NAMED[CR_COL_BLUE]);
-    int32_t lookx = focus < 4u ? (-4 + (int32_t)focus * 3) : ((cr_sin(ph) * 3) >> 14);
-    int32_t looky = focus < 4u ? 2 : 0;
+    uint32_t ph, spark = s->wv[9], focus = s->wv[10], blink = s->wv[11];
+    int32_t m[6], lvl, hit, tone, morph, dirt, space, hop, cx = 120, cy, lookx, looky;
+    uint16_t body;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    hop = hit * 6 / 255;
+    cy = 104 - hop;
+    body = dirt > 160 ? CR_NAMED[CR_COL_ORANGE] : (spark ? CR_YELLOW : CR_NAMED[CR_COL_BLUE]);
+    lookx = focus < 4u ? (-4 + (int32_t)focus * 3) : ((cr_sin(ph) * 3) >> 14);
+    looky = focus < 4u ? 2 : 0;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -3908,11 +3966,11 @@ static void cr_op_wave(const cr_screen_t *s)
         int32_t sway = (cr_sin((ph * 2u) & 65535u) * (4 + morph / 32)) >> 14;
         int32_t spread = 24 + tone * 14 / 255;
         int32_t tipy = cy - 46 - (morph * 10 / 255);
-        int32_t lx = (cx - spread + sway) * 16, rx = (cx + spread + sway) * 16, ty = tipy * 16;
-        cr_op_seg((cx - 24) * 16, (cy - 36) * 16, lx, ty, 36, CR_NAMED[CR_COL_ORANGE]);
-        cr_op_seg((cx + 24) * 16, (cy - 36) * 16, rx, ty, 36, CR_NAMED[CR_COL_ORANGE]);
-        cr_disc(lx, ty, (4 + (hit >> 6)) * 16, CR_YELLOW);
-        cr_disc(rx, ty, (4 + (hit >> 6)) * 16, CR_YELLOW);
+        int32_t lx = cx - spread + sway, rx = cx + spread + sway;
+        cr_op_line(cx - 24, cy - 36, lx, tipy, 36, CR_NAMED[CR_COL_ORANGE]);
+        cr_op_line(cx + 24, cy - 36, rx, tipy, 36, CR_NAMED[CR_COL_ORANGE]);
+        cr_odisc(lx, tipy, (4 + (hit >> 6)) * 16, CR_YELLOW);
+        cr_odisc(rx, tipy, (4 + (hit >> 6)) * 16, CR_YELLOW);
     }
 
     /* Geometric creature head */
@@ -3962,15 +4020,15 @@ static void cr_op_wave(const cr_screen_t *s)
 /* Toy 3: Iconic OP-1 Synth Cow on a Meadow (Tone = Sun height, Morph = Head/Ears, Dirt = Zaps, Space = Clouds) */
 static void cr_op_cow(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t blink = s->wv[11], snd = s->wv[12] & 1u;
-    int32_t hop = (hit * 8) / 255 + (lvl >> 6);
-    int32_t suny = 92 - (tone * 42) / 255;
-    int32_t cx = 104, cy = 114 - hop;
-    int32_t nod = ((cr_sin(ph) * (2 + morph / 48)) >> 14) - (hit >> 6);
-    int32_t wag = (cr_sin((ph * 3u) & 65535u) * 8) >> 14;
+    uint32_t ph, blink = s->wv[11], snd = s->wv[12] & 1u;
+    int32_t m[6], lvl, hit, tone, morph, dirt, space, hop, suny, cx = 104, cy, nod, wag;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    hop = (hit * 8) / 255 + (lvl >> 6);
+    suny = 92 - (tone * 42) / 255;
+    cy = 114 - hop;
+    nod = ((cr_sin(ph) * (2 + morph / 48)) >> 14) - (hit >> 6);
+    wag = (cr_sin((ph * 3u) & 65535u) * 8) >> 14;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -4028,8 +4086,8 @@ static void cr_op_cow(const cr_screen_t *s)
     {
         int32_t hx = cx + 30, hy = cy - 22 + nod;
         /* Ears */
-        cr_op_seg(hx * 16, (hy + 2) * 16, (hx - 12 - (morph >> 5)) * 16, (hy - 4) * 16, 40, CR_WHITE);
-        cr_op_seg((hx + 24) * 16, (hy + 2) * 16, (hx + 34 + (morph >> 5)) * 16, (hy - 4) * 16, 40, CR_WHITE);
+        cr_op_line(hx, hy + 2, hx - 12 - (morph >> 5), hy - 4, 40, CR_WHITE);
+        cr_op_line(hx + 24, hy + 2, hx + 34 + (morph >> 5), hy - 4, 40, CR_WHITE);
         /* Horns */
         cr_fill(hx + 3, hy - 7, 4, 7, CR_YELLOW);
         cr_fill(hx + 18, hy - 7, 4, 7, CR_YELLOW);
@@ -4069,18 +4127,12 @@ static void cr_op_cow(const cr_screen_t *s)
 static void cr_op_prism_wire(int32_t cx, int32_t cy, int32_t sz, uint32_t ay, uint32_t ax, int32_t jit,
                              uint16_t edge_c, uint16_t vert_c, int draw_verts)
 {
-    static const int8_t V[8][3] = {
-        {-1,-1,-1}, { 1,-1,-1}, { 1, 1,-1}, {-1, 1,-1},
-        {-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1}
-    };
-    static const uint8_t E[12][2] = {
-        {0,1},{1,2},{2,3},{3,0}, {4,5},{5,6},{6,7},{7,4}, {0,4},{1,5},{2,6},{3,7}
-    };
     int32_t cy_ = cr_cos(ay), sy_ = cr_sin(ay), cx_ = cr_cos(ax), sx_ = cr_sin(ax);
     int16_t px[8], py[8];
     uint32_t i;
+    if (!cr_res_ok) return;
     for (i = 0; i < 8u; i++) {
-        int32_t x = V[i][0] * sz, y = V[i][1] * sz, z = V[i][2] * sz;
+        int32_t x = OP_CUBE_V[i][0] * sz, y = OP_CUBE_V[i][1] * sz, z = OP_CUBE_V[i][2] * sz;
         int32_t x1 = (x * cy_ + z * sy_) >> 14;
         int32_t z1 = (-x * sy_ + z * cy_) >> 14;
         int32_t y2 = (y * cx_ - z1 * sx_) >> 14;
@@ -4092,7 +4144,7 @@ static void cr_op_prism_wire(int32_t cx, int32_t cy, int32_t sz, uint32_t ay, ui
         py[i] = (int16_t)(cy * 16 + (y2 * 168 * 16) / d);
     }
     for (i = 0; i < 12u; i++)
-        cr_op_seg(px[E[i][0]], py[E[i][0]], px[E[i][1]], py[E[i][1]], draw_verts ? 28 : 16, edge_c);
+        cr_op_seg(px[OP_CUBE_E[i][0]], py[OP_CUBE_E[i][0]], px[OP_CUBE_E[i][1]], py[OP_CUBE_E[i][1]], draw_verts ? 28 : 16, edge_c);
     if (draw_verts) {
         for (i = 0; i < 8u; i++)
             cr_disc(px[i], py[i], 44, (i & 1u) ? vert_c : CR_WHITE);
@@ -4101,14 +4153,14 @@ static void cr_op_prism_wire(int32_t cx, int32_t cy, int32_t sz, uint32_t ay, ui
 
 static void cr_op_prism(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t crush = s->wv[18];
-    int32_t cx = 120, cy = 98;
-    int32_t sz = 24 + (tone * 12) / 255 + (lvl * 6) / 255 + (hit * 5) / 255;
-    int32_t jit = (dirt > 120 ? (dirt - 120) : 0) + (int32_t)(crush >> 1);
-    uint32_t ay = ph, ax = ((ph >> 1) + (uint32_t)morph * 128u) & 65535u;
+    uint32_t ph, crush = s->wv[18], ay, ax;
+    int32_t m[6], lvl, hit, tone, morph, dirt, space, cx = 120, cy = 98, sz, jit;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    sz = 24 + (tone * 12) / 255 + (lvl * 6) / 255 + (hit * 5) / 255;
+    jit = (dirt > 120 ? (dirt - 120) : 0) + (int32_t)(crush >> 1);
+    ay = ph;
+    ax = ((ph >> 1) + (uint32_t)morph * 128u) & 65535u;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -4141,14 +4193,14 @@ static void cr_op_prism(const cr_screen_t *s)
 /* Toy 5: OP-1 Endless Mountain Skier (scrolling wireframe peaks, pine trees, carving skier jumping on chord hits!) */
 static void cr_op_skier(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    int32_t scroll = (int32_t)((ph >> 7) & 511u);
-    int32_t hop = (hit * 14) / 255;
-    int32_t carve = ((cr_sin((ph * 2u) & 65535u) * (16 + (morph * 32 / 255))) >> 14);
-    int32_t sx = 120 + carve, sy = 124 - hop;
-    uint32_t i;
+    uint32_t ph, i;
+    int32_t m[6], lvl, hit, tone, morph, dirt, space, scroll, hop, carve, sx, sy;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    scroll = (int32_t)((ph >> 7) & 511u);
+    hop = (hit * 14) / 255;
+    carve = ((cr_sin((ph * 2u) & 65535u) * (16 + (morph * 32 / 255))) >> 14);
+    sx = 120 + carve; sy = 124 - hop;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -4217,26 +4269,26 @@ static void cr_op_skier(const cr_screen_t *s)
         uint16_t suit = dirt > 150 ? CR_RED : CR_NAMED[CR_COL_ORANGE];
         int32_t lean = carve > 8 ? 3 : carve < -8 ? -3 : 0;
         /* Skis */
-        cr_op_seg((sx - 10) * 16, (sy + 10) * 16, (sx + 2) * 16, (sy + 14) * 16, 28, CR_WHITE);
-        cr_op_seg((sx - 2) * 16, (sy + 10) * 16, (sx + 10) * 16, (sy + 14) * 16, 28, CR_WHITE);
+        cr_op_line(sx - 10, sy + 10, sx + 2, sy + 14, 28, CR_WHITE);
+        cr_op_line(sx - 2, sy + 10, sx + 10, sy + 14, 28, CR_WHITE);
         /* Body & scarf */
         cv_rrect(sx - 6 + lean, sy - 6, 12, 16, 3, suit, T_BG);
         cr_odisc(sx + lean, sy - 11, 5 * 16, CR_WHITE);
         /* Flowing neon scarf reacting to audio level */
-        cr_op_seg((sx + lean) * 16, (sy - 6) * 16, (sx - 12 - (lvl >> 4)) * 16, (sy - 10 + (hop >> 1)) * 16, 32, CR_YELLOW);
+        cr_op_line(sx + lean, sy - 6, sx - 12 - (lvl >> 4), sy - 10 + (hop >> 1), 32, CR_YELLOW);
     }
 }
 
 /* Toy 6: OP-1 3D Rotating DNA Double Helix (harmonic strand twist + racing note energy pulses!) */
 static void cr_op_dna(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t i;
-    int32_t cy = 100, amp = 28 + (lvl * 14) / 255 + (hit * 8) / 255;
-    uint32_t twist = 2600u + (uint32_t)tone * 22u;
-    uint32_t pwave = (255u - (uint32_t)hit) * 15u / 255u;
+    uint32_t ph, i, twist, pwave;
+    int32_t m[6], lvl, hit, tone, morph, dirt, space, cy = 100, amp;
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    amp = 28 + (lvl * 14) / 255 + (hit * 8) / 255;
+    twist = 2600u + (uint32_t)tone * 22u;
+    pwave = (255u - (uint32_t)hit) * 15u / 255u;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -4254,7 +4306,7 @@ static void cr_op_dna(const cr_screen_t *s)
         int front = ca >= 0;
         int hot = (hit > 24 && (i == pwave || i + 1u == pwave)) || (s->pos >= 0 && (int)(i % (s->n_notes ? s->n_notes : 1u)) == s->pos);
         uint16_t rc = hot ? CR_YELLOW : (dirt > 165 ? CR_RED : (front ? T_MID : T_LINE));
-        cr_op_seg((x + jit) * 16, y1 * 16, (x - jit) * 16, y2 * 16, hot ? 32 : 18, rc);
+        cr_op_line(x + jit, y1, x - jit, y2, hot ? 32 : 18, rc);
         /* Space halo rings on active rungs */
         if (space > 80 && (hot || (i & 3u) == 0u))
             cr_oring(x, y1, 7 + (space >> 6), 16, CR_NAMED[CR_COL_GREEN]);
@@ -4273,12 +4325,12 @@ static void cr_op_dna(const cr_screen_t *s)
 /* Toy 7: OP-1 NITRO — 12-Band Graphic Spectrum Bars + Sweeping Filter Curve + Peak Caps */
 static void cr_op_nitro(const cr_screen_t *s)
 {
-    uint32_t ph = (uint32_t)s->wv[1] | ((uint32_t)s->wv[2] << 8);
-    int32_t lvl = (int32_t)s->wv[3], hit = (int32_t)s->wv[4];
-    int32_t tone = (int32_t)s->wv[5], morph = (int32_t)s->wv[6], dirt = (int32_t)s->wv[7], space = (int32_t)s->wv[8];
-    uint32_t i;
-    int32_t basey = 148, cutx = 24 + (tone * 192) / 255;
+    uint32_t ph, i;
+    int32_t m[6], lvl, hit, tone, morph, dirt, space, basey = 148, cutx;
     int16_t fcurve[26];
+    cr_op_unpack(s, &ph, m);
+    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
+    cutx = 24 + (tone * 192) / 255;
 
     if (!cr_in_strip(28, 168)) return;
 
@@ -4347,7 +4399,6 @@ static void cr_op_nitro(const cr_screen_t *s)
 /* Dedicated World 1: OP-1 Animated ADSR + Glide Envelope Studio */
 static void cr_op_env_stage(const cr_screen_t *s)
 {
-    static const char SHP[7][7] AF_RES = {"CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"};
     uint32_t shp = s->rt_from[0] < 7u ? s->rt_from[0] : 0u;
     uint32_t gld = s->rt_from[1] > 100u ? 100u : s->rt_from[1], eph = s->rt_from[2], foc = s->rt_from[3];
     int32_t a = s->cell[0][0].pct, d = s->cell[0][1].pct, su = s->cell[0][2].pct, r = s->cell[0][3].pct;
@@ -4358,8 +4409,7 @@ static void cr_op_env_stage(const cr_screen_t *s)
     cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
 
     /* Top Shape + Glide Badges */
-    cv_rrect(16, 48, 72, 14, 3, shp ? oc : T_SURF, T_BG);
-    cr_otxtc(52, 58, cr_op_rs(SHP[shp]), 9, shp ? T_BG : CR_WHITE, shp ? oc : T_SURF);
+    cr_op_pill(16, 48, 72, 14, 3, shp ? oc : T_SURF, shp ? T_BG : CR_WHITE, cr_op_rs(OP_DRW_SHP[shp]), 9, 58);
     {
         char gb[12] = "GLD ";
         int32_t j = 4;
@@ -4368,8 +4418,7 @@ static void cr_op_env_stage(const cr_screen_t *s)
         gb[j++] = (char)('0' + gld % 10u);
         gb[j++] = '%';
         gb[j] = 0;
-        cv_rrect(148, 48, 68, 14, 3, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF, T_BG);
-        cr_otxtc(182, 58, gb, 9, gld ? T_BG : T_MID, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF);
+        cr_op_pill(148, 48, 68, 14, 3, gld ? CR_NAMED[CR_COL_BLUE] : T_SURF, gld ? T_BG : T_MID, gb, 9, 58);
     }
 
     /* ADSR Graph Geometry (x = 20..212, y = 68..140) */
@@ -4429,7 +4478,6 @@ static void cr_op_env_stage(const cr_screen_t *s)
 /* Dedicated World 3: OP-1 Element LFO Live Oscilloscope */
 static void cr_op_lfo_stage(const cr_screen_t *s)
 {
-    static const char DST[7][6] AF_RES = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL", "FX K1"};
     uint32_t shp = s->rt_from[0], dep = s->rt_from[1], dst = s->rt_from[2], lfo = s->wv[13];
     uint32_t lph = s->lm_pos, i;
     int32_t cy = 104, amp = 8 + (int32_t)(dep * 34u / 100u);
@@ -4467,25 +4515,22 @@ static void cr_op_lfo_stage(const cr_screen_t *s)
         cr_odisc(px, py, lfo ? 80 : 56, lfo ? CR_YELLOW : T_MID);
     }
     cr_text(P8(20), P8(58), lfo ? "LFO ON" : "LFO OFF", 11, 1, CR_L, 4096, lfo ? CR_YELLOW : T_MID, T_BG, 0);
-    cr_text(P8(214), P8(58), cr_op_rs(DST[dst < 7u ? dst : 6u]), 11, 1, CR_R, 4096, purp, T_BG, 0);
+    cr_text(P8(214), P8(58), cr_op_rs(OP_DRW_DST[dst < 7u ? dst : 6u]), 11, 1, CR_R, 4096, purp, T_BG, 0);
 }
 
 /* Dedicated World 3: OP-1 Sound Lab (4 Scene Pads A-D + Engine/Toy/Vibe Cards + Dice/Spark Studio!) */
 static void cr_op_lab_stage(const cr_screen_t *s)
 {
-    static const char TN[8][6] AF_RES = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
-    static const uint8_t SC[4] = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN, CR_COL_YELLOW};
     uint32_t sc = s->rt_order[2] & 3u, mr = s->rt_order[3], i;
     uint32_t toy = s->wv[0] & 7u, hit = s->wv[4], spark = s->wv[9];
 
     /* 4 Big Illuminated Scene Pads [A] [B] [C] [D] */
     for (i = 0; i < 4u; i++) {
         int32_t x = 10 + (int32_t)i * 54;
-        uint16_t col = CR_NAMED[SC[i]];
+        uint16_t col = cr_op_rc(OP_SC_C, i);
         char lb[2] = {(char)('A' + i), 0};
         int act = (i == sc);
-        cv_rrect(x, 42, 49, 28, 5, act ? col : T_SURF, T_BG);
-        cr_otxtc(x + 24, 61, lb, 15, act ? T_BG : col, act ? col : T_SURF);
+        cr_op_pill(x, 42, 49, 28, 5, act ? col : T_SURF, act ? T_BG : col, lb, 15, 61);
         if (act && mr)
             cr_fill(x + 4, 66, (int32_t)((20u - mr) * 41u / 20u), 2, CR_WHITE);
     }
@@ -4497,7 +4542,7 @@ static void cr_op_lab_stage(const cr_screen_t *s)
 
     cv_rrect(76, 75, 64, 37, 5, T_SURF, T_BG);
     cr_text(P8(82), P8(88), "TOY", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
-    cr_text_fit(P8(82), P8(105), cr_op_rs(TN[toy]), 13, 1, CR_L, CR_NAMED[CR_COL_ORANGE], T_SURF, P8(54));
+    cr_text_fit(P8(82), P8(105), cr_op_rs(OP_DRW_TOY[toy]), 13, 1, CR_L, CR_NAMED[CR_COL_ORANGE], T_SURF, P8(54));
 
     cv_rrect(144, 75, 80, 37, 5, T_SURF, T_BG);
     cr_text(P8(150), P8(88), "PRESET", 9, 0, CR_L, 4096, T_MID, T_SURF, 0);
@@ -4517,15 +4562,6 @@ static void cr_op_lab_stage(const cr_screen_t *s)
     }
 }
 
-static const char OP_DRW_GRV[6][8] AF_RES = {"SEQ WHL", "SEQ HLF", "SEQ BAP", "SEQ HSE", "SEQ BRK", "SEQ FLW"};
-static const char OP_DRW_EN[8][4] AF_RES = {"CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
-static const uint8_t OP_DRW_EC[8] AF_RES = {CR_COL_ORANGE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_RED,
-                                            CR_COL_YELLOW, CR_COL_PURPLE, CR_COL_BLUE, CR_COL_GREEN};
-static const char OP_DRW_VWL[5][2] AF_RES = {"A", "E", "I", "O", "U"};
-static const uint8_t OP_DRW_E3C[3] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_GREEN};
-static const char OP_DRW_TABS[7][5] AF_RES = {"SYN", "ENV", "FX", "TAPE", "LFO", "LAB", "PLAY"};
-static const char OP_DRW_FXT[9][4] AF_RES = {"", "CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"};
-
 /* Dedicated World 6: OP-1 HARMONY & ENDLESS SEQUENCER Stage */
 static void cr_op_play_stage(const cr_screen_t *s)
 {
@@ -4542,7 +4578,6 @@ static void cr_op_play_stage(const cr_screen_t *s)
     cv_rrect(16, 47, 108, 14, 3, T_SURF, T_BG);
     cr_text_fit(P8(21), P8(58), s->label[0] ? s->label : "FREE KEY", 10, 1, CR_L,
                 (sflg & 0x40u) ? CR_YELLOW : CR_NAMED[CR_COL_BLUE], T_SURF, P8(98));
-    cv_rrect(130, 47, 88, 14, 3, (srun || scap || arp || hold) ? mcol : T_SURF, T_BG);
     {
         const char *badge = scap ? "REC STEP"
                           : srun ? cr_op_rs(OP_DRW_GRV[grv % 6u])
@@ -4551,8 +4586,8 @@ static void cr_op_play_stage(const cr_screen_t *s)
                           : strns ? "TRANSPOSE"
                           : pron ? "PROG PAD"
                           : "CHORD";
-        cr_otxtc(174, 57, badge, 9, (srun || scap || arp || hold) ? T_BG : T_MID,
-                 (srun || scap || arp || hold) ? mcol : T_SURF);
+        cr_op_pill(130, 47, 88, 14, 3, (srun || scap || arp || hold) ? mcol : T_SURF,
+                   (srun || scap || arp || hold) ? T_BG : T_MID, badge, 9, 57);
     }
 
     /* Giant Center Chord Display or Endless Hint */
@@ -4592,11 +4627,7 @@ static void cr_op_play_stage(const cr_screen_t *s)
     }
 
     /* Bottom Beat & Audio Energy Bar */
-    {
-        int32_t bw = (int32_t)((lvl > hit ? lvl : hit) * 192u / 255u);
-        cr_fill(21, 150, 192, 3, T_SURF);
-        if (bw > 0) cr_fill(21, 150, bw, 3, mcol);
-    }
+    cr_op_bar(21, 150, 192, 3, (int32_t)((lvl > hit ? lvl : hit) * 192u / 255u), mcol);
 }
 
 /* Dedicated World 2: 8 Animated OP-1 FX Engines (CWO / NITRO / PHONE / PUNCH / SPRING / PHASE / FORMNT / ENSEMB) */
@@ -4612,15 +4643,12 @@ static void cr_op_fx_engine_stage(const cr_screen_t *s)
 
     /* Top 8-Engine Pill Bar */
     for (i = 0; i < 8; i++) {
-        int32_t tx = 14 + i * 25;
         int act = (fxe == (uint32_t)(i + 1));
         uint16_t tc = act ? ac : T_SURF;
-        cv_rrect(tx, 46, 23, 12, 3, tc, T_BG);
-        cr_otxtc(tx + 11, 55, cr_op_rs(OP_DRW_EN[i]), 8, act ? T_BG : T_MID, tc);
+        cr_op_pill(14 + i * 25, 46, 23, 12, 3, tc, act ? T_BG : T_MID, cr_op_rs(OP_DRW_FXT[i + 1]), 8, 55);
     }
-    cv_rrect(186, 143, 33, 12, 3, (fxe && on) ? ac : T_SURF, T_BG);
-    cr_otxtc(202, 152, !fxe ? "OFF" : on ? "ON" : "BYP", 8,
-             (fxe && on) ? T_BG : CR_RED, (fxe && on) ? ac : T_SURF);
+    cr_op_pill(186, 143, 33, 12, 3, (fxe && on) ? ac : T_SURF, (fxe && on) ? T_BG : CR_RED,
+               !fxe ? "OFF" : on ? "ON" : "BYP", 8, 152);
 
     if (fxe == 0u) {
         /* 0: Studio Bypass Rack */
@@ -4766,22 +4794,16 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
 
     /* 1. Top 7-Tab OP-1 World Bar (turn SELECT to glide between all 7 worlds — zero shift combos!) */
     if (cr_in_strip(25, 40)) {
-        uint16_t tcol[7] = {CR_NAMED[CR_COL_BLUE], CR_NAMED[CR_COL_ORANGE], cr_rgb(CR_COL_ORANGE, CR_YELLOW), CR_RED,
-                            cr_rgb(CR_COL_PURPLE, CR_WHITE), CR_YELLOW, CR_NAMED[CR_COL_GREEN]};
         for (i = 0; i < 7u; i++) {
-            int32_t tx = 3 + (int32_t)i * 34;
             int act = (i == kmode);
-            cv_rrect(tx, 26, 32, 12, 3, act ? tcol[i] : T_SURF, T_BG);
-            cr_otxtc(tx + 16, 35, cr_op_rs(OP_DRW_TABS[i]), 8, act ? T_BG : T_MID, act ? tcol[i] : T_SURF);
+            uint16_t tc = act ? cr_op_rgb_t(OP_TAB_C, i) : T_SURF;
+            cr_op_pill(3 + (int32_t)i * 34, 26, 32, 12, 3, tc, act ? T_BG : T_MID, cr_op_rs(OP_DRW_TABS[i]), 8, 35);
         }
     }
 
     /* 2. HOLD / LOCK Status Badge above VU meter (x = 226..238, y = 42..55) */
-    if (hold || lock) {
-        uint16_t hc = hold ? CR_YELLOW : CR_NAMED[CR_COL_BLUE];
-        cv_rrect(226, 42, 12, 13, 2, hc, T_BG);
-        cr_otxtc(232, 52, hold ? "H" : "L", 9, T_BG, hc);
-    }
+    if (hold || lock)
+        cr_op_pill(226, 42, 12, 13, 2, hold ? CR_YELLOW : CR_NAMED[CR_COL_BLUE], T_BG, hold ? "H" : "L", 9, 52);
 
     /* 3. Live 8-Segment Dual Stereo Tape LED VU Meter on right edge (x = 229..237) */
     for (i = 0; i < 8u; i++) {
@@ -4797,15 +4819,12 @@ static void cr_op_punch_overlay(const cr_screen_t *s)
         uint32_t fx_act = s->rt_from[3];
         for (i = 0; i < 4u; i++)
             cr_fill(8 + (int32_t)i * 9, 41, 7, 3, i == sc ? CR_YELLOW : T_SURF);
-        if (fx_act > 0u && fx_act < 9u) {
-            cv_rrect(192, 42, 30, 11, 2, CR_NAMED[CR_COL_ORANGE], T_BG);
-            cr_otxtc(207, 50, cr_op_rs(OP_DRW_FXT[fx_act]), 8, T_BG, CR_NAMED[CR_COL_ORANGE]);
-        }
+        if (fx_act > 0u && fx_act < 9u)
+            cr_op_pill(192, 42, 30, 11, 2, CR_NAMED[CR_COL_ORANGE], T_BG, cr_op_rs(OP_DRW_FXT[fx_act]), 8, 50);
     }
     if ((s->wv[12] & 0x06u) && kmode != 6u) {
         uint16_t sqc = (s->wv[12] & 0x04u) ? CR_RED : CR_NAMED[CR_COL_GREEN];
-        cv_rrect(158, 42, 30, 11, 2, sqc, T_BG);
-        cr_otxtc(173, 50, (s->wv[12] & 0x04u) ? "REC" : "SEQ", 8, T_BG, sqc);
+        cr_op_pill(158, 42, 30, 11, 2, sqc, T_BG, (s->wv[12] & 0x04u) ? "REC" : "SEQ", 8, 50);
     }
 
     /* 5. Active LFO / Freeze / Tape-Head / Brake / Crush telemetry overlays */
@@ -4927,8 +4946,6 @@ static void cr_compose(const cr_screen_t *s, const cr_frame_t *fr)
 #if CR_LAY_FREE
     case CR_K_FREE: cr_p_free(s); break;
 #endif
-    case CR_K_GEEK:
-    case CR_K_SCOPE: break;
     case CR_K_TEXT: cr_p_text(s); break;
     case CR_K_BIG: cr_p_big(s, ph); break;
     case CR_K_PLAYGROUND: cr_p_playground(s); break;

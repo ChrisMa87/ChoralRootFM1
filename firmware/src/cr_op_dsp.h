@@ -156,33 +156,71 @@ static __attribute__((noinline)) int32_t op_svf_step(int32_t in, int32_t cut, in
     return mode == 0u ? lp : mode == 1u ? bp : mode == 2u ? hp : (lp + hp);
 }
 
+static inline uint32_t op_pct(uint32_t v, uint32_t scale)
+{
+    return (v * scale * 2621u + 131072u) >> 18;
+}
+
 /* Dedicated 8-Engine Stereo OP-1 FX Processor (pre-tape; zero divisions inside per-sample loop) */
 static __attribute__((noinline)) void op_dsp_fx_run(int32_t *ml, int32_t *mr, uint32_t n)
 {
     static const uint16_t F1[5] = {426, 309, 158, 333, 175};
     static const uint16_t F2[5] = {636, 1074, 1336, 490, 508};
     uint32_t fxe = op_dsp.fx_eng, fp0 = op_dsp.fx_p[0], fp1 = op_dsp.fx_p[1], fp2 = op_dsp.fx_p[2], fp3 = op_dsp.fx_p[3];
-    uint32_t fx_dly = 16u + (fp1 * 460u) / 100u;
-    uint32_t fx_fb = (fp2 * (fxe == OP_FX_SPRING ? 228u : fxe == OP_FX_PHASE ? 210u : 232u)) / 100u;
-    uint32_t fx_mix = (fp3 * 256u) / 100u;
-    uint32_t fx_step = fxe == OP_FX_CWO ? (fp0 * 14u) : fxe == OP_FX_PHASE ? (1u + (fp0 * fp0) / 160u) : (10u + fp2 * 2u);
-    uint32_t cwo_amt = (fp0 * 256u) / 100u;
-    int32_t svf_cut = fxe == OP_FX_PHONE ? (int32_t)(260u + fp0 * 14u) : (int32_t)(180u + fp0 * 23u);
-    int32_t svf_q = fxe == OP_FX_PHONE ? 1100 : (int32_t)(3800 - (int32_t)fp1 * 34);
-    uint32_t svf_mode = fp3 < 34u ? 0u : fp3 < 67u ? 1u : fp3 < 86u ? 2u : 3u;
-    int32_t env_amt = (int32_t)fp2 - 50;
-    uint32_t ph_sh = fp2 > 40u ? (8u + ((fp2 - 40u) >> 4)) : 0u;
-    uint32_t spr_t[4] = {47u + fp0, 127u + fp0, 241u + (fp0 * 3u) / 2u, 367u + fp0};
-    int32_t fq = 1600 - (int32_t)fp1 * 12;
-    int32_t vbase = (int32_t)((fp0 * 1020u) / 100u);
-    uint32_t ens_step = 2u + (fp0 * fp0) / 110u;
-    int32_t ens_dep = 12 + (int32_t)(fp1 * 64u) / 100u;
-    int32_t ens_wide = 256 + (int32_t)(fp2 * 160u) / 100u;
+    uint32_t fx_mix = op_pct(fp3, 256u);
     int32_t fx_m = 0;
     uint32_t i, ch;
 
-    if (svf_q < 380) svf_q = 380;
-    if (fq < 360) fq = 360;
+    /* Per-engine setup (only active engine computed — saves Core-0 cycles & XIP) */
+    uint32_t fx_dly = 0, fx_fb = 0, fx_step = 0, cwo_amt = 0, svf_mode = 0, ph_sh = 0;
+    uint32_t spr_t[4] = {0, 0, 0, 0};
+    int32_t svf_cut = 0, svf_q = 0, env_amt = 0, fq = 0, vbase = 0, ens_dep = 0, ens_wide = 0;
+
+    switch (fxe) {
+    case OP_FX_CWO:
+        fx_dly = 16u + op_pct(fp1, 460u);
+        fx_fb = op_pct(fp2, 232u);
+        fx_step = fp0 * 14u;
+        cwo_amt = op_pct(fp0, 256u);
+        break;
+    case OP_FX_NITRO:
+        svf_cut = (int32_t)(180u + fp0 * 23u);
+        svf_q = (int32_t)(3800 - (int32_t)fp1 * 34);
+        if (svf_q < 380) svf_q = 380;
+        svf_mode = fp3 < 34u ? 0u : fp3 < 67u ? 1u : fp3 < 86u ? 2u : 3u;
+        env_amt = (int32_t)fp2 - 50;
+        break;
+    case OP_FX_PHONE:
+        svf_cut = (int32_t)(260u + fp0 * 14u);
+        svf_q = 1100;
+        ph_sh = fp2 > 40u ? (8u + ((fp2 - 40u) >> 4)) : 0u;
+        break;
+    case OP_FX_SPRING:
+        fx_fb = op_pct(fp2, 228u);
+        fx_step = 10u + fp2 * 2u;
+        spr_t[0] = 47u + fp0;
+        spr_t[1] = 127u + fp0;
+        spr_t[2] = 241u + ((fp0 * 3u) >> 1);
+        spr_t[3] = 367u + fp0;
+        break;
+    case OP_FX_PHASE:
+        fx_fb = op_pct(fp2, 210u);
+        fx_step = 1u + ((fp0 * fp0 * 410u) >> 16);
+        break;
+    case OP_FX_FORMNT:
+        fq = 1600 - (int32_t)fp1 * 12;
+        if (fq < 360) fq = 360;
+        vbase = (int32_t)op_pct(fp0, 1020u);
+        env_amt = (int32_t)fp2 - 50;
+        break;
+    case OP_FX_ENSEMB:
+        fx_step = 2u + ((fp0 * fp0 * 596u) >> 16);
+        ens_dep = 12 + (int32_t)op_pct(fp1, 64u);
+        ens_wide = 256 + (int32_t)op_pct(fp2, 160u);
+        break;
+    default:
+        break;
+    }
 
     for (i = 0; i < n; i++) {
         int32_t in_s[2] = {ml[i], mr[i]};
@@ -326,7 +364,7 @@ static __attribute__((noinline)) void op_dsp_fx_run(int32_t *ml, int32_t *mr, ui
             /* 8: OP_FX_ENSEMB — Triple-BBD Juno Stereo Chorus + M/S Spatial Ensemble */
             uint32_t w = op_dsp.fx_w & OP_FX_MASK;
             int32_t mid, side;
-            op_dsp.fx_ph1 = (op_dsp.fx_ph1 + ens_step) & 65535u;
+            op_dsp.fx_ph1 = (op_dsp.fx_ph1 + fx_step) & 65535u;
             for (ch = 0; ch < 2u; ch++) {
                 int32_t acc = 0;
                 uint32_t k;

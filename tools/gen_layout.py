@@ -700,12 +700,15 @@ def classic_c(built, L):
         L.append(f"static const char *const {n}[] = {{{', '.join(c_str(latin1(x)) for x in v)}, 0}};")
     L += ["/* a page: its title (the lane's), its four columns: copies of the built-in descriptors (label fmt min max def",
           " * names unit; label 0: an empty column) */",
-          f"static const eng_page_t CR_LAYC_PAGES[{page0}] = {{", *pages, "};",
+          "#ifndef AF_RES",
+          "#define AF_RES",
+          "#endif",
+          f"static const eng_page_t CR_LAYC_PAGES[{page0}] AF_RES = {{", *pages, "};",
           "/* each column's built-in (page, col) (255: an empty column) */",
-          f"static const uint8_t CR_LAYC_SRC[{page0}][4][2] = {{", *srcs, "};",
+          f"static const uint8_t CR_LAYC_SRC[{page0}][4][2] AF_RES = {{", *srcs, "};",
           "/* the screens: the group, rows A and B (255: one row), the band, the letter, the title, the cells' styles and",
           " * labels (0: the editor's) */",
-          f"static const eng_screen_t CR_LAYC_SCREENS[{screen0}] = {{", *scrs, "};",
+          f"static const eng_screen_t CR_LAYC_SCREENS[{screen0}] AF_RES = {{", *scrs, "};",
           "/* engine, pages, the first page, screens, the first screen, the sections, the design */",
           f"static const cr_layc_t CR_LAYC[{len(lays)}] = {{", *heads, "};"]
 

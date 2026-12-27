@@ -549,14 +549,18 @@ _Static_assert(XFE_CHORUS == 0 && XFE_DELAY == 1 && XFE_REVERB == 2 && XFE_FILTE
 static const char *const CU_XDIV[XF_NDIV] = {"1/32", "1/16T", "1/32.", "1/16", "1/8T", "1/16.", "1/8", "1/4T", "1/8.",
                                              "1/4", "1/2T", "1/4.", "1/2"};      /* cr_fx.c XF_DIV's order */
 static const char *const CU_BASSMODE[4] = {"Chords Only", "Unison Bass", "Bass Single Notes", "Solo"};
-static const char *const CU_VIEW[7] = {"Chord", "Keyboard", "Notes", "Geek Out", "Scope", "Geek Out 2", "OP-1 Studio"};
+enum { V_CHORD, V_KEYBOARD, V_NOTES, V_GEEK, V_SCOPE, V_GEEK2, V_PLAY, V_N };   /* (saved: cr_settings.h CRS_VIEW; a new
+                                                                                 * view goes last, a record keeps its meaning) */
+#define CU_NVREAL 3u
+static const uint8_t CU_VREAL[CU_NVREAL] = {V_PLAY, V_CHORD, V_KEYBOARD};
+static const char *const CU_VNAME[CU_NVREAL] = {"OP-1 Studio", "Chord", "Keyboard"};
+static uint32_t cu_vrank(uint32_t v) { return v == V_CHORD ? 1u : v == V_KEYBOARD ? 2u : 0u; }
+static const char *cu_vname(uint32_t v) { return CU_VNAME[cu_vrank(v)]; }
 static const char *const CU_LOOPLEN[6] = {"Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars"};
 static const char *const CU_SIG[CRL_NSIG] = {"4/4", "3/4", "6/8"};
 static const char *const CU_QUANT[CRL_NQUANT] = {"none", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const CU_LOOP_MODE[CRL_NMODE] = {"Overwrite", "Advance", "Overdub", "Replace", "Step"};
 static const char *const CU_RATE[CRL_NRATE] = {"x1/16", "x1/12", "x1/8", "x1/6", "x1/4", "x1/2", "x3/4", "x1", "x1.5", "x2", "x4"};
-enum { V_CHORD, V_KEYBOARD, V_NOTES, V_GEEK, V_SCOPE, V_GEEK2, V_PLAY, V_N };   /* (saved: cr_settings.h CRS_VIEW; a new
-                                                                                 * view goes last, a record keeps its meaning) */
 
 /* OP-1 Playground & 1-Click Sound-Sculpt forward declarations (cr_op1.c) */
 static void cu_op_init(void);
@@ -1387,7 +1391,7 @@ static const int16_t O_MAX[O_N] = {2, 1, 2, 1, 10, 1, 16, 1, 127, CU_TOUCH_MAX, 
 #if BOARD_SMK37
                                    1,
 #endif
-                                   V_N - 1, CR_MOTION_N - 1, 1, 1, 3, 1, 1, 1, 1, 1, 0, 0,
+                                   CU_NVREAL - 1, CR_MOTION_N - 1, 1, 1, 3, 1, 1, 1, 1, 1, 0, 0,
 #if BOARD_SMK37
                                    0,
 #endif
@@ -1476,7 +1480,7 @@ static int32_t opt_get(uint32_t o)
 #if BOARD_SMK37
     case O_TRS: return !smk_ut_off;
 #endif
-    case O_VIEW: return cs.view;
+    case O_VIEW: return (int32_t)cu_vrank(cs.view);
     case O_MOTION: return cr_motion;
     case O_NAMES: return cs.names_std;
     case O_LEDS: return cs.leds;
@@ -1557,7 +1561,7 @@ static void opt_set(uint32_t o, int32_t v)
 #if BOARD_SMK37
     case O_TRS: smk_ut_off = (uint8_t)!v; break;  /* (Off: the jack's notes still get their note-offs) */
 #endif
-    case O_VIEW: cs.view = (uint8_t)v; break;
+    case O_VIEW: cs.view = CU_VREAL[(uint32_t)v % CU_NVREAL]; break;
     case O_MOTION: cr_motion = (uint8_t)v; break;
     case O_NAMES: cs.names_std = (uint8_t)v; cr_chord_names_set(v); break;   /* (the names only: docs/CHORD-NAMES.md) */
     case O_LEDS: cs.leds = (uint8_t)v; break;
@@ -1671,7 +1675,7 @@ static void opt_text(uint32_t o, char *d, uint32_t n)
 #if BOARD_SMK37
     case O_TRS: cu_cpy(d, ONOFF[v & 1], n); break;
 #endif
-    case O_VIEW: cu_cpy(d, CU_VIEW[v % V_N], n); break;
+    case O_VIEW: cu_cpy(d, CU_VNAME[(uint32_t)v % CU_NVREAL], n); break;
     case O_MOTION: cu_cpy(d, MOTION[v % 3], n); break;
     case O_NAMES: cu_cpy(d, v ? "Standard" : "Orchid", n); break;
     case O_LEDS: cu_cpy(d, LEDS[v & 1], n); break;
@@ -4281,7 +4285,7 @@ static void cu_view_menu(void)
         cu.page = PG_NONE;
     cu.lock = L_VIEW;
     cu_hot.knob = 0;
-    cu_trace("view: menu (%s, lock %s)\n", CU_VIEW[cs.view % V_N], cs.view_lock ? "on" : "off");
+    cu_trace("view: menu (%s, lock %s)\n", cu_vname(cs.view), cs.view_lock ? "on" : "off");
 }
 
 static void cu_calib_start(void);
@@ -4891,10 +4895,10 @@ static void cu_layer_pick(uint32_t l, int32_t i)   /* a white root / SELECT: the
         }
         break;
     case L_VIEW:
-        if (i < (int32_t)V_N) {
-            cs.view = (uint8_t)i;
-            cu_trace("view: %s\n", CU_VIEW[i]);
-        } else if (i == (int32_t)V_N) {
+        if (i < (int32_t)CU_NVREAL) {
+            cs.view = CU_VREAL[i];
+            cu_trace("view: %s\n", CU_VNAME[i]);
+        } else if (i == (int32_t)CU_NVREAL) {
             cs.view_lock ^= 1u;
             cu_trace("view: lock %s\n", cs.view_lock ? "on" : "off");
         }
@@ -4968,7 +4972,7 @@ static int32_t cu_layer_sel(uint32_t l)
     case L_EDIT: return cu_engine_rank(cu_edit_trk()->eng_req % NENGINES);
     case L_LOOP: return cs.loop_len;
     case L_METRO: return cs.metro_sig;
-    case L_VIEW: return cs.view;
+    case L_VIEW: return (int32_t)cu_vrank(cs.view);
     default: return 0;
     }
 }
@@ -4982,7 +4986,7 @@ static int32_t cu_layer_count(uint32_t l)
     case L_EDIT: cu_engine_at(0, &n); return (int32_t)n;
     case L_LOOP: return (int32_t)CRL_NSYNC;
     case L_METRO: return CRL_NSIG;
-    case L_VIEW: return V_N;
+    case L_VIEW: return (int32_t)CU_NVREAL;
     default: return 0;
     }
 }
@@ -7453,7 +7457,7 @@ static void cu_smk_step(int32_t s)
     if (cu_smk_paging())
         cu_knob(EN_SELECT, s);
     else if (!cs.view_lock)
-        cs.view = (uint8_t)((cs.view + (s > 0 ? 1u : V_N - 1u)) % V_N);
+        cs.view = CU_VREAL[(cu_vrank(cs.view) + (s > 0 ? 1u : CU_NVREAL - 1u)) % CU_NVREAL];
 }
 
 /* the four extra buttons (smk_input.h ids 0..3), unless the calibration gave one of them an FM-1 label */
@@ -9386,12 +9390,12 @@ static void cu_layer_screen(cr_screen_t *s, uint32_t l)
 #endif
         break;
     }
-    case L_VIEW: {                                 /* HOME held: the views, the lock as the last line */
-        const char *it[V_N + 1];
-        for (k = 0; k < V_N; k++)
-            it[k] = CU_VIEW[k];
-        it[V_N] = cs.view_lock ? "Lock: On" : "Lock: Off";
-        cu_picker(s, it, V_N + 1u, cs.view % V_N, CR_COL_WHITE, cs.view_lock ? "view \267 locked" : "view",
+    case L_VIEW: {                                 /* HOME held: the 3 real views, the lock as the last line */
+        const char *it[CU_NVREAL + 1];
+        for (k = 0; k < CU_NVREAL; k++)
+            it[k] = CU_VNAME[k];
+        it[CU_NVREAL] = cs.view_lock ? "Lock: On" : "Lock: Off";
+        cu_picker(s, it, CU_NVREAL + 1u, cu_vrank(cs.view), CR_COL_WHITE, cs.view_lock ? "view \267 locked" : "view",
                   "SELECT: view \267 KNOB 1: lock \267 OCT+: ok");
         break;
     }
@@ -9760,19 +9764,12 @@ static void cu_view_screen(cr_screen_t *s, uint32_t now)
         return;
     }
     switch (cs.view) {
-    case V_PLAY:
-    case V_NOTES:
-    case V_GEEK:
-    case V_SCOPE:
-    case V_GEEK2:
-        cu_op_screen(s, now);
-        break;
     case V_KEYBOARD:
         s->kind = CR_K_KEYBOARD;
         cu_name(&s->name, ci);
         s->lit = ci->sounding ? cu_lit(ci) : 0u;
         break;
-    default:
+    case V_CHORD:
         s->kind = CR_K_CHORD;
         cu_name(&s->name, ci);
         cu_notes(s, ci);
@@ -9785,6 +9782,9 @@ static void cu_view_screen(cr_screen_t *s, uint32_t now)
             s->wv[7] = (uint8_t)((uint32_t)cu_op.m[2] * 255u / 100u);
             s->wv[8] = (uint8_t)((uint32_t)cu_op.m[3] * 255u / 100u);
         }
+        break;
+    default:
+        cu_op_screen(s, now);
         break;
     }
 }
