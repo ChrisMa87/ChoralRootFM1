@@ -90,4 +90,10 @@ CR_VENEER(uint32_t, p5_part_victim, (const track_t *t, int last), (t, last))
 CR_VENEER(uint32_t, p5_pool_victim, (const track_t *self, int soft, track_t **pp), (self, soft, pp))
 CR_VENEER(void, p5_pool_take, (const track_t *self, track_t *vp, uint32_t k), (self, vp, k))
 #endif
+#if CR_OP_DSP
+/* op_dsp_block / op_dsp_fx_run (flash) -> OP-1 DSP hot inner loops in RAMTEXT (cr_op_dsp.h) */
+CR_VENEER(int32_t, op_tape_sat, (int32_t x, uint32_t drv_q8), (x, drv_q8))
+CR_VENEER(int32_t, op_svf_step, (int32_t in, int32_t cut, int32_t q, int32_t *lp_p, int32_t *bp_p, uint32_t mode),
+          (in, cut, q, lp_p, bp_p, mode))
+#endif
 #endif

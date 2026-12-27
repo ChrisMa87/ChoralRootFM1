@@ -50,7 +50,7 @@ static volatile uint16_t cr_sense_land[SN_NKEYS];  /* the landing of the press i
 static volatile uint32_t sn_presses, sn_grazes;    /* console `inp` */
 
 /* log2 of x (1..1023) in Q8: the leading bit plus a 64-entry fraction table */
-static const uint8_t SN_LOG2F[65] = {0, 6, 11, 17, 22, 28, 33, 38, 44, 49, 54, 59, 63, 68, 73, 78, 82, 87, 92, 96, 100,
+static const uint8_t SN_LOG2F[65] AF_RES = {0, 6, 11, 17, 22, 28, 33, 38, 44, 49, 54, 59, 63, 68, 73, 78, 82, 87, 92, 96, 100,
     105, 109, 113, 118, 122, 126, 130, 134, 138, 142, 146, 150, 154, 157, 161, 165, 169, 172, 176, 179, 183, 186, 190,
     193, 197, 200, 203, 207, 210, 213, 216, 220, 223, 226, 229, 232, 235, 238, 241, 244, 247, 250, 253, 255};
 static uint32_t sn_log2(uint32_t x)
@@ -61,12 +61,12 @@ static uint32_t sn_log2(uint32_t x)
     while ((x >> (n + 1u)) != 0u)
         n++;
     f = ((x << 6) >> n) & 63u;                     /* the mantissa's top six bits */
-    return (n << 8) + SN_LOG2F[f];
+    return (n << 8) + (cr_res_ok ? SN_LOG2F[f] : (uint32_t)(f * 4u));
 }
 /* velocity = 1 + 126 (1 - t)^c at t = i / 64, c = 0.7 x 2^(0.2 k) for Options > Velocity Curve k = -3 .. +3 (the
  * table k + 3; fm1-ctl's Curve, x 2 at +5: here x 1.5 at +3): higher, you play harder to reach 127; lower, softer
  * playing reaches it. Generated: round(1 + 126 (1 - i / 64)^c) */
-static const uint8_t SN_CURVES[7][65] = {
+static const uint8_t SN_CURVES[7][65] AF_RES = {
     /* -3: 0.462 */ {127, 126, 125, 124, 123, 122, 121, 120, 119, 118, 117, 116, 115, 114, 113, 112, 111, 110, 109, 108, 107, 106, 105, 104, 102, 101, 100, 99, 98, 96, 95, 94, 92, 91, 90, 88, 87, 86, 84, 83, 81, 80, 78, 76, 75, 73, 71, 69, 67, 65, 63, 61, 59, 57, 54, 52, 49, 46, 43, 40, 36, 32, 26, 19, 1},
     /* -2: 0.531 */ {127, 126, 125, 124, 123, 122, 121, 119, 118, 117, 116, 115, 114, 113, 112, 110, 109, 108, 107, 106, 104, 103, 102, 100, 99, 98, 97, 95, 94, 92, 91, 90, 88, 87, 85, 84, 82, 81, 79, 78, 76, 74, 73, 71, 69, 67, 65, 63, 61, 59, 57, 55, 53, 51, 48, 46, 43, 40, 37, 34, 30, 26, 21, 15, 1},
     /* -1: 0.609 */ {127, 126, 125, 123, 122, 121, 120, 118, 117, 116, 115, 113, 112, 111, 109, 108, 107, 105, 104, 103, 101, 100, 98, 97, 96, 94, 93, 91, 90, 88, 87, 85, 84, 82, 80, 79, 77, 75, 74, 72, 70, 69, 67, 65, 63, 61, 59, 57, 55, 53, 51, 49, 46, 44, 42, 39, 36, 34, 31, 28, 24, 21, 16, 11, 1},
@@ -85,7 +85,8 @@ static uint8_t sn_velocity(uint32_t d)
         return 1;
     l = sn_log2(d - SN_DBASE);
     i = ((l - l0) * 64u + (l1 - l0) / 2u) / (l1 - l0);
-    return SN_CURVES[cr_touch_curve > 6u ? 3u : cr_touch_curve][i > 64u ? 64u : i];
+    return cr_res_ok ? SN_CURVES[cr_touch_curve > 6u ? 3u : cr_touch_curve][i > 64u ? 64u : i]
+                     : (uint8_t)(i >= 64u ? 127u : i * 2u + 1u);
 }
 
 static void sn_driven(volatile sn_key_t *k, uint32_t v)
@@ -152,7 +153,7 @@ static void cr_sense_sample(uint32_t key, uint32_t v, uint32_t driven)
  * once two probe readings of the press are in (the second comes ~3.3 ms after the first). Velocity alone, no
  * aftertouch (the probe cannot tell a lean: CTL-1 tried it on every key). */
 #define SN_P_HI 43u
-static const uint8_t SN_PROBE_CURVE[65] = {1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 8, 9, 10, 11, 12,
+static const uint8_t SN_PROBE_CURVE[65] AF_RES = {1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 8, 9, 10, 11, 12,
     13, 14, 16, 17, 18, 20, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 42, 44, 47, 50, 52, 55, 58, 61, 64, 67, 71, 74, 78,
     81, 85, 89, 92, 96, 100, 105, 109, 113, 118, 122, 127};
 typedef struct {
@@ -188,7 +189,7 @@ static void cr_sense_probe(uint32_t key, uint32_t v, uint32_t pressed)   /* the 
 static uint8_t sn_probe_velocity(uint32_t peak)
 {
     uint32_t i = peak * 64u / SN_P_HI;
-    return SN_PROBE_CURVE[i > 64u ? 64u : i];
+    return cr_res_ok ? SN_PROBE_CURVE[i > 64u ? 64u : i] : (uint8_t)(i >= 64u ? 127u : i * 2u + 1u);
 }
 /* main loop: the velocity of key k's press in progress, 0 while its landing is not known yet (the UI clears the landing
  * when it takes the velocity); a top key's from the probe's peak */

@@ -295,7 +295,10 @@ def marks(switches, src=None):
     identifier before a '(' after the marker, attributes left out; MIX_LOOP_FN(name, ..): the name it defines"""
     src = Path(src) if src else Path(__file__).resolve().parents[1] / "firmware" / "src"
     out = {s: [] for s in switches}
-    for f in sorted(src.glob("*.c")):
+    files = sorted(src.glob("*.c"))
+    if (src / "cr_op_dsp.h").is_file():
+        files.append(src / "cr_op_dsp.h")
+    for f in files:
         text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", f.read_text(), flags=re.S)
         text = re.sub(r"__attribute__\s*\(\((?:[^()]|\([^()]*\))*\)\)", " ", text)
         for m in MARK.finditer(text):

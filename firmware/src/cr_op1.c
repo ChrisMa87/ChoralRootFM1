@@ -276,13 +276,7 @@ static void cu_op_sync_dsp(void)
 
 static void cu_op_fx_clear_if(uint32_t eng)
 {
-    if (eng != cu_op.fx_eng) {
-#if CR_OP_DSP
-        fm1_irq_off();
-        op_dsp_fx_clear();
-        fm1_irq_on();
-#endif
-    }
+    (void)eng; /* Click-free fade-out -> clear -> fade-in handled inside op_dsp_block() */
 }
 
 static __attribute__((noinline)) void cu_op_msg2(const char *a, const char *b, uint8_t col)
@@ -430,12 +424,15 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
 #endif
 #if FELUCCA_QUAD
         if (e == ENGI_QUAD) {
-            cu_op_tset(P_E4, -24 + (v * 48) / 100, -26, 26);
+            if (ENGINES[ENGI_QUAD]->deep && ENGINES[ENGI_QUAD]->deep->set)
+                ENGINES[ENGI_QUAD]->deep->set(&trk[CR_PART_CHORD], 4u, 0u, 18 + (v * 109) / 100);
+            cu_op_tset(P_E4, -12 + (v * 24) / 100, -26, 26);
         } else
 #endif
 #if FELUCCA_GRAIN
         if (e == ENGI_GRAIN) {
-            cu_op_tset(P_E1, v127, 0, 127);
+            if (ENGINES[ENGI_GRAIN]->deep && ENGINES[ENGI_GRAIN]->deep->set)
+                ENGINES[ENGI_GRAIN]->deep->set(&trk[CR_PART_CHORD], 4u, 0u, 8 + (v * 119) / 100);
         } else
 #endif
 #if FELUCCA_CZ
@@ -477,7 +474,7 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
 #if FELUCCA_GRAIN
         if (e == ENGI_GRAIN) {
             cu_op_tset(P_E4, v127, 0, 127);
-            cu_op_tset(P_E2, 24 + (v * 96) / 100, 0, 127);
+            cu_op_tset(P_E5, 24 + (v * 96) / 100, 0, 127);
         } else
 #endif
 #if FELUCCA_QUAD
@@ -597,13 +594,19 @@ static void cu_op_env_set(uint32_t k, int32_t pct)
             dp->set(t, 8u, 1u, 1);
         return;
     }
-    if (e == ENGI_FM6 && dp && dp->set) {
-        uint32_t op;
+    if (e == ENGI_FM6) {
+        uint8_t v[FP_SIZE + 1u];
+        uint32_t alg, op;
+        memcpy(v, fm6_patch[CR_PART_CHORD], FP_SIZE);
+        alg = v[FP_ALG] & 31u;
         for (op = 0; op < 6u; op++) {
-            uint32_t mpg = 19u + op * 2u;
-            if (k == 2u) dp->set(t, mpg + 1u, 2u, (pct * 99) / 100);
-            else dp->set(t, mpg, k, 99 - (pct * (k == 3u ? 82 : 79)) / 100);
+            uint32_t b = (5u - op) * FP_OP;
+            if (!fm6_carrier(alg, op + 1u))
+                continue;
+            if (k == 2u) v[b + FP_L1 + 2u] = (uint8_t)((pct * 99) / 100);
+            else v[b + FP_R1 + k] = (uint8_t)(99 - (pct * (k == 3u ? 82 : 79)) / 100);
         }
+        fm6_put_patch(CR_PART_CHORD, v, 0);
         return;
     }
 #if FELUCCA_CZ
