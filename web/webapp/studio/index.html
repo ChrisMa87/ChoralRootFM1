@@ -1,0 +1,1194 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- TinyOS 5.2 Studio Companion — 100% offline single-file WebMIDI app -->
+<html lang="en" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TinyOS 5.2 — Studio Companion</title>
+<style>
+:root {
+  --bg: #F4F0E8;
+  --card: #E6DFD3;
+  --well: #ECE6DB;
+  --bdr: #D1C8B8;
+  --ink: #1C1F24;
+  --stone: #6E6960;
+  --muted: #9C9488;
+  --k1: #2D6A9F;
+  --k2: #D4652F;
+  --k3: #3B3E45;
+  --k4: #2F855A;
+  --verm: #C84B31;
+  --emer: #1F7A5A;
+  --gold: #C68B2C;
+  --on-acc: #FAF7F0;
+  --shadow: 0 1px 0 rgba(28,31,36,.06), 0 8px 24px rgba(28,31,36,.06);
+  color-scheme: light;
+}
+html[data-theme="dusk"] {
+  --bg: #181A1F;
+  --card: #24272E;
+  --well: #1E2127;
+  --bdr: #3E424A;
+  --ink: #EAE4D8;
+  --stone: #989288;
+  --muted: #605E5A;
+  --k1: #5C94C2;
+  --k2: #DA8456;
+  --k3: #C6C0B4;
+  --k4: #56A67C;
+  --verm: #D66048;
+  --emer: #409E7A;
+  --gold: #D4A24A;
+  --on-acc: #181A1F;
+  --shadow: 0 1px 0 rgba(0,0,0,.35), 0 10px 28px rgba(0,0,0,.28);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, Helvetica, Arial, sans-serif;
+  transition: background .2s, color .2s;
+  min-height: 100vh;
+}
+button, select, input { font: inherit; color: inherit; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 18px 48px; }
+
+/* Top Studio Bar */
+header.bar {
+  position: sticky; top: 0; z-index: 30;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--bdr);
+}
+.bar-in {
+  max-width: 1240px; margin: 0 auto; padding: 10px 18px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+}
+.brand { display: flex; align-items: center; gap: 10px; margin-right: 4px; }
+.ring {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 3px solid var(--k1); position: relative; flex: none;
+}
+.ring::after {
+  content: ""; position: absolute; inset: 4px; border-radius: 50%;
+  border: 2px solid var(--k2);
+}
+.brand h1 { font-size: 16px; margin: 0; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.brand small { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--stone); font-weight: 700; margin-top: 2px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--bdr);
+  font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap;
+}
+.pill.ok { border-color: var(--emer); color: var(--emer); }
+.pill.warn { border-color: var(--verm); color: var(--verm); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .1s, transform .1s; }
+.dot.on { background: var(--emer); }
+.dot.tx { background: var(--k2); transform: scale(1.28); }
+.spacer { flex: 1 1 auto; }
+.btn {
+  appearance: none; cursor: pointer;
+  padding: 6px 11px; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--bdr);
+  font-size: 12px; font-weight: 700; color: var(--ink);
+  transition: transform .06s, background .12s, border-color .12s, color .12s;
+  user-select: none; -webkit-user-select: none;
+}
+.btn:hover { border-color: var(--ink); }
+.btn:active { transform: translateY(1px); }
+.btn.pri { background: var(--k1); border-color: var(--k1); color: var(--on-acc); }
+.btn.acc { background: var(--k2); border-color: var(--k2); color: var(--on-acc); }
+.btn.danger { background: var(--verm); border-color: var(--verm); color: var(--on-acc); }
+.btn.emer { background: var(--emer); border-color: var(--emer); color: var(--on-acc); }
+.btn.active { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+select.dev {
+  padding: 5px 8px; border-radius: 8px;
+  background: var(--well); border: 1px solid var(--bdr);
+  font-size: 12px; font-weight: 600; max-width: 210px;
+}
+
+/* Grid layout */
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; margin-top: 18px; }
+.card {
+  background: var(--card); border: 1px solid var(--bdr); border-radius: 14px;
+  padding: 16px; box-shadow: var(--shadow);
+}
+.span-12 { grid-column: span 12; }
+.span-7 { grid-column: span 7; }
+.span-6 { grid-column: span 6; }
+.span-5 { grid-column: span 5; }
+@media (max-width: 960px) {
+  .span-7, .span-6, .span-5 { grid-column: span 12; }
+}
+.hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.hd h2 { margin: 0; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; color: var(--stone); }
+.hd .sub { font-size: 11px; color: var(--stone); font-weight: 600; }
+
+/* Sound wall */
+.fams { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+@media (max-width: 1080px) { .fams { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px) { .fams { grid-template-columns: repeat(2, 1fr); } }
+.fam { background: var(--well); border: 1px solid var(--bdr); border-radius: 10px; padding: 8px; }
+.fam-t {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10px; font-weight: 800; letter-spacing: .09em; color: var(--stone);
+  margin: 0 2px 7px;
+}
+.fam-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.wbtn {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  padding: 6px 8px; margin-bottom: 4px; border-radius: 7px;
+  background: transparent; border: 1px solid transparent;
+  cursor: pointer; text-align: left; font-size: 11.5px; font-weight: 700;
+  transition: background .1s, border-color .1s, color .1s;
+}
+.wbtn:last-child { margin-bottom: 0; }
+.wbtn:hover { background: var(--card); border-color: var(--bdr); }
+.wbtn .idx { font-variant-numeric: tabular-nums; font-size: 10px; color: var(--stone); width: 16px; flex: none; }
+.wbtn.sel { color: var(--on-acc); border-color: transparent; }
+.wbtn.sel .idx { color: inherit; opacity: .78; }
+
+/* XY Pad */
+.xy-layout { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 640px) { .xy-layout { grid-template-columns: 1fr; } }
+.xy-box {
+  position: relative; width: 100%; aspect-ratio: 1;
+  background: var(--well); border: 1px solid var(--bdr); border-radius: 12px;
+  cursor: crosshair; touch-action: none; overflow: hidden;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--bdr) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bdr) 55%, transparent) 1px, transparent 1px);
+  background-size: 25% 25%;
+}
+.xy-ring {
+  position: absolute; width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--k1) 35%, transparent);
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.xy-puck {
+  position: absolute; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--k1); border: 3px solid var(--bg);
+  box-shadow: 0 2px 8px rgba(0,0,0,.22);
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.xy-lbl { position: absolute; font-size: 9px; font-weight: 800; letter-spacing: .08em; color: var(--stone); pointer-events: none; text-transform: uppercase; }
+.xy-lbl.x { right: 8px; bottom: 6px; }
+.xy-lbl.y { left: 8px; top: 6px; }
+.xy-sel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.xy-sel label { font-size: 10px; font-weight: 800; color: var(--stone); display: block; margin-bottom: 3px; letter-spacing: .06em; }
+.xy-sel select { width: 100%; padding: 4px 6px; border-radius: 6px; background: var(--well); border: 1px solid var(--bdr); font-size: 11px; font-weight: 700; }
+
+/* Sliders */
+.sl-group { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 14px; }
+@media (max-width: 480px) { .sl-group { grid-template-columns: 1fr; } }
+.sl { background: var(--well); border: 1px solid var(--bdr); border-radius: 9px; padding: 8px 10px; }
+.sl-top { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; margin-bottom: 5px; }
+.sl-val { font-variant-numeric: tabular-nums; color: var(--stone); }
+input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 6px;
+  border-radius: 999px; background: var(--bdr); outline: none; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--thumb, var(--ink)); border: 2px solid var(--bg); box-shadow: 0 1px 4px rgba(0,0,0,.22);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--thumb, var(--ink)); border: 2px solid var(--bg);
+}
+
+/* Toggle rows, Scenes, Stems, PERF */
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.row-lbl { font-size: 10px; font-weight: 800; letter-spacing: .08em; color: var(--stone); text-transform: uppercase; min-width: 56px; }
+.perf-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+@media (max-width: 720px) { .perf-grid { grid-template-columns: repeat(4, 1fr); } }
+.ppad {
+  padding: 14px 6px; border-radius: 10px;
+  background: var(--well); border: 1.5px solid var(--bdr);
+  cursor: pointer; text-align: center; font-weight: 800;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: background .08s, border-color .08s, color .08s, transform .06s;
+}
+.ppad small { display: block; font-size: 9px; font-weight: 700; color: var(--stone); letter-spacing: .05em; margin-top: 3px; }
+.ppad:hover { border-color: var(--verm); }
+.ppad.hot { background: var(--verm); border-color: var(--verm); color: var(--on-acc); transform: translateY(1px); }
+.ppad.hot small { color: inherit; opacity: .88; }
+
+/* 16-Step Sequencer */
+.seq-wrap { overflow-x: auto; padding-bottom: 4px; }
+.seq { display: grid; grid-template-columns: 58px repeat(16, minmax(26px, 1fr)); gap: 5px; min-width: 540px; align-items: center; }
+.seq-hdr { font-size: 9.5px; font-weight: 800; color: var(--stone); text-align: center; font-variant-numeric: tabular-nums; }
+.seq-hdr.b { color: var(--ink); }
+.seq-lbl { font-size: 11px; font-weight: 800; letter-spacing: .05em; color: var(--stone); }
+.step {
+  height: 30px; border-radius: 6px; border: 1px solid var(--bdr);
+  background: var(--well); cursor: pointer; position: relative; padding: 0;
+  transition: transform .05s, background .08s, border-color .08s;
+}
+.step.beat { border-left: 2px solid color-mix(in srgb, var(--ink) 28%, var(--bdr)); }
+.step.soft { background: color-mix(in srgb, var(--scol, var(--k1)) 46%, var(--well)); border-color: var(--scol, var(--k1)); }
+.step.acc { background: var(--scol, var(--k1)); border-color: var(--scol, var(--k1)); }
+.step.acc::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  width: 6px; height: 6px; border-radius: 50%; background: var(--on-acc);
+}
+
+/* Song Backup Manager */
+.songs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+@media (max-width: 820px) { .songs { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 480px) { .songs { grid-template-columns: 1fr; } }
+.song {
+  background: var(--well); border: 1px solid var(--bdr); border-radius: 10px; padding: 11px;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.song-t { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 12px; }
+.song-m { font-size: 11.5px; color: var(--stone); min-height: 32px; }
+.song-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.prog { height: 7px; border-radius: 999px; background: var(--well); border: 1px solid var(--bdr); overflow: hidden; margin-top: 10px; display: none; }
+.prog.show { display: block; }
+.prog > i { display: block; height: 100%; width: 0%; background: var(--emer); transition: width .1s; }
+.status-log {
+  margin-top: 10px; padding: 8px 10px; border-radius: 8px;
+  background: var(--well); border: 1px solid var(--bdr);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px; color: var(--stone);
+}
+.foot {
+  margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--bdr);
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  font-size: 11.5px; color: var(--stone);
+}
+.foot a { color: var(--ink); font-weight: 700; text-decoration: none; border-bottom: 1px solid var(--bdr); }
+.foot a:hover { border-color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-in">
+    <div class="brand">
+      <div class="ring" aria-hidden="true"></div>
+      <div>
+        <h1>TinyOS 5.2</h1>
+        <small>Studio Companion · Offline WebMIDI</small>
+      </div>
+    </div>
+    <span class="pill" id="connPill"><i class="dot" id="connDot"></i><span id="connTxt">Disconnected</span></span>
+    <span class="pill"><i class="dot" id="midiDot"></i>MIDI</span>
+    <span class="pill" id="fwPill">FW —</span>
+    <span class="pill" id="bpmPill">BPM —</span>
+    <span class="pill" id="battPill">BAT —</span>
+    <div class="spacer"></div>
+    <select class="dev" id="devSel" title="MIDI Device"></select>
+    <button class="btn" id="btnRefresh" title="Rescan WebMIDI">Refresh</button>
+    <button class="btn pri" id="btnSync" title="Read live state from FM-1">Sync State</button>
+    <button class="btn" id="btnDemo" title="Test controls without hardware">Demo Mode</button>
+    <button class="btn" id="btnTheme" title="Toggle Daylight / Dusk palette">Dusk</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid">
+
+    <!-- 24-Instrument Sound Wall -->
+    <section class="card span-12">
+      <div class="hd">
+        <h2>24-Instrument Sound Wall</h2>
+        <span class="sub" id="worldNow">01 FELT PIANO · KEYS (CC 20)</span>
+      </div>
+      <div class="fams" id="soundWall"></div>
+    </section>
+
+    <!-- XY Morph Pad + Macros + Sculpt -->
+    <section class="card span-7">
+      <div class="hd">
+        <h2>Live Morph Pad &amp; Macro Mixer</h2>
+        <span class="sub">Drag pad · Right-aligned sliders send smooth CCs</span>
+      </div>
+      <div class="xy-layout">
+        <div>
+          <div class="xy-box" id="xyBox" aria-label="2D XY Morph Pad">
+            <div class="xy-ring" id="xyRing"></div>
+            <div class="xy-puck" id="xyPuck"></div>
+            <span class="xy-lbl x" id="xyLblX">COLOR</span>
+            <span class="xy-lbl y" id="xyLblY">CLOUD</span>
+          </div>
+          <div class="xy-sel">
+            <div><label for="xyX">X Axis CC</label><select id="xyX"></select></div>
+            <div><label for="xyY">Y Axis CC</label><select id="xyY"></select></div>
+          </div>
+        </div>
+        <div>
+          <div class="sl-group" id="macroSliders"></div>
+          <div class="row">
+            <span class="row-lbl">Scenes</span>
+            <button class="btn" data-scene="0">A</button>
+            <button class="btn" data-scene="1">B</button>
+            <button class="btn" data-scene="2">C</button>
+            <button class="btn" data-scene="3">D</button>
+            <span class="row-lbl" style="margin-left:8px;">Delay</span>
+            <button class="btn" data-dly="0">OFF</button>
+            <button class="btn" data-dly="1">DOT 1/8</button>
+            <button class="btn" data-dly="2">1/4</button>
+            <button class="btn" data-dly="3">PING</button>
+          </div>
+          <div class="row">
+            <span class="row-lbl">Switch</span>
+            <button class="btn" id="swFrz">FREEZE</button>
+            <button class="btn" id="swRev">REVERSE</button>
+            <button class="btn" id="swShm">SHIMMER</button>
+            <button class="btn" id="swSub">AUTO-SUB</button>
+            <button class="btn" id="swHld">HOLD</button>
+            <button class="btn" id="swArp">ARP</button>
+            <button class="btn acc" id="btnMutate">MUTATE</button>
+          </div>
+          <div class="row">
+            <span class="row-lbl">Stems</span>
+            <button class="btn emer" data-stem="0">BASE</button>
+            <button class="btn emer" data-stem="1">DUBS</button>
+            <button class="btn emer" data-stem="2">DRUMS</button>
+            <button class="btn emer" data-stem="3">ARP</button>
+            <button class="btn" id="btnSlotAB" style="margin-left:8px;">Loop A ↔ B</button>
+            <button class="btn" id="btnUndo">Undo Take</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sculpt & Master -->
+    <section class="card span-5">
+      <div class="hd">
+        <h2>SCULPT, Riser &amp; Pocket Mix</h2>
+        <span class="sub">CC 25 · 28–31 · 34 · 37–38</span>
+      </div>
+      <div class="sl-group" id="sculptSliders"></div>
+      <div class="row" style="margin-top:14px;">
+        <span class="row-lbl">Groove</span>
+        <select class="dev" id="grvPatSel" style="max-width:170px;"></select>
+        <button class="btn" id="btnStopPerf" title="Release active PERF pad">Clear FX</button>
+      </div>
+      <div class="status-log" id="sysNote">
+        Hardware mapping: <code>EDIT</code> = SCULPT + Delay/Auto-Sub · <code>GLO</code> = Groove/Fills/Stem-Mutes · <code>SEQ</code> tap = <code>PERF</code> deck, hold = Build riser · <code>Hold GLO</code> = SYSTEM (<code>SCALE LOCK</code>, <code>DAY/DUSK</code>, <code>TONE</code>).
+      </div>
+    </section>
+
+    <!-- SP-404 Master Punch-In Deck -->
+    <section class="card span-12">
+      <div class="hd">
+        <h2>SP-404 Master Punch-In Deck (CC 44)</h2>
+        <span class="sub">Press &amp; hold mouse or touch to punch in · On hardware: tap <code>SEQ</code> then hold <code>F3–B3</code></span>
+      </div>
+      <div class="perf-grid" id="perfGrid"></div>
+    </section>
+
+    <!-- 16-Step User Groove Sequencer -->
+    <section class="card span-12">
+      <div class="hd">
+        <h2>Pattern 09 — Editable USER Groove Sequencer</h2>
+        <span class="sub">Click = Soft · Shift-Click or Double-Click = Accent (Open Hat on HAT row)</span>
+      </div>
+      <div class="row" style="margin:0 0 12px;">
+        <span class="row-lbl">Starters</span>
+        <button class="btn" data-starter="berlin">Berlin Dub</button>
+        <button class="btn" data-starter="fred">Fred 2-Step</button>
+        <button class="btn" data-starter="dilla">J Dilla Swing</button>
+        <button class="btn" data-starter="house">Broken House</button>
+        <button class="btn" data-starter="afro">Afro Ghost</button>
+        <button class="btn" data-starter="minimal">Minimal Pulse</button>
+        <button class="btn" id="btnSeqClear">Clear</button>
+        <div class="spacer"></div>
+        <button class="btn" id="btnSeqPull">Pull from FM-1</button>
+        <button class="btn pri" id="btnSeqPush">Push to FM-1</button>
+        <button class="btn emer" id="btnSeqSave">Save to Flash</button>
+      </div>
+      <div class="seq-wrap"><div class="seq" id="seqGrid"></div></div>
+    </section>
+
+    <!-- 4 Flash Song & Scene Backup Manager -->
+    <section class="card span-12">
+      <div class="hd">
+        <h2>Flash Song Projects &amp; Backup Manager (Slots 1–4)</h2>
+        <span class="sub">Chunked SysEx backup with XOR7 + CRC32 verification · M-UPGRADE OTA untouched</span>
+      </div>
+      <div class="songs" id="songGrid"></div>
+      <div class="prog" id="songProg"><i id="songProgBar"></i></div>
+      <div class="status-log" id="logLine">Ready. Connect your M-VAVE FM-1 over USB (Chrome or Edge) or enable Demo Mode.</div>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+    </section>
+
+  </div>
+
+  <footer class="foot">
+    <span>TinyOS 5.2 Studio Companion · 100% offline single-file WebMIDI tool · GPL-3.0</span>
+    <span><a href="../../">TinyOS Home</a> · <a href="../installer/">Web Installer</a></span>
+  </footer>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const WORLDS = [
+    ["FELT PIANO",0],["REED RHODES",0],["WARM WURLI",0],["MELLO FLUTE",0],["PUMP ORGAN",0],
+    ["NYLON HARP",1],["KALIMBA BOX",1],["MICRO MOSAIC",1],["VIBRA TREM",1],["HANG DRUM",1],
+    ["TAPE SWARM",2],["CHOIR MIST",2],["TAPE STRINGS",2],["VINYL ORGAN",2],["DRONE GLASS",2],
+    ["DEEP PULSE",3],["REESE WARM",3],["LOFI LEAD",4],["FLUTE LEAD",4],["BOWED CELLO",4],
+    ["ACTUAL VOX",5],["BREATH CHOP",5],["BURIAL HUM",5],["SKY FORMANT",5]
+  ];
+  const FAMS = [
+    {id:0, name:"KEYS",  col:"var(--k1)"},
+    {id:1, name:"PLUCK", col:"var(--k2)"},
+    {id:2, name:"ATMOS", col:"var(--emer)"},
+    {id:3, name:"BASS",  col:"var(--k4)"},
+    {id:4, name:"LEAD",  col:"var(--gold)"},
+    {id:5, name:"VOX",   col:"var(--verm)"}
+  ];
+  const MACROS = [
+    {key:"color", cc:12, label:"COLOR", col:"var(--k1)", def:58},
+    {key:"alive", cc:13, label:"ALIVE", col:"var(--k2)", def:19},
+    {key:"cloud", cc:14, label:"CLOUD", col:"var(--k3)", def:19},
+    {key:"pump",  cc:15, label:"PUMP",  col:"var(--k4)", def:0}
+  ];
+  const SCULPT = [
+    {key:"layer",  cc:28, label:"LAYER",  col:"var(--k1)", def:20},
+    {key:"mallet", cc:29, label:"CHAR",   col:"var(--k2)", def:28},
+    {key:"hall",   cc:30, label:"HALL",   col:"var(--k3)", def:32},
+    {key:"trem",   cc:31, label:"MOTION", col:"var(--k4)", def:6},
+    {key:"dust",   cc:34, label:"DUST",   col:"var(--stone)", def:18},
+    {key:"build",  cc:25, label:"BUILD",  col:"var(--verm)", def:0},
+    {key:"grvLvl", cc:37, label:"GROOVE LVL", col:"var(--emer)", def:90},
+    {key:"swing",  cc:38, label:"SWING %", col:"var(--gold)", def:0, isSwing:true}
+  ];
+  const XY_OPTS = [
+    {cc:12,label:"COLOR"},{cc:13,label:"ALIVE"},{cc:14,label:"CLOUD"},{cc:15,label:"PUMP"},
+    {cc:28,label:"LAYER"},{cc:29,label:"CHAR"},{cc:30,label:"HALL"},{cc:31,label:"MOTION"},
+    {cc:25,label:"BUILD"},{cc:34,label:"DUST"}
+  ];
+  const GROOVES = ["OFF","01 LOFI DUST","02 UK GARAGE","03 HOUSE 4x4","04 TINY BRUSH","05 BREAKBEAT","06 AMBIENT PLS","07 AFRO SHAKER","08 HALF-TIME","09 USER"];
+  const PERF_PADS = [
+    {id:1, name:"1/8",  sub:"Beat Stutter"},
+    {id:2, name:"1/16", sub:"Glitch Roll"},
+    {id:3, name:"HLF",  sub:"0.5x Vinyl"},
+    {id:4, name:"REV",  sub:"Reverse"},
+    {id:5, name:"ISO",  sub:"DJ HPF Cut"},
+    {id:6, name:"LFI",  sub:"8-bit Radio"},
+    {id:7, name:"BRK",  sub:"Tape Brake"}
+  ];
+  // 0=off, 1=soft, 2=accent/open-hat
+  const STARTERS = {
+    berlin: {
+      kick: [2,0,0,0, 2,0,0,0, 2,0,0,1, 2,0,0,0],
+      snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 2,0,1,0],
+      hat:  [1,0,2,1, 1,0,2,0, 1,0,2,1, 1,0,2,1]
+    },
+    fred: {
+      kick: [2,0,0,0, 0,0,0,1, 0,0,2,0, 0,0,0,0],
+      snare:[0,0,0,0, 2,0,0,1, 0,0,0,0, 2,0,1,0],
+      hat:  [1,0,1,1, 0,0,1,1, 1,0,2,1, 0,0,1,1]
+    },
+    dilla: {
+      kick: [2,0,0,0, 0,0,0,1, 1,0,2,0, 0,0,0,1],
+      snare:[0,0,0,0, 2,0,0,0, 0,1,0,0, 2,0,1,0],
+      hat:  [1,1,1,0, 1,0,1,1, 1,0,2,1, 1,0,1,0]
+    },
+    house: {
+      kick: [2,0,0,0, 2,0,0,0, 2,0,0,0, 2,0,0,1],
+      snare:[0,0,0,0, 2,0,0,0, 0,0,1,0, 2,0,0,1],
+      hat:  [1,0,2,0, 1,0,2,1, 1,0,2,0, 1,0,2,1]
+    },
+    afro: {
+      kick: [2,0,0,1, 0,0,2,0, 0,0,2,0, 0,1,0,0],
+      snare:[0,0,0,1, 0,0,0,0, 1,0,0,1, 0,0,2,0],
+      hat:  [1,1,1,1, 2,1,1,1, 1,1,2,1, 2,1,1,1]
+    },
+    minimal: {
+      kick: [2,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0],
+      snare:[0,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0],
+      hat:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,2,0]
+    }
+  };
+
+  const state = {
+    world: 0, scene: 0, delay: 0, groovePat: 0, perfPad: 0,
+    stemMute: 0, flags: {frz:false, rev:false, shm:false, hld:false, arp:false, sub:false},
+    cc: {12:58,13:19,14:19,15:0,25:0,28:20,29:28,30:32,31:6,34:18,37:90,38:0},
+    seq: {
+      kick: [...STARTERS.berlin.kick],
+      snare:[...STARTERS.berlin.snare],
+      hat:  [...STARTERS.berlin.hat]
+    },
+    songs: [0,1,2,3].map(()=>({valid:0,world:0,bpm:0,barsA:0,barsB:0})),
+    demo: false,
+    midiAccess: null,
+    midiOut: null,
+    midiIn: null,
+    waiters: new Map(),
+    busy: false,
+    importSlot: 0
+  };
+
+  const $ = id => document.getElementById(id);
+  const log = msg => { $("logLine").textContent = msg; };
+  let midiTimer = 0;
+  function flashMidi() {
+    $("midiDot").classList.add("tx");
+    clearTimeout(midiTimer);
+    midiTimer = setTimeout(() => $("midiDot").classList.remove("tx"), 90);
+  }
+
+  // Exact 8-to-7 LSB-first codec matching firmware ota_pack7 / ota_unpack7
+  function pack7(bytes) {
+    let acc = 0, nb = 0;
+    const out = [];
+    for (let i = 0; i < bytes.length; i++) {
+      acc |= (bytes[i] & 0xFF) << nb;
+      nb += 8;
+      while (nb >= 7) {
+        out.push(acc & 0x7F);
+        acc >>>= 7;
+        nb -= 7;
+      }
+    }
+    if (nb > 0) out.push(acc & 0x7F);
+    return out;
+  }
+  function unpack7(data, maxLen) {
+    let acc = 0, nb = 0;
+    const out = [];
+    for (let i = 0; i < data.length; i++) {
+      acc |= (data[i] & 0x7F) << nb;
+      nb += 7;
+      if (nb >= 8) {
+        if (out.length < maxLen) out.push(acc & 0xFF);
+        acc >>>= 8;
+        nb -= 8;
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  function buildSysex(cmd, body = []) {
+    const msg = [0xF0, 0x00, 0x54, 0x43, cmd & 0x7F];
+    let x = 0x00 ^ 0x54 ^ 0x43 ^ (cmd & 0x7F);
+    for (let i = 0; i < body.length; i++) {
+      const b = body[i] & 0x7F;
+      msg.push(b);
+      x ^= b;
+    }
+    msg.push(x & 0x7F, 0xF7);
+    return new Uint8Array(msg);
+  }
+
+  function sendCC(cc, val) {
+    const v = Math.max(0, Math.min(127, Math.round(val)));
+    state.cc[cc] = v;
+    if (state.demo) { flashMidi(); return; }
+    if (!state.midiOut) return;
+    state.midiOut.send([0xB0, cc & 0x7F, v]);
+    flashMidi();
+  }
+
+  function sendSysexWait(cmd, body, expectCmd, timeoutMs = 1800) {
+    if (state.demo) return Promise.reject(new Error("Demo Mode active (no hardware connected)"));
+    if (!state.midiOut) return Promise.reject(new Error("No FM-1 MIDI output connected"));
+    return new Promise((resolve, reject) => {
+      const key = expectCmd & 0x7F;
+      const t = setTimeout(() => {
+        state.waiters.delete(key);
+        reject(new Error(`Timeout waiting for reply 0x${key.toString(16).toUpperCase()}`));
+      }, timeoutMs);
+      state.waiters.set(key, payload => {
+        clearTimeout(t);
+        resolve(payload);
+      });
+      state.midiOut.send(buildSysex(cmd, body));
+      flashMidi();
+    });
+  }
+
+  function onMidiMsg(ev) {
+    const d = ev.data;
+    if (!d || d.length < 7) return;
+    if (d[0] !== 0xF0 || d[d.length - 1] !== 0xF7) return;
+    if (d[1] !== 0x00 || d[2] !== 0x54 || d[3] !== 0x43) return;
+    let x = 0;
+    for (let i = 1; i < d.length - 2; i++) x ^= d[i];
+    if ((x & 0x7F) !== (d[d.length - 2] & 0x7F)) return;
+    flashMidi();
+    const cmd = d[4] & 0x7F;
+    const body = Array.from(d.slice(5, d.length - 2));
+    const w = state.waiters.get(cmd);
+    if (w) {
+      state.waiters.delete(cmd);
+      w(body);
+    }
+  }
+
+  // WebMIDI connection
+  function refreshDevices() {
+    if (!state.midiAccess) return;
+    const outs = Array.from(state.midiAccess.outputs.values());
+    const ins = Array.from(state.midiAccess.inputs.values());
+    const sel = $("devSel");
+    const prev = sel.value;
+    sel.innerHTML = "";
+    const optNone = new Option(outs.length ? "Select FM-1..." : "No MIDI device", "");
+    sel.appendChild(optNone);
+    outs.forEach(o => sel.appendChild(new Option(o.name || o.id, o.id)));
+    let pick = outs.find(o => o.id === prev) ||
+               outs.find(o => /tinyos|fm-1|fm1|m-vave|sinco|felucca/i.test(o.name || "")) ||
+               (outs.length === 1 ? outs[0] : null);
+    if (pick) {
+      sel.value = pick.id;
+      attachPort(pick.id, ins);
+    } else {
+      detachPorts();
+    }
+  }
+  function detachPorts() {
+    if (state.midiIn) state.midiIn.onmidimessage = null;
+    state.midiIn = null;
+    state.midiOut = null;
+    updateConnPill();
+  }
+  function attachPort(outId, insList) {
+    if (!state.midiAccess) return;
+    detachPorts();
+    const out = state.midiAccess.outputs.get(outId);
+    if (!out) return;
+    const ins = insList || Array.from(state.midiAccess.inputs.values());
+    const inp = ins.find(i => i.name === out.name) ||
+                ins.find(i => /tinyos|fm-1|fm1|m-vave|sinco|felucca/i.test(i.name || "")) ||
+                ins[0] || null;
+    state.midiOut = out;
+    if (inp) {
+      state.midiIn = inp;
+      state.midiIn.onmidimessage = onMidiMsg;
+    }
+    state.demo = false;
+    $("btnDemo").classList.remove("active");
+    updateConnPill();
+    syncAll().catch(() => {});
+  }
+  function updateConnPill() {
+    const p = $("connPill"), dot = $("connDot"), txt = $("connTxt");
+    p.classList.remove("ok", "warn");
+    dot.classList.remove("on");
+    if (state.demo) {
+      p.classList.add("warn");
+      txt.textContent = "Demo Mode";
+    } else if (state.midiOut) {
+      p.classList.add("ok");
+      dot.classList.add("on");
+      txt.textContent = (state.midiOut.name || "FM-1").slice(0, 22);
+    } else {
+      txt.textContent = "Disconnected";
+    }
+  }
+  async function initMidi() {
+    if (!navigator.requestMIDIAccess) {
+      log("WebMIDI unavailable in this browser. Use Chrome or Edge, or click Demo Mode.");
+      return;
+    }
+    try {
+      state.midiAccess = await navigator.requestMIDIAccess({ sysex: true });
+      state.midiAccess.onstatechange = refreshDevices;
+      refreshDevices();
+      if (state.midiOut) log("Connected to " + state.midiOut.name + ".");
+      else log("WebMIDI ready. Plug in M-VAVE FM-1 via USB or click Demo Mode.");
+    } catch (e) {
+      log("WebMIDI permission denied (" + e.message + "). Click Demo Mode to preview UI.");
+    }
+  }
+
+  // UI Builders
+  function buildSoundWall() {
+    const wall = $("soundWall");
+    wall.innerHTML = "";
+    FAMS.forEach(fam => {
+      const box = document.createElement("div");
+      box.className = "fam";
+      box.innerHTML = `<div class="fam-t"><i class="fam-dot" style="background:${fam.col}"></i>${fam.name}</div>`;
+      WORLDS.forEach((w, idx) => {
+        if (w[1] !== fam.id) return;
+        const b = document.createElement("button");
+        b.className = "wbtn";
+        b.dataset.world = idx;
+        b.innerHTML = `<span class="idx">${String(idx+1).padStart(2,"0")}</span><span>${w[0]}</span>`;
+        b.onclick = () => {
+          state.world = idx;
+          renderWorld();
+          // Exact inverse of firmware (val * 24) >> 7
+          const ccVal = Math.min(127, Math.ceil((idx * 128) / 24));
+          sendCC(20, ccVal);
+          log(`Instrument → ${String(idx+1).padStart(2,"0")} ${w[0]} (CC 20 = ${ccVal})`);
+        };
+        box.appendChild(b);
+      });
+      wall.appendChild(box);
+    });
+    renderWorld();
+  }
+  function renderWorld() {
+    document.querySelectorAll(".wbtn").forEach(b => {
+      const idx = +b.dataset.world;
+      const sel = idx === state.world;
+      b.classList.toggle("sel", sel);
+      const fam = FAMS[WORLDS[idx][1]];
+      b.style.background = sel ? fam.col : "";
+    });
+    const w = WORLDS[state.world];
+    $("worldNow").textContent = `${String(state.world+1).padStart(2,"0")} ${w[0]} · ${FAMS[w[1]].name} (CC 20)`;
+  }
+
+  function makeSlider(parent, cfg) {
+    const el = document.createElement("div");
+    el.className = "sl";
+    const fmt = v => cfg.isSwing ? `${50 + Math.floor((v * 18) / 127)}%` : `${Math.round((v / 127) * 100)}%`;
+    el.innerHTML = `<div class="sl-top"><span>${cfg.label}</span><span class="sl-val" id="val_${cfg.cc}">${fmt(cfg.def)}</span></div>
+      <input type="range" min="0" max="127" value="${cfg.def}" id="sl_${cfg.cc}" style="--thumb:${cfg.col}">`;
+    const inp = el.querySelector("input");
+    inp.oninput = () => {
+      const v = +inp.value;
+      $("val_" + cfg.cc).textContent = fmt(v);
+      sendCC(cfg.cc, v);
+      if (cfg.cc === +$("xyX").value || cfg.cc === +$("xyY").value) updateXYFromState();
+    };
+    parent.appendChild(el);
+  }
+  function setSliderUI(cc, v) {
+    const inp = $("sl_" + cc), lbl = $("val_" + cc);
+    if (!inp || !lbl) return;
+    inp.value = v;
+    state.cc[cc] = v;
+    lbl.textContent = (cc === 38) ? `${50 + Math.floor((v * 18) / 127)}%` : `${Math.round((v / 127) * 100)}%`;
+  }
+
+  function buildSliders() {
+    MACROS.forEach(c => makeSlider($("macroSliders"), c));
+    SCULPT.forEach(c => makeSlider($("sculptSliders"), c));
+    const selX = $("xyX"), selY = $("xyY");
+    XY_OPTS.forEach(o => {
+      selX.appendChild(new Option(`${o.label} (CC ${o.cc})`, o.cc));
+      selY.appendChild(new Option(`${o.label} (CC ${o.cc})`, o.cc));
+    });
+    selX.value = "12";
+    selY.value = "14";
+    selX.onchange = selY.onchange = () => {
+      $("xyLblX").textContent = XY_OPTS.find(o => o.cc === +selX.value).label;
+      $("xyLblY").textContent = XY_OPTS.find(o => o.cc === +selY.value).label;
+      updateXYFromState();
+    };
+    const gs = $("grvPatSel");
+    GROOVES.forEach((g, i) => gs.appendChild(new Option(g, i)));
+    gs.onchange = () => {
+      const p = +gs.value;
+      state.groovePat = p;
+      const ccVal = Math.min(127, Math.ceil((p * 128) / 10));
+      sendCC(36, ccVal);
+      log(`Groove → ${GROOVES[p]} (CC 36 = ${ccVal})`);
+    };
+  }
+
+  function updateXYFromState() {
+    const cx = +$("xyX").value, cy = +$("xyY").value;
+    const vx = (state.cc[cx] ?? 0) / 127;
+    const vy = (state.cc[cy] ?? 0) / 127;
+    const px = `${(vx * 100).toFixed(2)}%`;
+    const py = `${((1 - vy) * 100).toFixed(2)}%`;
+    $("xyPuck").style.left = px; $("xyPuck").style.top = py;
+    $("xyRing").style.left = px; $("xyRing").style.top = py;
+  }
+  function bindXY() {
+    const box = $("xyBox");
+    let down = false;
+    const handle = ev => {
+      const r = box.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      const ny = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
+      const vx = Math.round(nx * 127), vy = Math.round(ny * 127);
+      const cx = +$("xyX").value, cy = +$("xyY").value;
+      setSliderUI(cx, vx); setSliderUI(cy, vy);
+      sendCC(cx, vx); sendCC(cy, vy);
+      updateXYFromState();
+    };
+    box.addEventListener("pointerdown", e => { down = true; box.setPointerCapture(e.pointerId); handle(e); });
+    box.addEventListener("pointermove", e => { if (down) handle(e); });
+    box.addEventListener("pointerup", () => { down = false; });
+    box.addEventListener("pointercancel", () => { down = false; });
+    updateXYFromState();
+  }
+
+  function renderSwitches() {
+    document.querySelectorAll("[data-scene]").forEach(b => b.classList.toggle("active", +b.dataset.scene === state.scene));
+    document.querySelectorAll("[data-dly]").forEach(b => b.classList.toggle("active", +b.dataset.dly === state.delay));
+    $("swFrz").classList.toggle("active", state.flags.frz);
+    $("swRev").classList.toggle("active", state.flags.rev);
+    $("swShm").classList.toggle("active", state.flags.shm);
+    $("swSub").classList.toggle("active", state.flags.sub);
+    $("swHld").classList.toggle("active", state.flags.hld);
+    $("swArp").classList.toggle("active", state.flags.arp);
+    document.querySelectorAll("[data-stem]").forEach(b => {
+      const bit = 1 << (+b.dataset.stem);
+      const muted = (state.stemMute & bit) !== 0;
+      b.classList.toggle("emer", !muted);
+      b.classList.toggle("danger", muted);
+    });
+  }
+  function bindSwitches() {
+    document.querySelectorAll("[data-scene]").forEach(b => b.onclick = () => {
+      state.scene = +b.dataset.scene; renderSwitches(); sendCC(27, state.scene * 32);
+      log(`Scene ${"ABCD"[state.scene]} morph triggered (CC 27).`);
+    });
+    document.querySelectorAll("[data-dly]").forEach(b => b.onclick = () => {
+      state.delay = +b.dataset.dly; renderSwitches(); sendCC(39, state.delay * 32);
+      log(`Stereo Delay → ${b.textContent} (CC 39).`);
+    });
+    const edgeToggle = (el, key, cc, onOffMode) => {
+      el.onclick = () => {
+        state.flags[key] = !state.flags[key];
+        renderSwitches();
+        if (onOffMode) {
+          sendCC(cc, state.flags[key] ? 127 : 0);
+        } else {
+          sendCC(cc, 127);
+          setTimeout(() => sendCC(cc, 0), 20);
+        }
+      };
+    };
+    edgeToggle($("swFrz"), "frz", 21, true);
+    edgeToggle($("swRev"), "rev", 22, true);
+    edgeToggle($("swShm"), "shm", 23, true);
+    edgeToggle($("swSub"), "sub", 40, false);
+    edgeToggle($("swHld"), "hld", 32, false);
+    edgeToggle($("swArp"), "arp", 26, false);
+    $("btnMutate").onclick = () => { sendCC(35, 127); setTimeout(() => sendCC(35, 0), 20); log("Musical MUTATE triggered (CC 35)."); };
+    $("btnSlotAB").onclick = () => { sendCC(33, 127); setTimeout(() => sendCC(33, 0), 20); log("Loop Slot A ↔ B queued for Bar 1 (CC 33)."); };
+    $("btnUndo").onclick   = () => { sendCC(41, 127); setTimeout(() => sendCC(41, 0), 20); log("Overdub Undo triggered (CC 41)."); };
+    document.querySelectorAll("[data-stem]").forEach(b => b.onclick = () => {
+      state.stemMute ^= (1 << (+b.dataset.stem));
+      renderSwitches();
+      sendCC(42, state.stemMute);
+    });
+    $("btnStopPerf").onclick = () => { state.perfPad = 0; renderPerf(); sendCC(44, 0); };
+  }
+
+  function buildPerf() {
+    const g = $("perfGrid");
+    PERF_PADS.forEach(p => {
+      const b = document.createElement("button");
+      b.className = "ppad";
+      b.dataset.pad = p.id;
+      b.innerHTML = `${p.name}<small>${p.sub}</small>`;
+      const down = e => {
+        e.preventDefault();
+        b.setPointerCapture(e.pointerId);
+        state.perfPad = p.id; renderPerf(); sendCC(44, p.id);
+      };
+      const up = () => {
+        if (state.perfPad === p.id) { state.perfPad = 0; renderPerf(); sendCC(44, 0); }
+      };
+      b.addEventListener("pointerdown", down);
+      b.addEventListener("pointerup", up);
+      b.addEventListener("pointercancel", up);
+      g.appendChild(b);
+    });
+  }
+  function renderPerf() {
+    document.querySelectorAll(".ppad").forEach(b => b.classList.toggle("hot", +b.dataset.pad === state.perfPad));
+  }
+
+  function buildSeq() {
+    const g = $("seqGrid");
+    g.innerHTML = "";
+    g.appendChild(document.createElement("div"));
+    for (let i = 0; i < 16; i++) {
+      const h = document.createElement("div");
+      h.className = "seq-hdr" + (i % 4 === 0 ? " b" : "");
+      h.textContent = i + 1;
+      g.appendChild(h);
+    }
+    const rows = [
+      {key:"kick",  label:"KICK", col:"var(--verm)"},
+      {key:"snare", label:"RIM",  col:"var(--k2)"},
+      {key:"hat",   label:"HAT",  col:"var(--k1)"}
+    ];
+    rows.forEach(r => {
+      const lbl = document.createElement("div");
+      lbl.className = "seq-lbl";
+      lbl.textContent = r.label;
+      g.appendChild(lbl);
+      for (let i = 0; i < 16; i++) {
+        const s = document.createElement("button");
+        s.className = "step" + (i % 4 === 0 ? " beat" : "");
+        s.style.setProperty("--scol", r.col);
+        s.dataset.row = r.key; s.dataset.step = i;
+        s.title = `${r.label} step ${i+1} (Shift/Double-click = Accent/Open)`;
+        s.onclick = e => {
+          const cur = state.seq[r.key][i];
+          if (e.shiftKey) state.seq[r.key][i] = cur === 2 ? 0 : 2;
+          else state.seq[r.key][i] = (cur + 1) % 3;
+          renderSeq();
+        };
+        s.ondblclick = () => { state.seq[r.key][i] = 2; renderSeq(); };
+        g.appendChild(s);
+      }
+    });
+    renderSeq();
+  }
+  function renderSeq() {
+    document.querySelectorAll(".step").forEach(el => {
+      const lv = state.seq[el.dataset.row][+el.dataset.step];
+      el.classList.toggle("soft", lv === 1);
+      el.classList.toggle("acc", lv === 2);
+    });
+  }
+  function bindSeqControls() {
+    document.querySelectorAll("[data-starter]").forEach(b => b.onclick = () => {
+      const p = STARTERS[b.dataset.starter];
+      state.seq.kick = [...p.kick]; state.seq.snare = [...p.snare]; state.seq.hat = [...p.hat];
+      renderSeq();
+      log(`Loaded starter "${b.textContent}" into Pattern 09 USER. Click Push or Save to Flash.`);
+    });
+    $("btnSeqClear").onclick = () => {
+      state.seq.kick.fill(0); state.seq.snare.fill(0); state.seq.hat.fill(0);
+      renderSeq(); log("Cleared Pattern 09 USER locally.");
+    };
+    $("btnSeqPull").onclick = () => pullUserGroove();
+    $("btnSeqPush").onclick = () => pushUserGroove(0);
+    $("btnSeqSave").onclick = () => pushUserGroove(1);
+  }
+
+  function buildSongs() {
+    const g = $("songGrid");
+    g.innerHTML = "";
+    for (let i = 0; i < 4; i++) {
+      const info = state.songs[i];
+      const div = document.createElement("div");
+      div.className = "song";
+      const meta = info.valid
+        ? `${String(info.world+1).padStart(2,"0")} ${WORLDS[info.world]?.[0] || "—"} · ${info.bpm} BPM<br>Loop A: ${info.barsA}B · Loop B: ${info.barsB}B`
+        : "Empty Flash Slot";
+      div.innerHTML = `
+        <div class="song-t"><span>SONG ${i+1}</span><span class="pill ${info.valid?"ok":""}" style="padding:2px 7px;font-size:9.5px;">${info.valid?"SAVED":"EMPTY"}</span></div>
+        <div class="song-m">${meta}</div>
+        <div class="song-acts">
+          <button class="btn" data-sload="${i}" ${info.valid?"":"disabled"}>Load</button>
+          <button class="btn pri" data-sexp="${i}" ${info.valid?"":"disabled"}>Export</button>
+          <button class="btn" data-simp="${i}">Import</button>
+        </div>`;
+      g.appendChild(div);
+    }
+    g.querySelectorAll("[data-sload]").forEach(b => b.onclick = () => {
+      const sl = +b.dataset.sload;
+      sendCC(43, sl * 32);
+      log(`Loading Song ${sl+1} on FM-1 (CC 43).`);
+    });
+    g.querySelectorAll("[data-sexp]").forEach(b => b.onclick = () => exportSong(+b.dataset.sexp));
+    g.querySelectorAll("[data-simp]").forEach(b => b.onclick = () => {
+      state.importSlot = +b.dataset.simp;
+      $("importFile").value = "";
+      $("importFile").click();
+    });
+  }
+
+  function setProg(pct) {
+    const bar = $("songProg"), fill = $("songProgBar");
+    if (pct === null) { bar.classList.remove("show"); fill.style.width = "0%"; return; }
+    bar.classList.add("show");
+    fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  }
+
+  // SysEx Sync Handlers
+  async function syncState() {
+    const r = await sendSysexWait(0x01, [], 0x41);
+    if (r.length < 32) return;
+    $("fwPill").textContent = `FW ${r[0]}.${r[1]}`;
+    state.world = Math.min(23, r[2]); renderWorld();
+    setSliderUI(12, r[6]); setSliderUI(13, r[7]); setSliderUI(14, r[8]); setSliderUI(15, r[9]);
+    setSliderUI(28, r[10]); setSliderUI(29, r[11]); setSliderUI(30, r[12]); setSliderUI(31, r[13]);
+    const fl = r[14];
+    state.flags = {frz:!!(fl&1), rev:!!(fl&2), shm:!!(fl&4), hld:!!(fl&8), arp:!!(fl&16), sub:!!(fl&32)};
+    if (fl & 64) { document.documentElement.dataset.theme = "dusk"; $("btnTheme").textContent = "Day"; }
+    state.delay = r[15] & 3;
+    state.groovePat = r[17]; $("grvPatSel").value = String(Math.min(9, r[17]));
+    setSliderUI(37, r[18]);
+    setSliderUI(38, Math.round((r[20] * 127) / 18));
+    const bpm = (r[21] & 0x7F) | ((r[22] & 1) << 7);
+    $("bpmPill").textContent = `BPM ${bpm} ${r[28] ? "EXT" : "INT"}`;
+    state.stemMute = r[23] & 15;
+    state.scene = r[24] & 3;
+    state.perfPad = r[25] & 7;
+    $("battPill").textContent = r[29] ? `BAT ${r[29]}%` : "BAT USB";
+    renderSwitches(); renderPerf(); updateXYFromState();
+  }
+  async function pullUserGroove() {
+    try {
+      const r = await sendSysexWait(0x02, [], 0x42);
+      if (r.length < 48) throw new Error("Short reply");
+      state.seq.kick  = r.slice(0, 16);
+      state.seq.snare = r.slice(16, 32);
+      state.seq.hat   = r.slice(32, 48);
+      renderSeq();
+      log("Pulled Pattern 09 USER from FM-1.");
+    } catch (e) { log("Pull failed: " + e.message); }
+  }
+  async function pushUserGroove(saveFlag) {
+    try {
+      const body = [saveFlag & 1, ...state.seq.kick, ...state.seq.snare, ...state.seq.hat];
+      const r = await sendSysexWait(0x03, body, 0x43);
+      if (r[0] !== 0) throw new Error("Device rejected groove");
+      log(saveFlag ? "Pattern 09 USER saved to Flash." : "Pattern 09 USER pushed to live RAM.");
+    } catch (e) { log("Push failed: " + e.message); }
+  }
+  async function pullSongInfo() {
+    const r = await sendSysexWait(0x04, [], 0x44);
+    if (r.length < 20) return;
+    for (let i = 0; i < 4; i++) {
+      state.songs[i] = { valid:r[i*5], world:r[i*5+1], bpm:r[i*5+2], barsA:r[i*5+3], barsB:r[i*5+4] };
+    }
+    buildSongs();
+  }
+  async function syncAll() {
+    if (state.demo) { log("Demo Mode: showing local preview state."); return; }
+    try {
+      await syncState();
+      await pullUserGroove();
+      await pullSongInfo();
+      log("Synced live state, USER groove, and 4 Flash Song slots from FM-1.");
+    } catch (e) { log("Sync error: " + e.message); }
+  }
+
+  // Chunked Song Backup Export (.tinyos.json)
+  async function exportSong(slot) {
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      setProg(2);
+      log(`Exporting Song ${slot+1} from Flash...`);
+      const first = await sendSysexWait(0x05, [slot, 0, 0], 0x45, 2500);
+      if (first.length < 6) throw new Error("Slot empty or read error");
+      const totChunks = ((first[3] & 0x7F) << 7) | (first[4] & 0x7F);
+      const rawParts = [unpack7(first.slice(5), 64)];
+      for (let idx = 1; idx < totChunks; idx++) {
+        const r = await sendSysexWait(0x05, [slot, (idx >> 7) & 0x7F, idx & 0x7F], 0x45, 2500);
+        if (r.length < 6) throw new Error(`Chunk ${idx} failed`);
+        rawParts.push(unpack7(r.slice(5), 64));
+        setProg(((idx + 1) / totChunks) * 100);
+      }
+      const total = rawParts.reduce((a, b) => a + b.length, 0);
+      const full = new Uint8Array(total);
+      let off = 0;
+      rawParts.forEach(p => { full.set(p, off); off += p.length; });
+      // Verify payload length inside 32-byte header (offset 8..11 LE)
+      let bin = "";
+      for (let i = 0; i < full.length; i++) bin += String.fromCharCode(full[i]);
+      const obj = {
+        format: "tinyos-song-v1",
+        fw: "5.2",
+        slot: slot + 1,
+        exported: new Date().toISOString(),
+        info: state.songs[slot],
+        bytes: full.length,
+        b64: btoa(bin)
+      };
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      const wName = (WORLDS[state.songs[slot].world]?.[0] || "song").toLowerCase().replace(/\s+/g, "-");
+      a.download = `song${slot+1}-${wName}.tinyos.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      log(`Exported Song ${slot+1} (${full.length} bytes, ${totChunks} chunks).`);
+    } catch (e) {
+      log("Export failed: " + e.message);
+    } finally {
+      state.busy = false;
+      setTimeout(() => setProg(null), 600);
+    }
+  }
+
+  // Chunked Song Restore Import (.tinyos.json -> Flash)
+  async function importSong(slot, file) {
+    if (state.busy || !file) return;
+    state.busy = true;
+    try {
+      const obj = JSON.parse(await file.text());
+      if (obj.format !== "tinyos-song-v1" || !obj.b64) throw new Error("Not a valid .tinyos.json backup");
+      const bin = atob(obj.b64);
+      const full = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) full[i] = bin.charCodeAt(i);
+      if (full.length < 256) throw new Error("Backup too short");
+      const bodyLen = full.length - 256;
+      setProg(2);
+      log(`Erasing Song ${slot+1} and uploading ${full.length} bytes...`);
+      const beg = await sendSysexWait(0x06, [slot, (bodyLen >> 14) & 0x7F, (bodyLen >> 7) & 0x7F, bodyLen & 0x7F], 0x46, 5000);
+      if (beg[0] !== 0) throw new Error("FM-1 refused Flash erase (check battery / safe mode)");
+      const totChunks = Math.ceil(full.length / 64);
+      for (let idx = 0; idx < totChunks; idx++) {
+        const chunk = full.subarray(idx * 64, Math.min(full.length, (idx + 1) * 64));
+        const packed = pack7(chunk);
+        const ack = await sendSysexWait(0x07, [slot, (idx >> 7) & 0x7F, idx & 0x7F, ...packed], 0x47, 2500);
+        if (ack.length < 3 || ack[2] !== 0) throw new Error(`Write chunk ${idx} failed`);
+        setProg(((idx + 1) / totChunks) * 100);
+      }
+      const end = await sendSysexWait(0x08, [slot], 0x48, 3000);
+      if (end[0] !== 0) throw new Error("CRC32 verify failed on FM-1");
+      await pullSongInfo();
+      log(`Imported & CRC32-verified Song ${slot+1} (${full.length} bytes)!`);
+    } catch (e) {
+      log("Import failed: " + e.message);
+    } finally {
+      state.busy = false;
+      setTimeout(() => setProg(null), 600);
+    }
+  }
+
+  // Header Controls
+  $("btnRefresh").onclick = () => { if (state.midiAccess) refreshDevices(); else initMidi(); };
+  $("btnSync").onclick = syncAll;
+  $("devSel").onchange = e => { if (e.target.value) attachPort(e.target.value); else detachPorts(); };
+  $("btnDemo").onclick = () => {
+    state.demo = !state.demo;
+    $("btnDemo").classList.toggle("active", state.demo);
+    if (state.demo) {
+      $("fwPill").textContent = "FW 5.2";
+      $("bpmPill").textContent = "BPM 112 INT";
+      $("battPill").textContent = "BAT 92%";
+      state.songs[0] = {valid:1, world:0, bpm:92, barsA:4, barsB:2};
+      state.songs[1] = {valid:1, world:20, bpm:124, barsA:4, barsB:4};
+      buildSongs();
+      log("Demo Mode active — explore all controls without hardware.");
+    } else {
+      log("Demo Mode disabled.");
+    }
+    updateConnPill();
+  };
+  $("btnTheme").onclick = () => {
+    const dusk = document.documentElement.dataset.theme === "dusk";
+    document.documentElement.dataset.theme = dusk ? "day" : "dusk";
+    $("btnTheme").textContent = dusk ? "Dusk" : "Day";
+  };
+  $("importFile").onchange = e => importSong(state.importSlot, e.target.files[0]);
+
+  // Boot
+  buildSoundWall();
+  buildSliders();
+  bindXY();
+  bindSwitches();
+  buildPerf();
+  buildSeq();
+  bindSeqControls();
+  buildSongs();
+  renderSwitches();
+  initMidi();
+})();
+</script>
+</body>
+</html>

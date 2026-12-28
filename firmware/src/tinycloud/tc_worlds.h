@@ -17,7 +17,7 @@
 #define TC_FDN_N        3072u
 
 enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3, TC_PLAY_COUNT = 4 };
-enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2, TC_VIEW_GROOVE = 3 };
+enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2, TC_VIEW_GROOVE = 3, TC_VIEW_PERF = 4 };
 enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
 /* 6 Fixed-Point DSP Topologies */
@@ -416,6 +416,8 @@ typedef struct {
     volatile uint8_t delay_mode;   /* 0=OFF, 1=DOT 1/8, 2=1/4, 3=PING */
     volatile uint8_t auto_sub;     /* 0=OFF, 1=-1 OCT mono sub in TRIAD/WIDE */
     volatile uint8_t stem_mute;    /* bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP */
+    volatile uint8_t perf_pad;     /* 0=OFF, 1..7 SP-404 master punch-in FX pad */
+    volatile int16_t audio_rms_q15;/* live smoothed master RMS for Living Aura */
     volatile uint8_t song_slot;    /* 0..3 selected Flash song project */
     volatile uint8_t cc_song_req;  /* 0=none, 1..4 load song request from CC 43 */
     volatile int32_t batt_raw;     /* slow IIR battery ADC reading (0 = unknown) */
@@ -548,7 +550,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433531u /* "TC51" */
+#define TC_PERSIST_MAGIC 0x54433532u /* "TC52" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -567,6 +569,9 @@ typedef struct {
     uint8_t groove_fill, scale_lock;
     uint8_t theme_dusk, master_tone;
     uint8_t delay_mode, auto_sub;
+    uint8_t user_kick[16];
+    uint8_t user_snare[16];
+    uint8_t user_hat[16];
     tc_scene_t scenes[4];
 } tc_persist_t;
 

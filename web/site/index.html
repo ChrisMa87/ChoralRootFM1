@@ -1,13 +1,13 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- Landing page for TinyOS 4.2 on the M-VAVE FM-1. web/make_site.py fills:
+<!-- Landing page for TinyOS 5.2 on the M-VAVE FM-1. web/make_site.py fills:
      {{VERSION}} {{PKG}} {{PKG_URL}} {{PRODUCT}} {{NEWS}} {{LAYOUT}} {{SMK}}. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TinyOS 5.1 — M-VAVE FM-1</title>
-<meta name="description" content="TinyOS 5.1: 24 Instruments (incl. Vocal Chop), Dotted-1/8 Delay, Auto-Sub, Overdub-Undo, Live Stem-Mutes &amp; 4 Flash Song Projects for the M-VAVE FM-1. Version {{VERSION}}, GPL-3.0.">
+<title>TinyOS 5.2 — M-VAVE FM-1</title>
+<meta name="description" content="TinyOS 5.2: Boutique Performance &amp; Studio Machine — 24 Instruments (incl. 3-Formant Vocal Chop), Analog Dotted-1/8 Delay, Auto-Sub, SP-404 7-Pad PERF Deck, Overdub-Undo, Live Stem-Mutes, 4 Flash Songs &amp; Offline WebMIDI Studio Companion. Version {{VERSION}}, GPL-3.0.">
 <meta name="theme-color" content="#F4F0E8">
 <link rel="preload" href="InterTight.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
@@ -16,8 +16,8 @@
 
 <header class="title">
   <div class="wrap">
-    <h1><span>TinyOS</span> <span>5.1</span></h1>
-    <p class="lede">Travel &amp; Live Studio for the M-VAVE FM-1 — 24 Boutique Instruments (incl. Vocal Chop), Dotted-1/8 Delay, Auto-Sub, Overdub-Undo, Stem-Mutes &amp; 4 Flash Song Projects.</p>
+    <h1><span>TinyOS</span> <span>5.2</span></h1>
+    <p class="lede">Boutique Performance &amp; Studio Machine for the M-VAVE FM-1 — 24 Instruments, Analog Dotted-1/8 Delay, SP-404 PERF Deck, Editable Groove, 4 Flash Songs &amp; Offline WebMIDI Studio Companion.</p>
     <p class="ver">Version {{VERSION}}: <a href="#new">what is new</a>. GPL-3.0.</p>
   </div>
   <div class="stripes" aria-hidden="true"><i class="s-red"></i><i class="s-orange"></i><i class="s-cream"></i></div>
@@ -40,6 +40,10 @@
         <a class="btn b-cream" href="{{PKG_URL}}" download>Download <span class="pkg">{{PKG}}</span></a>
         <p class="note">For the command-line installer:<br><code class="cmd">python3 tools/fm1_install.py <span class="nw">{{PKG}}</span></code></p>
       </div>
+      <div class="cell cell-wide">
+        <a class="btn b-orange" href="webapp/studio/">Open Studio Companion</a>
+        <p class="note">100% offline WebMIDI control surface: 24-instrument wall, XY morph pad, SP-404 PERF pads, 16-step USER groove editor &amp; Song backup/restore.</p>
+      </div>
       <div class="cell">
         <a class="btn b-blue" href="https://github.com/ChrisMa87/ChoralRootFM1/tree/feat/tinyos-5-studio">Source Code</a>
         <p class="note">GPL-3.0 open-source firmware built for dual-core fixed-point DSP on the JieLi AC791N / WL82.</p>
@@ -54,7 +58,7 @@
     <p>The installer communicates with your FM-1 over Web MIDI and updates safely to {{PRODUCT}}. Charge the battery first and connect the FM-1 directly to your computer.</p>
     <nav class="toc" aria-label="Sections">
       <a href="#controls">Controls</a>
-      <a href="#instruments">20 Instruments</a>
+      <a href="#instruments">24 Instruments</a>
       <a href="#groove">Pocket Groove</a>
       <a href="#midi">MIDI &amp; Sync</a>
       <a href="#recovery">Recovery</a>
@@ -94,12 +98,12 @@
             <tr><td><code>ENV</code></td><td>SHIMMER toggle</td><td>In Hold GLO: LOOP MULTI/FOLLOW</td></tr>
             <tr><td><code>LFO</code></td><td>Momentary TAPE STOP</td><td>—</td></tr>
             <tr><td><code>ARP</code></td><td>Arp On/Off</td><td>Cycle ROLL/BROKEN/PULSE/DRIFT/EUCLID</td></tr>
-            <tr><td><code>SEQ</code></td><td>Momentary BUILD riser</td><td>—</td></tr>
+            <tr><td><code>SEQ</code></td><td>Toggle <code>PERF</code> 7-pad FX deck</td><td>Momentary <code>BUILD</code> riser</td></tr>
             <tr><td><code>PLAY</code></td><td>Play / Stop Loop + Beat</td><td>Switch Loop Slot A &harr; B (Bar 1)</td></tr>
             <tr><td><code>REC</code></td><td>Record / Overdub Loop</td><td>1&times; Undo Take / 2&times; Clear Slot</td></tr>
             <tr><td><code>EDIT</code></td><td>SCULPT (DLY + AUTO-SUB)</td><td>Musical MUTATE</td></tr>
             <tr><td><code>SAVE</code></td><td>SCENES A–D + Song 1–4</td><td>Save Song + Scenes to Flash</td></tr>
-            <tr><td><code>GLO</code></td><td>GROOVE + Stem-Mutes (FX/SEL/ENV/LFO)</td><td>SYSTEM card</td></tr>
+            <tr><td><code>GLO</code></td><td>GROOVE + Fills + Stem-Mutes</td><td>SYSTEM (SCALE LOCK, THEME, TONE)</td></tr>
             <tr><td><code>HOME</code></td><td>Close overlay / Reset World</td><td>—</td></tr>
             <tr><td><code>OCT- / OCT+</code></td><td>Octave &minus;2..+2</td><td>Both together: Smart Chord-HOLD</td></tr>
           </tbody>
@@ -111,8 +115,8 @@
 
 <section class="sounds" aria-labelledby="instruments">
   <div class="wrap">
-    <h2 id="instruments">20 Curated Studio Instruments</h2>
-    <p class="intro">Five dedicated fixed-point DSP topologies (Karplus-Strong, Tine EP, Morphing Wavetable, PolyBLEP Analog, 4-Mode Mallet) with calibrated loudness and per-voice multi-timbral looping.</p>
+    <h2 id="instruments">24 Curated Studio Instruments</h2>
+    <p class="intro">Six dedicated fixed-point DSP topologies (Karplus-Strong, Tine EP, Morphing Wavetable, PolyBLEP Analog, 4-Mode Mallet, 3-Formant Vocal Chop) calibrated within 0.2 dB RMS with per-voice multi-timbral looping.</p>
     <div class="cols">
       <div>
         <h3>KEYS (01–05)</h3>
@@ -133,6 +137,10 @@
         <ol class="bank" start="16">
           <li>DEEP PULSE</li><li>REESE WARM</li><li>LOFI LEAD</li><li>FLUTE LEAD</li><li>BOWED CELLO</li>
         </ol>
+        <h3>VOX (21–24)</h3>
+        <ol class="bank" start="21">
+          <li>ACTUAL VOX</li><li>BREATH CHOP</li><li>BURIAL HUM</li><li>SKY FORMANT</li>
+        </ol>
       </div>
     </div>
   </div>
@@ -141,7 +149,8 @@
 <section class="playing" aria-labelledby="groove">
   <div class="wrap">
     <h2 id="groove">Pocket Groove Companion &amp; Multi-Timbral Looper</h2>
-    <p>Tap <code>GLO</code> for 8 warm, lo-fi drum grooves (<code>LOFI DUST</code>, <code>UK GARAGE</code>, <code>HOUSE 4x4</code>, <code>TINY BRUSH</code>, <code>BREAKBEAT</code>, <code>AMBIENT PLS</code>, <code>AFRO SHAKER</code>, <code>HALF-TIME</code>) with MPC-style swing (50–68%). Drums sit after the <code>PUMP</code> stage so kicks stay punchy, and auto-mute immediately when external MIDI clock locks in.</p>
+    <p>Tap <code>GLO</code> for 8 warm, lo-fi drum grooves (<code>LOFI DUST</code>, <code>UK GARAGE</code>, <code>HOUSE 4x4</code>, <code>TINY BRUSH</code>, <code>BREAKBEAT</code>, <code>AMBIENT PLS</code>, <code>AFRO SHAKER</code>, <code>HALF-TIME</code>) plus editable pattern <code>09 USER</code> (Flash + WebMIDI Studio), Bar-4/8 auto-drum-fills (<code>ALGORITHM</code> in <code>GLO</code>), and MPC-style swing (50–68%). Drums sit after the <code>PUMP</code> stage so kicks stay punchy, and auto-mute immediately when external MIDI clock locks in.</p>
+    <p>Tap <code>SEQ</code> to open the SP-404 7-pad master punch-in deck (<code>F3–B3</code>: <code>1/8</code>, <code>1/16</code>, <code>HLF</code>, <code>REV</code>, <code>ISO</code>, <code>LFI</code>, <code>BRK</code>), or hold <code>SEQ</code> for the momentary <code>BUILD</code> riser. Enable <code>SCALE LOCK: WHITE</code> in <code>Hold GLO</code> to map any key&rsquo;s 7 scale degrees onto the white keys.</p>
     <p>Both Loop Slots (<code>A</code> &amp; <code>B</code>) store the instrument ID per event: record chords on <code>01 FELT PIANO</code>, switch <code>PRESETS</code> to <code>16 DEEP PULSE</code> or <code>19 FLUTE LEAD</code>, and layer live without changing the recorded track.</p>
   </div>
 </section>
@@ -154,15 +163,15 @@
       <thead><tr><th>CC</th><th>Function</th><th>Notes</th></tr></thead>
       <tbody>
         <tr><td>12–15</td><td>COLOR · ALIVE · CLOUD · PUMP</td><td>Continuous 0–127</td></tr>
-        <tr><td>20</td><td>Instrument 01–20</td><td>Triggers on change</td></tr>
+        <tr><td>20</td><td>Instrument 01–24</td><td>Triggers on change</td></tr>
         <tr><td>21–24</td><td>FREEZE · REVERSE · SHIMMER · TAPE STOP</td><td>Edge / Hold</td></tr>
         <tr><td>25</td><td>Build-Up Riser</td><td>Continuous 0–127</td></tr>
         <tr><td>26–27</td><td>Arp Toggle · Scene A–D Morph</td><td>0–31 / 32–63 / 64–95 / 96–127</td></tr>
         <tr><td>28–31</td><td>SCULPT (LAYER · CHAR · HALL · MOTION)</td><td>Continuous 0–127</td></tr>
         <tr><td>32–35</td><td>HOLD · Loop A&harr;B · DUST · MUTATE</td><td>Edge / Continuous</td></tr>
-        <tr><td>36–38</td><td>Groove Pattern · Level · Swing</td><td>OFF / 1–8 · 0–127 · 50–68%</td></tr>
+        <tr><td>36–38</td><td>Groove Pattern · Level · Swing</td><td>OFF / 1–8 / 09 USER · 0–127 · 50–68%</td></tr>
         <tr><td>39–40</td><td>Stereo Delay Mode · Auto-Sub Toggle</td><td>OFF / DOT 1/8 / 1/4 / PING · -1 OCT</td></tr>
-        <tr><td>41–43</td><td>Overdub-Undo · Stem-Mutes · Song Load</td><td>Edge · bit0..3 · Song 1–4</td></tr>
+        <tr><td>41–44</td><td>Overdub-Undo · Stem-Mutes · Song Load · PERF Pad</td><td>Edge · bit0..3 · Song 1–4 · 0–7</td></tr>
       </tbody>
     </table>
   </div>

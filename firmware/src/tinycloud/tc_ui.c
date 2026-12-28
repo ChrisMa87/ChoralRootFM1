@@ -22,6 +22,8 @@ static struct {
     uint32_t arp_t0;
     uint8_t  arp_hold_done;
     uint8_t  arp_used_enc;
+    uint32_t seq_t0;
+    uint8_t  seq_hold_on;
     uint32_t oct_t0;
     uint8_t  oct_first;      /* 0=none, 1=OCT-, 2=OCT+ */
     uint8_t  oct_combo_done;
@@ -193,6 +195,11 @@ static void tc_settings_load(void)
         tc.master_tone = p.master_tone <= 2u ? p.master_tone : 1u;
         tc.delay_mode = p.delay_mode < TC_DLY_COUNT ? p.delay_mode : 0u;
         tc.auto_sub = p.auto_sub & 1u;
+        for (i = 0; i < 16u; i++) {
+            if (p.user_kick[i] <= 127u) tc_user_grv.kick[i] = p.user_kick[i];
+            if (p.user_snare[i] <= 127u) tc_user_grv.snare[i] = p.user_snare[i];
+            tc_user_grv.hat[i] = p.user_hat[i];
+        }
         tc.dust = tc.dust_tgt = p.dust <= 127u ? p.dust : 48u;
         tc.dust_q8 = (uint16_t)tc.dust << 8;
         for (i = 0; i < 4u; i++) {
@@ -264,6 +271,11 @@ static void tc_settings_save(void)
     p.master_tone = tc.master_tone <= 2u ? tc.master_tone : 1u;
     p.delay_mode = tc.delay_mode < TC_DLY_COUNT ? tc.delay_mode : 0u;
     p.auto_sub = tc.auto_sub & 1u;
+    for (i = 0; i < 16u; i++) {
+        p.user_kick[i]  = tc_user_grv.kick[i];
+        p.user_snare[i] = tc_user_grv.snare[i];
+        p.user_hat[i]   = tc_user_grv.hat[i];
+    }
     p.dust = tc.dust_tgt;
     for (i = 0; i < 4u; i++) p.scenes[i] = tc_scenes[i];
     /* Click-free fade out around flash erase/program */
@@ -581,7 +593,26 @@ static void tc_ui_input(void)
         }
     }
     tc.tape_stop = (tc.view != TC_VIEW_GROOVE) && ((cur_btns & (1u << panel.btn[B_LFO])) != 0u);
-    tc.build_held = (cur_btns & (1u << panel.btn[B_SEQ])) != 0u;
+    /* Dual-function SEQ: hold >= 200 ms = Build-Up Riser; short tap < 200 ms = SP-404 PERF deck */
+    {
+        uint32_t m_seq = 1u << panel.btn[B_SEQ];
+        if (cur_btns & m_seq) {
+            if (!tc_ui.seq_t0) { tc_ui.seq_t0 = fm1_ms | 1u; tc_ui.seq_hold_on = 0; }
+            if (fm1_ms - tc_ui.seq_t0 >= 200u) {
+                tc_ui.seq_hold_on = 1;
+                tc.build_held = 1;
+            }
+        } else {
+            if ((rel & m_seq) && !tc_ui.seq_hold_on && tc_ui.seq_t0) {
+                tc.view = (tc.view == TC_VIEW_PERF) ? TC_VIEW_JAM : TC_VIEW_PERF;
+                if (tc.view != TC_VIEW_PERF) tc.perf_pad = 0;
+                tc_ui.dirty = 1;
+            }
+            tc.build_held = 0;
+            tc_ui.seq_t0 = 0;
+            tc_ui.seq_hold_on = 0;
+        }
+    }
 
     /* Encoders */
     int32_t e_pre = panel_enc(EN_PRESET);
@@ -760,13 +791,27 @@ static void tc_ui_input(void)
         }
     }
 
-    /* 27-Key Scanner (F3..G5) with cr_sense.c velocity */
+    /* 27-Key Scanner (F3..G5) with cr_sense.c velocity & PERF split deck */
     uint32_t rise = cur_notes & ~tc_ui.prev_notes;
     uint32_t fall = ~cur_notes & tc_ui.prev_notes;
     tc_ui.prev_notes = cur_notes;
 
+    if (tc.view == TC_VIEW_PERF) {
+        uint8_t pp = 0;
+        for (k = 0; k < 7u; k++) if (cur_notes & (1u << k)) pp = (uint8_t)(k + 1u);
+        if (pp != tc.perf_pad) { tc.perf_pad = pp; tc_ui.dirty = 1; }
+    }
+
     for (k = 0; k < 27u; k++) {
         uint32_t bit = 1u << k;
+        if (tc.view == TC_VIEW_PERF && k < 7u) {
+            tc_ui.note_wait[k] = 0;
+            if (tc_ui.note_sent[k]) {
+                tc_ui.note_sent[k] = 0;
+                tc_ev_push(TC_EV_KEY_OFF, (uint8_t)k, 0);
+            }
+            continue;
+        }
         if (rise & bit) {
             /* In SCENES view, C4(7)/D4(9)/E4(11)/F4(12) trigger A/B/C/D 1-Bar Smooth-Morph */
             if (tc.view == TC_VIEW_SCENES && (k == 7u || k == 9u || k == 11u || k == 12u)) {
@@ -843,7 +888,7 @@ static void tc_ui_leds(void)
         TC_BTN_LED(B_LFO,   tc.tape_stop, 1);
     }
     TC_BTN_LED(B_ARP,   tc.arp_on, 1);
-    TC_BTN_LED(B_SEQ,   tc.build_held || tc.build_q15 > 512, 1);
+    TC_BTN_LED(B_SEQ,   tc.view == TC_VIEW_PERF || tc.build_held || tc.build_q15 > 512, 1);
     TC_BTN_LED(B_REC,   lstate == TC_LP_REC || lstate == TC_LP_OVERDUB || lstate == TC_LP_ARM_REC, lstate != TC_LP_EMPTY);
     TC_BTN_LED(B_EDIT,  tc.view == TC_VIEW_EDIT, 1);
     TC_BTN_LED(B_PLAY,  lp_sw_blink || (tc_clk.beat_led_cnt > 80u && (lstate == TC_LP_PLAY || lstate == TC_LP_OVERDUB || tc_clk.beat_in_bar == 0u)),
@@ -906,7 +951,11 @@ static void tc_ui_leds(void)
         for (_c = 0; _c < FM1_NCOL; _c++) {
             for (_r = 1; _r < 5u; _r++) {
                 if (FM1_KEYMAP[_r][_c] == (int8_t)id) {
-                    if ((active_mask >> k) & 1u) fm1_led[_c] |= (uint8_t)(1u << _r);
+                    if (tc.view == TC_VIEW_PERF && k < 7u) {
+                        if (tc.perf_pad == (uint8_t)(k + 1u)) fm1_led[_c] |= (uint8_t)(1u << _r);
+                        else fm1_led_dim2[_c] |= (uint8_t)(1u << _r);
+                    }
+                    else if ((active_mask >> k) & 1u) fm1_led[_c] |= (uint8_t)(1u << _r);
                     else if (tc.scale_lock == 1u) {
                         uint32_t mpc = (53u + k) % 12u;
                         int is_wh = (mpc == 0u || mpc == 2u || mpc == 4u || mpc == 5u || mpc == 7u || mpc == 9u || mpc == 11u);
@@ -947,16 +996,18 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
 {
     int32_t cx = 120, cy = 78 - strip_y;
     int32_t pump_in = (32767 - tc_pump_gain_q15) >> 11; /* 0..15 px contraction */
-    int32_t cloud_r = 24 + (int32_t)((tc.cloud * 26u) >> 7) - (pump_in >> 1);
+    int32_t rms_lift = (int32_t)tc.audio_rms_q15 >> 11; /* 0..15 px live RMS breathing! */
+    int32_t cloud_r = 22 + (int32_t)((tc.cloud * 20u) >> 7) + (rms_lift >> 1) - (pump_in >> 1);
     int32_t at_glow = tc.at_q15 >> 12; /* 0..7 */
-    uint16_t acc = tc_world_accent(pal, w->family);
+    uint16_t acc = tc.perf_pad ? pal->verm : tc_world_accent(pal, w->family);
     if (cloud_r < 14) cloud_r = 14;
+    if (cloud_r > 54) cloud_r = 54;
 
-    /* 3 concentric breathing rings */
-    uint16_t r_outer = tc.freeze ? pal->gold : pal->bdr;
+    /* 3 concentric breathing rings driven by REAL live audio RMS + PUMP + AT */
+    uint16_t r_outer = tc.freeze ? pal->gold : (tc.perf_pad ? pal->verm : pal->bdr);
     uint16_t r_mid   = tc.shimmer ? pal->gold : acc;
-    tc_aura_ring(cx, cy, cloud_r + 12 + (at_glow >> 1), r_outer, 1);
-    tc_aura_ring(cx, cy, cloud_r, r_mid, 2);
+    tc_aura_ring(cx, cy, cloud_r + 10 + (rms_lift >> 1) + (at_glow >> 1), r_outer, 1);
+    tc_aura_ring(cx, cy, cloud_r, r_mid, rms_lift > 6 ? 3 : 2);
     tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, pal->card, 1);
 
     /* Compact Studio Family badge (top-left) & Play Mode badge (top-right) of Aura strip */
@@ -1104,7 +1155,7 @@ static void tc_draw_groove_strip(int32_t strip_y, const tc_pal_t *pal)
         cv_text_c(120, y0 + 42, &AF_M, b, pal->ink, pal->card);
         /* 16-step tactile dot indicator */
         uint32_t st;
-        const tc_grv_pat_t *gp = &TC_GROOVES[tc.groove_pat - 1u];
+        const tc_grv_pat_t *gp = (tc.groove_pat >= 9u) ? &tc_user_grv : &TC_GROOVES[tc.groove_pat - 1u];
         for (st = 0; st < 16u; st++) {
             int32_t dx = 18 + (int32_t)st * 13;
             int act = (tc.groove_playing && ((tc_grv.step + 15u) & 15u) == st);
@@ -1176,6 +1227,40 @@ static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
     cv_text_r(222, y0 + 82, &AF_S, b, tc.scale_lock ? pal->k1 : pal->stone, pal->card);
 
     cv_text_c(120, y0 + 102, &AF_S, "FX:THM SEL:TON ENV:MUL ARP:SCL", pal->stone, pal->card);
+}
+
+static void tc_draw_perf_strip(int32_t strip_y, const tc_pal_t *pal)
+{
+    int32_t y0 = 32 - strip_y;
+    uint32_t k;
+    cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
+    cv_frame(8, y0, 224, 120, tc.perf_pad ? pal->verm : pal->bdr);
+    cv_text_on(18, y0 + 8, &AF_M, "PERF FX", pal->ink, pal->card);
+    cv_text_r(222, y0 + 10, &AF_S, tc.perf_pad ? TC_PERF_NAMES[(tc.perf_pad - 1u) % 7u] : "F3-B3 / SEQ",
+              tc.perf_pad ? pal->verm : pal->stone, pal->card);
+    cv_rect(18, y0 + 27, 204, 1, pal->bdr);
+
+    /* Live mini waveform scope */
+    int32_t wy = y0 + 46;
+    if (wy > -20 && wy < 70) {
+        int32_t sx;
+        for (sx = 0; sx < 200; sx += 2) {
+            int32_t sv = scope_buf[(sx * 128 / 200) & (SCOPE_N - 1u)] >> 10;
+            if (sv > 12) sv = 12;
+            if (sv < -12) sv = -12;
+            cv_rect(20 + sx, wy - (sv < 0 ? -sv : 0), 2, (sv < 0 ? -sv : sv) + 2, tc.perf_pad ? pal->verm : pal->k1);
+        }
+    }
+
+    /* 7 Bold SP-404 Momentary Pad Cards (F3..B3) */
+    for (k = 0; k < 7u; k++) {
+        int32_t px = 14 + (int32_t)k * 31;
+        int act = (tc.perf_pad == (uint8_t)(k + 1u));
+        uint16_t pbg = act ? pal->verm : pal->bg;
+        uint16_t pfg = act ? pal->cream : pal->ink;
+        cv_rrect(px, y0 + 68, 28, 38, 5, pbg, pal->card);
+        cv_text_c(px + 14, y0 + 81, &AF_S, TC_PERF_NAMES[k], pfg, pbg);
+    }
 }
 
 static void tc_draw_scenes_strip(int32_t strip_y, const tc_pal_t *pal)
@@ -1324,6 +1409,7 @@ static void tc_ui_draw(void)
     for (sy = 28; sy <= 92; sy += 64) {
         cv_begin(240, 64, pal->bg);
         if (tc_ui.glo_hold)                 tc_draw_system_strip(sy, pal);
+        else if (tc.view == TC_VIEW_PERF)   tc_draw_perf_strip(sy, pal);
         else if (tc.view == TC_VIEW_EDIT)   tc_draw_edit_strip(sy, pal);
         else if (tc.view == TC_VIEW_SCENES) tc_draw_scenes_strip(sy, pal);
         else if (tc.view == TC_VIEW_GROOVE) tc_draw_groove_strip(sy, pal);

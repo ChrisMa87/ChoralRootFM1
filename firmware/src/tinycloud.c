@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 5.1"
+#define FELUCCA_VERSION "TinyOS 5.2"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,7 +77,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 5.1 ----- */
+/* ----------------------------------------------------- TinyOS 5.2 ----- */
 #include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
@@ -86,6 +86,7 @@ static uint8_t fx_lowcut;
 #include "tinycloud/tc_arp.c"
 #include "tinycloud/tc_groove.c"
 #include "tinycloud/tc_cloud.c"
+#include "tinycloud/tc_perf.c"
 
 /* --------------------------------------------------- Audio DMA & ISR --- */
 #define HALF_WORDS (TC_HALF_FRAMES * 2u)
@@ -101,6 +102,8 @@ static int32_t tc_hpf_lp_l, tc_hpf_lp_r;
 static int32_t tc_dc_l, tc_dc_r;
 static int32_t tc_tilt_l, tc_tilt_r;
 static int32_t tc_color_sm_q8, tc_cloud_sm_q8;
+static int32_t tc_pm_l[TC_CTL], tc_pm_r[TC_CTL];
+static int32_t tc_rms_env;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -260,6 +263,16 @@ static void tc_audio_block(int32_t *out, uint32_t n)
         /* Mix Pocket Groove Companion after PUMP so drums punch through! */
         ml += (int32_t)tc_grv_buf[0][i];
         mr += (int32_t)tc_grv_buf[1][i];
+        tc_pm_l[i] = ml;
+        tc_pm_r[i] = mr;
+    }
+
+    /* SP-404 Master Punch-In Performance FX (0 B .pool, smooth 6 ms crossfade) */
+    tc_perf_process(tc_pm_l, tc_pm_r, n);
+
+    for (i = 0; i < n; i++) {
+        int32_t ml = tc_pm_l[i];
+        int32_t mr = tc_pm_r[i];
 
         /* Transparent ~14 Hz Q8 master DC blocker (zero truncation stick, kills KS DC) */
         tc_dc_l += ((ml << 8) - tc_dc_l) >> 9;
@@ -298,9 +311,15 @@ static void tc_audio_block(int32_t *out, uint32_t n)
         mr = tc_clamp16((mr * mst_g) >> 12);
 
         if (i & 1u) scope_buf[scope_w++ & (SCOPE_N - 1u)] = (int16_t)ml;
+        {
+            int32_t mag = pk > 32767 ? 32767 : pk;
+            if (mag > tc_rms_env) tc_rms_env += (mag - tc_rms_env) >> 3;
+            else tc_rms_env -= (tc_rms_env - mag) >> 6;
+        }
         out[2u * i]      = ml << OUT_SHIFT;
         out[2u * i + 1u] = mr << OUT_SHIFT;
     }
+    tc.audio_rms_q15 = (int16_t)(tc_rms_env > 32767 ? 32767 : tc_rms_env);
 }
 
 void fm1_alnk0_irq(void)
@@ -347,6 +366,7 @@ static void tc_audio_init(void)
 #include "ota_hw.c"
 #include "tinycloud/tc_song.c"
 #include "tinycloud/tc_ui.c"
+#include "tinycloud/tc_studio.c"
 
 /* ---------------------------------------------------------- TIMER5 ---- */
 void fm1_timer5_irq(void)
@@ -493,7 +513,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "5.1", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "5.2", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();
@@ -545,6 +565,7 @@ static void fm1_main(void)
     tc_arp_init();
     tc_groove_init();
     tc_cloud_init();
+    tc_perf_init();
     tc_clock_init();
 
 #if CR_CPU1
@@ -608,6 +629,7 @@ static void fm1_main(void)
             }
         }
 
+        tc_studio_sysex_poll();
         ota_service();
         if (usb.ota_req) {
             usb.ota_req = 0;

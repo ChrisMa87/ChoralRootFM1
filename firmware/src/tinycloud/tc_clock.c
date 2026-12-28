@@ -284,9 +284,9 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
         }
         tc_clk.cc_prev_mutate = on;
         break;
-    case 36: { /* Groove Pattern: 0=OFF, 1..8 */
-        uint8_t p = (uint8_t)(((uint32_t)val * 9u) >> 7);
-        if (p > 8u) p = 8u;
+    case 36: { /* Groove Pattern: 0=OFF, 1..9 (9 = USER) */
+        uint8_t p = (uint8_t)(((uint32_t)val * (TC_NGROOVES + 1u)) >> 7);
+        if (p > TC_NGROOVES) p = TC_NGROOVES;
         tc.groove_pat = p;
         tc.groove_playing = (p > 0u);
         tc.ui_dirty_cc = 1;
@@ -331,6 +331,10 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
         }
         break;
     }
+    case 44: /* SP-404 Master Punch-In Pad: 0=OFF, 1..7 */
+        tc.perf_pad = (val <= 7u) ? val : (uint8_t)(((uint32_t)val * 8u) >> 7);
+        tc.ui_dirty_cc = 1;
+        break;
     case 64:
         tc_clk.sustain = on;
         break;

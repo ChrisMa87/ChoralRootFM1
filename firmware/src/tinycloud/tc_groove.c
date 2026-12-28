@@ -3,11 +3,11 @@
  * 8 curated 16-step grooves locked to tc_clock 96 PPQN with MPC-style swing (50..68%).
  * Smart MPC coexistence: auto-mutes on incoming EXT MIDI clock rising edge. */
 
-#define TC_NGROOVES 8u
+#define TC_NGROOVES 9u
 
 static const char *const TC_GRV_NAMES[TC_NGROOVES] = {
     "LOFI DUST", "UK GARAGE", "HOUSE 4x4", "TINY BRUSH",
-    "BREAKBEAT", "AMBIENT PLS", "AFRO SHAKER", "HALF-TIME"
+    "BREAKBEAT", "AMBIENT PLS", "AFRO SHAKER", "HALF-TIME", "USER"
 };
 
 /* Per-pattern 16-step velocity grids (0=rest, 1..127=vel; bit7 on hat = open hat) */
@@ -17,7 +17,14 @@ typedef struct {
     uint8_t hat[16];
 } tc_grv_pat_t;
 
-static const tc_grv_pat_t TC_GROOVES[TC_NGROOVES] = {
+/* Editable Pattern #9 (USER): defaults to Berlin Dub, saved in Flash & WebMIDI Studio */
+static tc_grv_pat_t tc_user_grv = {
+    {118,0,0,0, 114,0,0,0, 118,0,0,46, 114,0,0,0},
+    {0,0,0,0, 88,0,0,0, 0,0,0,0, 92,0,34,0},
+    {48,0,192,38, 48,0,192,0, 48,0,196,38, 48,0,192,42}
+};
+
+static const tc_grv_pat_t TC_GROOVES[8] = {
     /* 01 LOFI DUST — relaxed 88 BPM boom-bap */
     {
         {118,0,0,0, 0,0,0,46, 0,0,104,0, 0,0,0,38},
@@ -112,7 +119,7 @@ static void tc_groove_reset_bar(void)
 
 static void tc_groove_trigger_step(uint8_t pat_idx, uint8_t s16)
 {
-    const tc_grv_pat_t *p = &TC_GROOVES[pat_idx % TC_NGROOVES];
+    const tc_grv_pat_t *p = (pat_idx >= 8u) ? &tc_user_grv : &TC_GROOVES[pat_idx];
     uint8_t kv = p->kick[s16];
     uint8_t sv = p->snare[s16];
     uint8_t hv = p->hat[s16];

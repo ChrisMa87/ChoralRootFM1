@@ -38,10 +38,12 @@ static void str_cpy(char *d, const char *s, uint32_t n) {
 #include "tinycloud/tc_arp.c"
 #include "tinycloud/tc_groove.c"
 #include "tinycloud/tc_cloud.c"
+#include "tinycloud/tc_perf.c"
 
 static int32_t lim_g = 32767;
 static int32_t dc_l, dc_r, tilt_l, tilt_r;
 static int32_t color_sm_q8, cloud_sm_q8;
+static int32_t pm_l[TC_CTL], pm_r[TC_CTL];
 
 static void reset_dsp(uint8_t widx) {
     memset(&tc, 0, sizeof tc);
@@ -67,6 +69,7 @@ static void reset_dsp(uint8_t widx) {
     tc_arp_init();
     tc_groove_init();
     tc_cloud_init();
+    tc_perf_init();
     tc_clock_init();
     memset(tc_dry_prev, 0, sizeof tc_dry_prev);
     memset(tc_dry_cur, 0, sizeof tc_dry_cur);
@@ -116,6 +119,13 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
         mr = (mr * pump_g) >> 15;
         ml += (int32_t)tc_grv_buf[0][i];
         mr += (int32_t)tc_grv_buf[1][i];
+        pm_l[i] = ml;
+        pm_r[i] = mr;
+    }
+    tc_perf_process(pm_l, pm_r, TC_CTL);
+    for (uint32_t i = 0; i < TC_CTL; i++) {
+        int32_t ml = pm_l[i];
+        int32_t mr = pm_r[i];
         dc_l += ((ml << 8) - dc_l) >> 9;
         dc_r += ((mr << 8) - dc_r) >> 9;
         ml -= dc_l >> 8;
@@ -164,7 +174,7 @@ int main(void) {
     double rms_db[TC_NWORLDS];
     double min_db = 999.0, max_db = -999.0;
 
-    printf("=== TinyOS 5.0 Boutique 7-Check Host DSP Audio Audit (%u Instruments) ===\n", TC_NWORLDS);
+    printf("=== TinyOS 5.2 Boutique 8-Check Host DSP Audio Audit (%u Instruments) ===\n", TC_NWORLDS);
     printf("[1] %-14s %-7s %-7s %-8s %-7s\n", "INSTRUMENT", "PEAK", "DC", "RMS_dB", "TRIM");
     for (uint8_t w = 0; w < TC_NWORLDS; w++) {
         reset_dsp(w);
@@ -361,6 +371,28 @@ int main(void) {
                gp, TC_GRV_NAMES[gp - 1], gpk, gdb, gdc);
         if (gpk >= 32700 || fabs(gdc) >= 32.0 || gdb < -24.0 || gdb > -16.0) { printf("  FAIL groove balance!\n"); fail = 1; }
     }
+
+    /* [8] SP-404 Master Punch-In Stress-Test (all 7 pads on Multi-Timbral Synth + Groove Fill) */
+    reset_dsp(20); /* 21 ACTUAL VOX */
+    tc.groove_pat = 2; tc.groove_lvl = 89; tc.groove_fill = 1; tc.groove_playing = 1;
+    tc_synth_note_on_world(60, 92, TC_SRC_LOOP, 0, 58, 19, 20, 28, 6);
+    tc_synth_note_on_src(67, 94, TC_SRC_LIVE);
+    for (int p = 0; p < 8; p++) {
+        tc.perf_pad = (uint8_t)p;
+        int32_t ppk = 0; double psum = 0;
+        for (int b = 0; b < 450; b++) {
+            step_block(bl, br);
+            for (int i = 0; i < (int)TC_CTL; i++) {
+                if (abs(bl[i]) > ppk) ppk = abs(bl[i]);
+                if (abs(br[i]) > ppk) ppk = abs(br[i]);
+                psum += bl[i];
+            }
+        }
+        double pdc = psum / (450.0 * TC_CTL);
+        printf("[8] PERF %-4s: peak=%d, dc=%+.1f\n", p ? TC_PERF_NAMES[p - 1] : "OFF", ppk, pdc);
+        if (ppk >= 32700 || fabs(pdc) >= 64.0) { printf("  FAIL perf pad %d!\n", p); fail = 1; }
+    }
+    tc.perf_pad = 0;
 
     printf("=== RESULT: %s ===\n", fail ? "FAIL" : "ALL PASS");
     return fail;

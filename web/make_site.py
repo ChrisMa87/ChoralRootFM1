@@ -530,6 +530,13 @@ def main(pkg, version, out, packages=None, require_all=False, smk_packages=None)
         shutil.copy(HERE.parent / doc, fw / doc)
     site = landing(out, index)
     to_remote_fm1(out / "emu")
+    studio_src = HERE / "webapp" / "studio" / "index.html"
+    if studio_src.is_file():
+        (out / "webapp" / "studio").mkdir(parents=True, exist_ok=True)
+        shutil.copy(studio_src, out / "webapp" / "studio" / "index.html")
+        studio_note = f"webapp/studio/index.html ({studio_src.stat().st_size} B)"
+    else:
+        studio_note = "no webapp/studio/"
     if has_lay:
         (out / "webapp" / "layout").mkdir(parents=True, exist_ok=True)
         lay_html = layout_page()
@@ -551,7 +558,7 @@ def main(pkg, version, out, packages=None, require_all=False, smk_packages=None)
                       + (f" + {pkg_name_1core(r['version'])} ({len(one[r['version']])} B)" if r["version"] in one else "")
                       for r, raw in offered)
           + f", firmware/index.html, firmware/SHA256SUMS, firmware/LICENSE, firmware/LICENSING.md, "
-          f"firmware/LICENSES/ ({len(names)} texts + index.html); emu/ (to RemoteFM1); {lay_note}; {smk_note}")
+          f"firmware/LICENSES/ ({len(names)} texts + index.html); emu/ (to RemoteFM1); {studio_note}; {lay_note}; {smk_note}")
 
 
 if __name__ == "__main__":
