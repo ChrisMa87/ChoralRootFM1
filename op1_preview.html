@@ -195,7 +195,7 @@ function draw(){
     rr(122,34,110,62,6,C.card,C.line); txt("GENRE",132,50,8,C.muted,"left",false); txt("TINY-D",132,76,17,C.k2,"left");
     rr(8,102,224,60,6,C.card,C.line);
     ["A","B","C","D"].forEach((l,i)=>{ rr(16+i*53,110,48,22,4,i===st.scene?C.k2:C.bg); txt(l,40+i*53,125,12,i===st.scene?C.bg:C.muted,"center"); });
-    txt("K1: MODE · 2xSCL: EXIT",72,150,9,C.k3,"center"); txt(VST[st.vs],196,150,9,C.k4,"center");
+    txt("K1: MODE · 2xSEL: EXIT",72,150,9,C.k3,"center"); txt(VST[st.vs],196,150,9,C.k4,"center");
   }
   // Dock
   ctx.fillStyle=C.line; ctx.fillRect(0,171,240,1);

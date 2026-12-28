@@ -2297,7 +2297,7 @@ static uint32_t cu_pool_lit(uint32_t pos, uint32_t n, uint32_t segs)
  *        nothing about either knob, as in 0.18.
  * Until 0.18 OPT + ALGORITHM was the bass level in all of these but the loop editor; 0.18 made it the bass engine on
  * the home pages only (cu_pool_home: no layer, not the editor, not the save dialog) and plain everywhere else */
-#define CU_POOL_HINT "Hold OPT to change engine"
+#define CU_POOL_HINT "Hold GLO to change engine"
 static uint32_t cu_layer(void);
 static int cu_epk_ok(uint32_t part)
 {
@@ -9629,9 +9629,9 @@ static void cu_epk_screen(cr_screen_t *s)
     for (k = 0; k < n && k < NENGINES; k++)
         eng[k] = ENGINES[cu_engine_at(k, 0)]->name;
     if (cu.epk_on == 2u)                           /* the bass part's: orange */
-        cu_picker(s, eng, n, cu.epk_rank, CR_COL_ORANGE, "bass engine \267 OPT + ALGORITHM", "");
+        cu_picker(s, eng, n, cu.epk_rank, CR_COL_ORANGE, "bass engine \267 GLO + ALGORITHM", "");
     else
-        cu_picker(s, eng, n, cu.epk_rank, CR_COL_WHITE, "engine \267 OPT + PRESETS", "");
+        cu_picker(s, eng, n, cu.epk_rank, CR_COL_WHITE, "engine \267 GLO + PRESETS", "");
     s->orient = 1;
     cu_int(s->value, (int32_t)pool_count(e) - 1, 0, sizeof s->value);
     cu_cat(s->value, " presets", sizeof s->value);

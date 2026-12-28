@@ -20,34 +20,34 @@
 | Taste | Deck | `K1` (Blau) | `K2` (Orange) | `K3` (Weiß) | `K4` (Grün) | `PRESETS` | `ALGORITHM` |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`HOME`** | **`JAM`** *(Boot)* | `TONE` | `MORPH` | `DIRT` | `SPACE` | 20 Presets | **Voicing** (`CLOSE/DROP2/OPEN/SHELL`) |
-| **`ARP`** | **`FEEL`** | **Voicing** *(`OPT`: Inv)* | **Strum** *(`OPT`: Mode)* | **Humanize** (`0–100 %`) | **Groove** (`WHOLE..FLOW`) | 20 Presets *(`OPT`: Transpose)* | Progressions / Dice |
+| **`ARP`** | **`FEEL`** | **Voicing** *(`GLO`: Inv)* | **Strum** *(`GLO`: Mode)* | **Humanize** (`0–100 %`) | **Groove** (`WHOLE..FLOW`) | 20 Presets *(`GLO`: Transpose)* | Progressions / Dice |
 | **`SEQ`** | **`TAPE`** *(1-Tap!)* | `HEAD` | `BRAKE` | `CRUSH` | `FREEZ` | 20 Presets | BPM (`20–300`) |
 | **`FX`** | **`FX`** *(2×: ON/BYP)* | `FX K1` | `FX K2` | `FX K3` | `FX K4` | 20 Presets | **FX-Engine** (`CWO..ENSMB`) |
 | **`ENV`** | **`ENV`** *(2×: Shape)* | `ATK` | `DEC` | `SUS` | `REL` | 20 Presets | Glide (`0–100 %`) |
 | **`LFO`** | **`LFO`** *(2×: ON/OFF)* | `RATE` | `DEPTH` | `SHAPE` | `DEST` | 20 Presets | Voicing-Style |
-| **`SCL`** | **`DICE`** *(2×: EXIT/KEY)* | **Mode** (`CHORDS/FULL/KEY/PROG`, *`OPT`: Voicing*) | **Key** *(`OPT`: Scale)* | **Genre** (`TINY-D`, `LO-FI` …) | **Roll / Spark / Undo** | Scale-Typ | Progressions / Dice |
+| **`SEL`** | **`DICE`** *(2×: EXIT/KEY)* | **Mode** (`CHORDS/FULL/KEY/PROG`, *`GLO`: Voicing*) | **Key** *(`GLO`: Scale)* | **Genre** (`TINY-D`, `LO-FI` …) | **Roll / Spark / Undo** | Scale-Typ | Progressions / Dice |
 
 - **`SELECT`:** Auf jedem Screen direkt **Scene `A / B / C / D` Smooth-Morph** (`~320 ms`).
-- **`OPT + SELECT`:** Zyklisch durch alle 7 Decks blättern.
-- **`OPT + ALGORITHM`:** Rohe Synth-Engine umschalten (alle 7 Synths).
-- **`OPT + K1..K4`:** Grobe Reglerschritte (*Coarse-Snap*) bzw. die oben markierten Zweitfunktionen.
-- **`SEQ`-LED:** Leuchtet dauerhaft, solange `TAPE` aktiv ist (`OPT + PLAY` bleibt als Zweit-Shortcut erhalten).
-- **`SCL`-LED:** Leuchtet dauerhaft, solange `DICE` aktiv ist.
-- **Halten von `GLO/OPT` oder `EDIT` / `SCL` / `SEQ` / `FX` / `ENV` / `ARP`:** Öffnet weiterhin alle tiefen System-, MIDI-, Calib- und Engine-Layer!
+- **`GLO + SELECT`:** Zyklisch durch alle 7 Decks blättern.
+- **`GLO + ALGORITHM`:** Rohe Synth-Engine umschalten (alle 7 Synths).
+- **`GLO + K1..K4`:** Grobe Reglerschritte (*Coarse-Snap*) bzw. die oben markierten Zweitfunktionen.
+- **`SEQ`-LED:** Leuchtet dauerhaft, solange `TAPE` aktiv ist (`GLO + PLAY` bleibt als Zweit-Shortcut erhalten).
+- **`SEL`-LED:** Leuchtet dauerhaft, solange `DICE` aktiv ist.
+- **Halten von `GLO` oder `EDIT` / `SEL` / `SEQ` / `FX` / `ENV` / `ARP`:** Öffnet weiterhin alle tiefen System-, MIDI-, Calib- und Engine-Layer!
 
 ---
 
 ## 3. Die 7 Decks im Überblick
 
 1. **`JAM` (Default-Screen):** Permanentes **Keyboard-Modus-Badge** (`CHORDS` · `FULL` · `<Key Scale>` · `P:<Prog>`) plus gelbes **Transpose-Badge** (bei `Transpose != 0`), große Live-Akkord-Anzeige (bleibt nach Loslassen ruhig stehen), Engine-Label darunter und **1:1 27-Tasten-`F3..G5`-Live-Klaviatur**: echte Grundton-Oktaven (`root_pc`) leuchten in **Warm Amber**, Voicing-Töne in **Sky Blue**; in `CHORDS`/`KEY`/`PROG` ist die linke `F3..B3`-Modifier-Zone optisch abgesetzt, in **`FULL`** sind alle 27 Tasten frei. Scene-Pips `A–D`, FX-Punkt & Voicing-Pille bleiben dauerhaft sichtbar.
-2. **`FEEL`:** 3 klare Grafikkarten für **Voicing-Spread**, **Strum-Fächer** und **Global-Humanize-Streuung** + 8-Step-Endless-Leiste. **`PLAY`** startet/stoppt den MPC-gesyncten Endless Sequencer und stellt beim Stoppen den vorherigen Keyboard-Modus sauber wieder her (kein Hängenbleiben in `PROG`). **`OPT + PRESETS`** transponiert live; **`PRESETS`** allein wählt die 20 Presets.
+2. **`FEEL`:** 3 klare Grafikkarten für **Voicing-Spread**, **Strum-Fächer** und **Global-Humanize-Streuung** + 8-Step-Endless-Leiste. **`PLAY`** startet/stoppt den MPC-gesyncten Endless Sequencer und stellt beim Stoppen den vorherigen Keyboard-Modus sauber wieder her (kein Hängenbleiben in `PROG`). **`GLO + PRESETS`** transponiert live; **`PRESETS`** allein wählt die 20 Presets.
 3. **`TAPE` (Performance-Deck über `SEQ`):** Großes, kontrastreiches **7-Pad-Performance-HUD** exakt für die linken Gummi-Tasten **`F3..B3`**:  
    - Reihe 1: `F3` **`1/8`** · `F#3` **`1/16`** · `G3` **`BRK`** · `G#3` **`HLF`**  
    - Reihe 2: `A3` **`REV`** · `A#3` **`OCT`** · `B3` **`FRZ`** *(inkl. temporärem Reverb-Send-Boost & Restore)*  
    Gehaltene Pads leuchten vollflächig in **Coral (`#E76F51`)**. `SAVE` = **Tape Panic Clear**.
 4. **`FX`:** Großer aktiver Engine-Name (`OFF / CWO / NITRO / PHONE / PUNCH / SPRNG / PHASE / FRMNT / ENSMB`), `ON`/`BYP`-Badge, 8 Engine-Indikatoren und einheitliche Live-Modulationskurve + Meter.
 5. **`ENV` / `LFO`:** Ruhige Warm-Studio-Karten mit klarer ADSR-Kurve inkl. Tracer bzw. Beat-gesyncter LFO-Welle.
-6. **`DICE`:** Zwei große Karten für **aktiven Keyboard-Modus (`CHORDS/FULL/KEY/PROG`)** sowie **Genre** (`NEO-SL · DILLA · HOUSE · JAZZ · GOSPEL · LO-FI · TINY-D · UKG`) + Scene-`A–D`-Leiste. **`K1`** wechselt direkt den Modus, **`2× SCL`** verlässt `PROG`/`FULL` sofort zurück auf `CHORDS` bzw. schaltet zwischen `CHORDS` und `KEY`.
+6. **`DICE`:** Zwei große Karten für **aktiven Keyboard-Modus (`CHORDS/FULL/KEY/PROG`)** sowie **Genre** (`NEO-SL · DILLA · HOUSE · JAZZ · GOSPEL · LO-FI · TINY-D · UKG`) + Scene-`A–D`-Leiste. **`K1`** wechselt direkt den Modus, **`2× SEL`** verlässt `PROG`/`FULL` sofort zurück auf `CHORDS` bzw. schaltet zwischen `CHORDS` und `KEY`.
 
 ---
 

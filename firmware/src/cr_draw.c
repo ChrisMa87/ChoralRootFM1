@@ -4047,7 +4047,7 @@ static void cr_ws_dice(const cr_screen_t *s)
             int act = (i == sc);
             cr_ws_pill(16 + (int32_t)i * 53, 110, 48, 22, 4, act ? WS_K2 : WS_BG, act ? WS_BG : WS_MUTED, lb, 12, 125);
         }
-        cr_otxtc(72, 150, undo ? "K4-: UNDO  \267  K4+: ROLL" : "K1: MODE  \267  2xSCL: EXIT", 9, undo ? WS_K2 : WS_K3, WS_CARD);
+        cr_otxtc(72, 150, undo ? "K4-: UNDO  \267  K4+: ROLL" : "K1: MODE  \267  2xSEL: EXIT", 9, undo ? WS_K2 : WS_K3, WS_CARD);
         cr_otxtc(196, 150, cr_op_rs(OP_DRW_VST[vs]), 9, WS_K4, WS_CARD);
     }
 }
