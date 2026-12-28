@@ -109,7 +109,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 28, 0, 0, 28, 1,
         58, 19, 19, 0,   20, 28, 32, 6,    0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32724, 32670, 32610}, {240, 120, 48, 24},
-        2400, 32746, 360, 82, 86, TC_COL_K1
+        2400, 32746, 362, 82, 86, TC_COL_K1
     },
     /* 02 REED RHODES — Boutique tine EP with velocity tube bark & stereo autopan */
     {
@@ -117,7 +117,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 64, 0, 0, 24, 0,
         66, 48, 42, 0,   20, 48, 52, 56,   0, 0, 0,
         {256, 706, 1802, 512}, {32754, 32710, 32620, 32730}, {240, 110, 60, 40},
-        3200, 32744, 275, 72, 74, TC_COL_K1
+        3200, 32744, 157, 72, 74, TC_COL_K1
     },
     /* 03 WARM WURLI — Wurlitzer 200A reed EP with pronounced warm bark */
     {
@@ -125,7 +125,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 44, 0, 0, 20, 0,
         68, 44, 34, 0,   18, 66, 46, 62,   0, 0, 0,
         {256, 768, 1536, 512}, {32750, 32700, 32610, 32720}, {240, 120, 60, 40},
-        3600, 32740, 265, 68, 70, TC_COL_K1
+        3600, 32740, 174, 68, 70, TC_COL_K1
     },
     /* 04 MELLO FLUTE — Breath-morphing tape flute wavetable + aftertouch vibrato */
     {
@@ -133,7 +133,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_VIBRATO, 0, 34, 0, 0, 16, 0,
         54, 52, 60, 0,   18, 44, 62, 30,   0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32720, 32680, 32620}, {240, 90, 40, 20},
-        340, 32748, 300, 78, 88, TC_COL_K1
+        340, 32748, 225, 78, 88, TC_COL_K1
     },
     /* 05 PUMP ORGAN — Harmonium reed wavetable + bellows aftertouch swell */
     {
@@ -141,7 +141,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_BELLOWS, 0, 40, 0, 0, 36, 0,
         60, 46, 54, 12,  26, 38, 62, 24,   0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32730, 32690, 32640}, {230, 120, 70, 40},
-        480, 32742, 270, 74, 82, TC_COL_K1
+        480, 32742, 263, 74, 82, TC_COL_K1
     },
 
     /* ===== PLUCK (06..10) ===== */
@@ -151,7 +151,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 36, 0, 0, 0, 1,
         78, 46, 72, 0,   20, 84, 68, 10,   0, 1, 1,
         {256, 512, 1019, 1280}, {32748, 32720, 32674, 32620}, {220, 140, 90, 45},
-        3900, 32738, 350, 86, 76, TC_COL_K2
+        3900, 32738, 392, 86, 76, TC_COL_K2
     },
     /* 07 KALIMBA BOX — Intimate thumb-piano wooden box resonance */
     {
@@ -159,7 +159,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 26, 0, 0, 12, 1,
         72, 36, 56, 0,   16, 58, 64, 8,    0, 0, 0,
         {256, 512, 1480, 2120}, {32748, 32690, 32590, 32500}, {245, 118, 64, 36},
-        4400, 32730, 295, 74, 64, TC_COL_K2
+        4400, 32730, 408, 74, 64, TC_COL_K2
     },
     /* 08 MICRO MOSAIC — Wood mallet 4-mode + beat-synced 1/8 & 1/16 micro-loops */
     {
@@ -167,7 +167,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 22, 1, 0, 18, 0,
         74, 62, 68, 18,  22, 64, 58, 12,   0, 0, 0,
         {256, 706, 1029, 1480}, {32712, 32620, 32520, 32420}, {220, 140, 74, 46},
-        4200, 32708, 310, 76, 42, TC_COL_K2
+        4200, 32708, 433, 76, 42, TC_COL_K2
     },
     /* 09 VIBRA TREM — Warm vibraphone bar + motor tremolo + shimmer halo */
     {
@@ -175,7 +175,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 32, 0, 0, 20, 1,
         68, 52, 58, 0,   24, 48, 66, 82,   0, 0, 1,
         {256, 1024, 768, 1536}, {32755, 32714, 32682, 32620}, {235, 96, 62, 38},
-        2600, 32748, 290, 72, 74, TC_COL_K2
+        2600, 32748, 439, 72, 74, TC_COL_K2
     },
     /* 10 HANG DRUM — Authentic 4-mode handpan ratios (1 : 2 : 3 : 4.2) */
     {
@@ -183,7 +183,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 42, 0, 0, 22, 1,
         64, 44, 64, 0,   16, 42, 76, 18,   0, 0, 0,
         {256, 512, 768, 1075}, {32758, 32732, 32702, 32645}, {245, 132, 82, 54},
-        2900, 32752, 305, 80, 84, TC_COL_K2
+        2900, 32752, 433, 80, 84, TC_COL_K2
     },
 
     /* ===== ATMOS (11..15) ===== */
@@ -193,7 +193,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 78, 0, 0, 44, 0,
         54, 76, 62, 54,  48, 28, 64, 22,   0, 0, 0,
         {256, 256, 512, 768}, {32750, 32750, 32750, 32750}, {200, 170, 90, 45},
-        210, 32752, 235, 76, 94, TC_COL_EMER
+        210, 32752, 342, 76, 94, TC_COL_EMER
     },
     /* 12 CHOIR MIST — Morphing OOH <-> AAH vocal wavetable + lush chorus & hall */
     {
@@ -201,7 +201,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_BELLOWS, 0, 76, 0, 0, 28, 0,
         52, 58, 72, 12,  36, 22, 84, 24,   0, 0, 0,
         {256, 384, 512, 768}, {32756, 32740, 32710, 32680}, {190, 120, 70, 40},
-        130, 32756, 280, 82, 106, TC_COL_EMER
+        130, 32756, 364, 82, 106, TC_COL_EMER
     },
     /* 13 TAPE STRINGS — Warm analog-tape string ensemble + heavy stereo chorus */
     {
@@ -209,7 +209,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_BELLOWS, 0, 88, 0, 0, 32, 0,
         58, 68, 66, 18,  28, 36, 76, 32,   0, 0, 0,
         {256, 512, 768, 1024}, {32756, 32742, 32718, 32686}, {200, 130, 80, 40},
-        165, 32754, 260, 80, 100, TC_COL_EMER
+        165, 32754, 531, 80, 100, TC_COL_EMER
     },
     /* 14 VINYL ORGAN — Dusty slightly wobbly lo-fi combo organ pad */
     {
@@ -217,7 +217,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_VIBRATO, 0, 72, 0, 0, 24, 0,
         50, 82, 64, 16,  30, 34, 72, 46,   0, 0, 0,
         {256, 512, 768, 1024}, {32754, 32734, 32702, 32660}, {215, 118, 70, 40},
-        260, 32748, 265, 76, 96, TC_COL_EMER
+        260, 32748, 291, 76, 96, TC_COL_EMER
     },
     /* 15 DRONE GLASS — Slow-blooming glass bow <-> tine bell endless cloud */
     {
@@ -225,7 +225,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 0, 60, 0, 0, 48, 0,
         48, 70, 86, 0,   38, 18, 88, 28,   0, 0, 1,
         {256, 384, 512, 1024}, {32760, 32760, 32756, 32740}, {220, 160, 120, 60},
-        76, 32761, 275, 94, 118, TC_COL_EMER
+        76, 32761, 212, 94, 118, TC_COL_EMER
     },
 
     /* ===== BASS / LEAD (16..20) ===== */
@@ -235,7 +235,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 44, 0, 0, 1, 120, 0,
         52, 38, 18, 46,  42, 62, 26, 8,    0, 0, 0,
         {256, 128, 256, 512}, {32730, 32730, 32730, 32730}, {240, 220, 90, 30},
-        1500, 32724, 215, 44, 50, TC_COL_K4
+        1500, 32724, 201, 44, 50, TC_COL_K4
     },
     /* 17 REESE WARM — 3-osc detuned PolyBLEP Reese bass + silky glide & chorus */
     {
@@ -243,7 +243,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 56, 62, 0, 0, 90, 0,
         46, 74, 28, 36,  52, 32, 32, 16,   0, 0, 0,
         {256, 128, 384, 512}, {32738, 32738, 32730, 32720}, {240, 200, 100, 40},
-        1100, 32728, 210, 48, 56, TC_COL_K4
+        1100, 32728, 346, 48, 56, TC_COL_K4
     },
     /* 18 LOFI LEAD — Warm PolyBLEP lead with glide & aftertouch vibrato */
     {
@@ -251,7 +251,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_VIBRATO, 68, 38, 0, 0, 22, 0,
         66, 60, 48, 0,   30, 54, 56, 40,   0, 0, 0,
         {256, 512, 768, 1024}, {32744, 32720, 32690, 32640}, {240, 120, 60, 30},
-        1350, 32736, 255, 70, 68, TC_COL_GOLD
+        1350, 32736, 385, 70, 68, TC_COL_GOLD
     },
     /* 19 FLUTE LEAD — Airy solo flute lead with glide & aftertouch vibrato */
     {
@@ -259,7 +259,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_VIBRATO, 62, 40, 0, 0, 12, 0,
         64, 52, 54, 0,   16, 48, 64, 48,   0, 0, 0,
         {256, 512, 768, 1024}, {32750, 32726, 32690, 32640}, {235, 110, 56, 28},
-        420, 32742, 290, 74, 82, TC_COL_GOLD
+        420, 32742, 234, 74, 82, TC_COL_GOLD
     },
     /* 20 BOWED CELLO — Expressive bowed cello wavetable + bellows pressure & glide */
     {
@@ -267,7 +267,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_BELLOWS, 52, 48, 0, 0, 34, 0,
         56, 56, 60, 0,   24, 38, 72, 36,   0, 0, 0,
         {256, 512, 768, 1024}, {32756, 32740, 32710, 32670}, {235, 130, 72, 40},
-        180, 32752, 280, 78, 92, TC_COL_GOLD
+        180, 32752, 271, 78, 92, TC_COL_GOLD
     },
 };
 

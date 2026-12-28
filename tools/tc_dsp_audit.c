@@ -37,6 +37,7 @@ static void str_cpy(char *d, const char *s, uint32_t n) {
 #include "tinycloud/tc_cloud.c"
 
 static int32_t lim_g = 32767;
+static int32_t dc_l, dc_r;
 
 static void reset_dsp(uint8_t widx) {
     memset(&tc, 0, sizeof tc);
@@ -50,7 +51,7 @@ static void reset_dsp(uint8_t widx) {
     tc.dust = tc.dust_tgt = 48; tc.dust_q8 = 48u << 8;
     tc.loop_multi = 1; tc.int_bpm = 120; tc.master_q12 = 4096;
     tc.save_fade_q15 = 32767;
-    lim_g = 32767;
+    lim_g = 32767; dc_l = 0; dc_r = 0;
     tc_synth_init();
     tc_looper_init();
     tc_arp_init();
@@ -88,6 +89,10 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
         tc_dry_prev[1][i] = tc_dry_cur[1][i];
         ml = (ml * pump_g) >> 15;
         mr = (mr * pump_g) >> 15;
+        dc_l += ((ml << 8) - dc_l) >> 9;
+        dc_r += ((mr << 8) - dc_r) >> 9;
+        ml -= dc_l >> 8;
+        mr -= dc_r >> 8;
         int32_t pk = abs(ml) > abs(mr) ? abs(ml) : abs(mr);
         if (pk > 24576) {
             int32_t tgt = (24576 * 32767) / (pk + 1);

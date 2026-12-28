@@ -97,6 +97,7 @@ static uint32_t st_holes;
 static int32_t tc_lim_gain_q15 = 32767;
 static int32_t tc_build_seq_q15;
 static int32_t tc_hpf_lp_l, tc_hpf_lp_r;
+static int32_t tc_dc_l, tc_dc_r;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -227,6 +228,12 @@ static void tc_audio_block(int32_t *out, uint32_t n)
 
         ml = (ml * pump_g) >> 15;
         mr = (mr * pump_g) >> 15;
+
+        /* Transparent ~14 Hz Q8 master DC blocker (zero truncation stick, kills KS DC) */
+        tc_dc_l += ((ml << 8) - tc_dc_l) >> 9;
+        tc_dc_r += ((mr << 8) - tc_dc_r) >> 9;
+        ml -= tc_dc_l >> 8;
+        mr -= tc_dc_r >> 8;
 
         /* Peak limiter (fast attack, smooth ~60 ms release) */
         int32_t al = ml < 0 ? -ml : ml;
