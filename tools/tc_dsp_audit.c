@@ -16,6 +16,7 @@
 #include <math.h>
 
 #define AF_RES
+#define TC_HOST_AUDIT 1
 #define FM1_FAR(fn) fn
 #define RING_PUBLISH() do {} while (0)
 #define RGB(r, g, b) (uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
@@ -101,13 +102,18 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
     tc_c1_job.reverse = tc.reverse; tc_c1_job.shimmer = tc.shimmer;
     tc_c1_job.tape_stop = tc.tape_stop; tc_c1_job.subdiv_trig = tc_clk.subdiv_trig;
     tc_c1_job.dust = tc.dust; tc_c1_job.delay_mode = tc.delay_mode;
+    tc_c1_job.space_mode = tc.space_mode; tc_c1_job.tape_rev = tc.tape_rev;
+    tc_c1_job.tape_speed = tc.tape_speed; tc_c1_job.tape_cmd = tc_tape_cmd_pend;
+    tc_tape_cmd_pend = 0;
+    tc_c1_job.bar_start = tc_clk.bar_start; tc_c1_job.groove_playing = tc.groove_playing;
     tc_c1_job.phase_q16 = tc_clk.phase_q16; tc_c1_job.beat_samples = tc_clk.beat_samples;
 
     tc_synth_render(tc_dry_cur[0], tc_dry_cur[1], tc_clk.phase_q16);
     tc_groove_render(tc_grv_buf[0], tc_grv_buf[1]);
     tc_cloud_job(0);
 
-    int32_t wet_amt = (cloud_sm == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256) ? 0 : 32767;
+    int32_t wet_amt = (cloud_sm == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256 &&
+                       !(tc.space_mode == 1u && tc_tape_vis.state >= 3u)) ? 0 : 32767;
     int32_t dry_amt = 32767 - ((int32_t)cloud_sm * 95);
     int32_t pump_g = tc_pump_gain_q15;
     for (uint32_t i = 0; i < TC_CTL; i++) {
@@ -393,6 +399,64 @@ int main(void) {
         if (ppk >= 32700 || fabs(pdc) >= 64.0) { printf("  FAIL perf pad %d!\n", p); fail = 1; }
     }
     tc.perf_pad = 0;
+
+    /* [9] Blooper Stereo Tape Looper: REC -> PLAY -> DUB -> 0.5x -> 2x -> REV -> CLEAR */
+    {
+        reset_dsp(1); /* 02 REED RHODES */
+        tc.cloud = 96; cloud_sm_q8 = 96 << 8; tc.alive = 32; tc.hall = 0; tc.delay_mode = 0;
+        tc.space_mode = 1;
+        for (int b = 0; b < 60; b++) step_block(bl, br); /* finish 16 ms CLOUD->TAPE fade */
+        tc_tape_cmd_pend = 1; /* start REC */
+        tc_synth_note_on_src(60, 96, TC_SRC_LIVE);
+        tc_synth_note_on_src(64, 92, TC_SRC_LIVE);
+        tc_synth_note_on_src(67, 94, TC_SRC_LIVE);
+        for (int b = 0; b < 1378; b++) step_block(bl, br); /* ~1.0 s record */
+        tc_synth_all_off();
+        tc_tape_cmd_pend = 1; /* REC -> PLAY + seam crossfade */
+        for (int b = 0; b < 200; b++) step_block(bl, br); /* let dry chord release */
+
+        int32_t tpk = 0; double tsq = 0, tsum = 0; int tn = 0;
+        for (int b = 0; b < 600; b++) { /* measure pure Tape PLAY */
+            step_block(bl, br);
+            for (int i = 0; i < (int)TC_CTL; i++) {
+                if (abs(bl[i]) > tpk) tpk = abs(bl[i]);
+                if (abs(br[i]) > tpk) tpk = abs(br[i]);
+                tsq += (double)bl[i] * bl[i]; tsum += bl[i]; tn++;
+            }
+        }
+        double trms = 20.0 * log10((sqrt(tsq / tn) + 1e-6) / 32768.0);
+        double tdc = tsum / tn;
+
+        /* Overdub 0.8 s, then 0.5x -> 2x -> REV -> CLEAR */
+        tc_tape_cmd_pend = 1; /* PLAY -> DUB */
+        tc_synth_note_on_src(72, 88, TC_SRC_LIVE);
+        for (int b = 0; b < 1100; b++) step_block(bl, br);
+        tc_synth_all_off();
+        tc_tape_cmd_pend = 1; /* DUB -> PLAY */
+        for (int m = 0; m < 3; m++) {
+            tc.tape_speed = (uint8_t)(m == 0 ? 1 : (m == 1 ? 2 : 0));
+            tc.tape_rev = (uint8_t)(m == 2 ? 1 : 0);
+            for (int b = 0; b < 500; b++) {
+                step_block(bl, br);
+                for (int i = 0; i < (int)TC_CTL; i++) {
+                    if (abs(bl[i]) > tpk) tpk = abs(bl[i]);
+                    if (abs(br[i]) > tpk) tpk = abs(br[i]);
+                }
+            }
+        }
+        tc_tape_cmd_pend = 2; /* CLEAR */
+        for (int b = 0; b < 200; b++) step_block(bl, br);
+        int32_t clr_pk = 0;
+        for (int b = 0; b < 20; b++) {
+            step_block(bl, br);
+            for (int i = 0; i < (int)TC_CTL; i++) if (abs(bl[i]) > clr_pk) clr_pk = abs(bl[i]);
+        }
+        printf("[9] TAPE Looper: play_rms=%.2f dB (target -36..-12), peak=%d, dc=%+.1f, clear_tail=%d\n",
+               trms, tpk, tdc, clr_pk);
+        if (tpk >= 32700 || fabs(tdc) >= 32.0 || trms < -36.0 || trms > -12.0 || clr_pk > 16) {
+            printf("  FAIL tape looper!\n"); fail = 1;
+        }
+    }
 
     printf("=== RESULT: %s ===\n", fail ? "FAIL" : "ALL PASS");
     return fail;

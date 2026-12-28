@@ -699,6 +699,9 @@ static void tc_synth_drain_events(void)
             if (tc.stem_mute & 3u) tc_synth_all_off_src(1u << TC_SRC_LOOP);
             if (tc.stem_mute & 8u) tc_synth_all_off_src(1u << TC_SRC_ARP);
             break;
+        case TC_EV_TAPE_MODE_TOGGLE: tc_tape_cmd_pend = 3u; break;
+        case TC_EV_TAPE_REC_TAP:     tc_tape_cmd_pend = 1u; break;
+        case TC_EV_TAPE_CLEAR:       tc_tape_cmd_pend = 2u; break;
         case TC_EV_LOOP_PLAY_TAP:    tc_looper_play_tap(); break;
         case TC_EV_GROOVE_PLAY_TOGGLE:
             tc.groove_playing ^= 1u;

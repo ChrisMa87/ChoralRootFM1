@@ -70,6 +70,20 @@ static struct {
     int32_t  dust_hp;
     int32_t  dust_prev;
     int32_t  dust_pop;
+    /* Blooper Stereo Tape Looper state (reuses tc_cloud_buf, 0 B extra .pool!) */
+    uint8_t  mode_cur;        /* 0=CLOUD, 1=TAPE */
+    uint8_t  tp_state;        /* 0=EMPTY, 1=ARM_REC, 2=REC, 3=PLAY, 4=DUB */
+    uint8_t  tp_target_mode;  /* pending mode switch during fade */
+    uint8_t  tp_switching;    /* 1 while 16 ms fade-out/in runs */
+    uint32_t tp_len;          /* recorded frames @ 22.05 kHz (<= 65500) */
+    uint32_t tp_rec_pos;      /* write cursor during REC */
+    uint32_t tp_quant_len;    /* 0=free, else bar-quantized target frames */
+    uint32_t tp_pos_q8;       /* Q8 playhead inside [0, tp_len << 8) */
+    uint32_t tp_wob_ph;       /* wow/flutter triangle LFO phase */
+    int32_t  tp_spd_q12;      /* smoothed signed read speed (4096 = 1.0x) */
+    int32_t  tp_xfade_q15;    /* 0..32767 click-free mode crossfade */
+    int32_t  tp_lp_l;         /* warm tape LPF state */
+    int32_t  tp_lp_r;
     tc_grain_t g[TC_NGRAINS];
 } tc_cl;
 
@@ -90,6 +104,38 @@ static void tc_cloud_init(void)
     tc_cl.dust_rng = 0xD0573401u;
     tc_cl.dly_cur_l_q8 = 4096u << 8;
     tc_cl.dly_cur_r_q8 = 4096u << 8;
+    tc_cl.tp_xfade_q15 = 32767;
+    tc_cl.tp_spd_q12 = 4096;
+    tc_tape_vis.state = 0;
+    tc_tape_vis.mode = 0;
+    tc_tape_vis.head_q12 = 0;
+}
+
+/* Click-free 128-frame (~6 ms) seam crossfade at loop boundaries (safe for FWD/REV/0.5x/2x!) */
+static void tc_tape_apply_seam(uint32_t len)
+{
+    uint32_t i, fade = (len > 512u) ? 128u : (len >> 2);
+    if (fade < 8u) return;
+    for (i = 0; i < fade; i++) {
+        int32_t g_in  = (int32_t)((i * 32767u) / fade);
+        int32_t g_out = 32767 - g_in;
+        uint32_t tail = len - fade + i;
+        tc_cloud_buf[0][i] = (int16_t)((tc_cloud_buf[0][i] * g_in) >> 15);
+        tc_cloud_buf[1][i] = (int16_t)((tc_cloud_buf[1][i] * g_in) >> 15);
+        tc_cloud_buf[0][tail] = (int16_t)((tc_cloud_buf[0][tail] * g_out) >> 15);
+        tc_cloud_buf[1][tail] = (int16_t)((tc_cloud_buf[1][tail] * g_out) >> 15);
+    }
+}
+
+static void tc_tape_clear_state(void)
+{
+    tc_cl.tp_state = 0;
+    tc_cl.tp_len = 0;
+    tc_cl.tp_rec_pos = 0;
+    tc_cl.tp_quant_len = 0;
+    tc_cl.tp_pos_q8 = 0;
+    tc_cl.tp_lp_l = 0;
+    tc_cl.tp_lp_r = 0;
 }
 
 static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int32_t beat_lock)
@@ -176,6 +222,11 @@ typedef struct {
     int32_t dly_mix;
     int32_t dly_fb;
     uint8_t dly_ping;
+    uint8_t tape_mode;      /* 0=CLOUD, 1=TAPE */
+    uint8_t tape_dub_keep;  /* Frippertronics feedback 0..127 */
+    uint8_t tape_wob;       /* K2 ALIVE wow/flutter 0..127 */
+    int32_t tape_spd_tgt;   /* signed Q12 target speed */
+    uint8_t bar_start;
     const uint16_t *hann;   /* NULL if !cr_res_ok */
     const uint16_t *pre_len;
     const uint16_t *fdn_len;
@@ -205,7 +256,7 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
 
         /* Analog linear-interpolated stereo delay taps on tc_cloud_buf (0 B extra .pool!) */
         int32_t dly_in_l = 0, dly_in_r = 0;
-        if (p->dly_mix > 0) {
+        if (!p->tape_mode && p->dly_mix > 0) {
             uint32_t tl_q8 = p->dly_tap_l << 8;
             uint32_t tr_q8 = p->dly_tap_r << 8;
             int32_t dl_s = ((int32_t)tl_q8 - (int32_t)tc_cl.dly_cur_l_q8) >> 5;
@@ -234,69 +285,143 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
             dly_in_r = tc_cl.dly_lp_r;
         }
 
-        /* Stop advancing & overwriting ring buffer once FREEZE write-gate settles! */
-        if (tc_cl.spd_q12 > 64 && tc_cl.frz_gain_q15 > 64) {
-            int32_t dfb_l = tc_softclip(p->dly_ping ? ((dly_in_r * p->dly_fb) >> 15) : ((dly_in_l * p->dly_fb) >> 15));
-            int32_t dfb_r = tc_softclip(p->dly_ping ? ((dly_in_l * p->dly_fb) >> 15) : ((dly_in_r * p->dly_fb) >> 15));
-            int32_t wl = ((dl + ((tc_cl.fb_l * fb_c) >> 15) + dfb_l) * tc_cl.frz_gain_q15) >> 15;
-            int32_t wr = ((dr + ((tc_cl.fb_r * fb_c) >> 15) + dfb_r) * tc_cl.frz_gain_q15) >> 15;
-            tc_cloud_buf[0][tc_cl.wr] = (int16_t)tc_clamp16(wl);
-            tc_cloud_buf[1][tc_cl.wr] = (int16_t)tc_clamp16(wr);
-            tc_cl.wr = (tc_cl.wr + 1u) & TC_CLOUD_MASK;
-        }
-
-        /* Sum 8 Hann-windowed stereo grains */
         int32_t gl = 0, gr = 0;
-        for (k = 0; k < TC_NGRAINS; k++) {
-            tc_grain_t *g = &tc_cl.g[k];
-            if (!g->active) {
-                tc_grain_vis[k].amp = 0;
-                continue;
+        if (p->tape_mode) {
+            /* Dual-Mode Space Engine: Blooper Stereo Tape Looper (0 B extra .pool, ZERO divides!) */
+            if (tc_cl.tp_state == 1u && p->bar_start) {
+                tc_cl.tp_state = 2u;
+                tc_cl.tp_rec_pos = 0;
             }
-            int32_t env;
-            if (p->hann) {
-                env = (int32_t)p->hann[(g->env_ph16 >> 8) & 255u];
-            } else {
-                uint32_t t = g->env_ph16 & 65535u;
-                env = (int32_t)(t < 32768u ? t : 65535u - t);
-            }
-            uint32_t i0 = (g->pos_q8 >> 8) & TC_CLOUD_MASK;
-            uint32_t i1 = (i0 + 1u) & TC_CLOUD_MASK;
-            int32_t f = (int32_t)(g->pos_q8 & 255u);
-            int32_t a0 = tc_cloud_buf[0][i0];
-            int32_t a1 = tc_cloud_buf[1][i0];
-            int32_t sl = a0 + (((tc_cloud_buf[0][i1] - a0) * f) >> 8);
-            int32_t sr = a1 + (((tc_cloud_buf[1][i1] - a1) * f) >> 8);
-            sl = (sl * env) >> 15;
-            sr = (sr * env) >> 15;
-            gl += (sl * (int32_t)g->pan_l) >> 9;
-            gr += (sr * (int32_t)g->pan_r) >> 9;
+            if (tc_cl.tp_state == 2u) {
+                /* REC: capture dry input directly into tc_cloud_buf @ 22.05 kHz */
+                if (tc_cl.tp_rec_pos < 65500u) {
+                    tc_cloud_buf[0][tc_cl.tp_rec_pos] = (int16_t)tc_clamp16(dl);
+                    tc_cloud_buf[1][tc_cl.tp_rec_pos] = (int16_t)tc_clamp16(dr);
+                    tc_cl.tp_rec_pos++;
+                }
+                if ((tc_cl.tp_quant_len > 0u && tc_cl.tp_rec_pos >= tc_cl.tp_quant_len) ||
+                    tc_cl.tp_rec_pos >= 65500u) {
+                    tc_cl.tp_len = tc_cl.tp_rec_pos;
+                    tc_cl.tp_pos_q8 = 0;
+                    tc_cl.tp_state = 3u;
+                }
+            } else if ((tc_cl.tp_state == 3u || tc_cl.tp_state == 4u) && tc_cl.tp_len >= 128u) {
+                /* PLAY / DUB: smooth signed speed glide + K2 wow/flutter + Tape Brake */
+                int32_t tgt = (p->tape_spd_tgt * tc_cl.spd_q12) >> 12;
+                int32_t diff = tgt - tc_cl.tp_spd_q12;
+                tc_cl.tp_spd_q12 += (diff >> 5);
+                if (diff > -32 && diff < 32) tc_cl.tp_spd_q12 = tgt;
 
-            int32_t step = (g->inc_q8 * tc_cl.spd_q12) >> 12;
-            g->pos_q8 = (uint32_t)((int32_t)g->pos_q8 + step) & ((TC_CLOUD_N << 8) - 1u);
-            g->env_ph16 += g->env_inc16;
-            if (g->env_ph16 >= 65536u) {
-                g->active = 0;
-                tc_grain_vis[k].amp = 0;
-            } else {
-                tc_grain_vis[k].x = g->vis_x;
-                tc_grain_vis[k].y = g->vis_y;
-                tc_grain_vis[k].amp = (uint8_t)(env >> 8);
-                tc_grain_vis[k].tag = g->tag;
-            }
-        }
+                tc_cl.tp_wob_ph += 11000u + ((uint32_t)p->tape_wob << 7);
+                uint32_t wt = (tc_cl.tp_wob_ph >> 16) & 255u;
+                int32_t wtri = (int32_t)(wt < 128u ? wt : 255u - wt) - 64;
+                int32_t wob_mod = (wtri * (int32_t)p->tape_wob) >> 10; /* gentle +/-0.6% */
+                int32_t step_q8 = (tc_cl.tp_spd_q12 >> 4) + ((tc_cl.tp_spd_q12 * wob_mod) >> 16);
 
-        /* Gate/scale granular cloud strictly by cloud_mix (CLOUD=0% -> pure 0!) */
-        if (c_mix == 0) {
-            gl = 0;
-            gr = 0;
+                uint32_t i0 = tc_cl.tp_pos_q8 >> 8;
+                if (i0 >= tc_cl.tp_len) i0 = 0;
+                uint32_t i1 = i0 + 1u;
+                if (i1 >= tc_cl.tp_len) i1 = 0;
+                int32_t fr = (int32_t)(tc_cl.tp_pos_q8 & 255u);
+                int32_t a0 = tc_cloud_buf[0][i0];
+                int32_t a1 = tc_cloud_buf[1][i0];
+                int32_t sl = a0 + (((tc_cloud_buf[0][i1] - a0) * fr) >> 8);
+                int32_t sr = a1 + (((tc_cloud_buf[1][i1] - a1) * fr) >> 8);
+
+                /* Warm tape saturation scaled gently by K2 ALIVE */
+                if (p->tape_wob > 8u) {
+                    int32_t drg = 16384 + ((int32_t)p->tape_wob * 56);
+                    sl = tc_softclip((sl * drg) >> 15);
+                    sr = tc_softclip((sr * drg) >> 15);
+                }
+
+                /* Frippertronics overdub decay (K3 CLOUD sets how long old layers last) */
+                if (tc_cl.tp_state == 4u) {
+                    int32_t keep = 18000 + ((int32_t)p->tape_dub_keep * 105);
+                    if (keep > 31500) keep = 31500;
+                    int32_t nl = ((a0 * keep) >> 15) + dl;
+                    int32_t nr = ((a1 * keep) >> 15) + dr;
+                    tc_cl.tp_lp_l += ((nl - tc_cl.tp_lp_l) * 18000) >> 15;
+                    tc_cl.tp_lp_r += ((nr - tc_cl.tp_lp_r) * 18000) >> 15;
+                    tc_cloud_buf[0][i0] = (int16_t)tc_softclip(tc_cl.tp_lp_l);
+                    tc_cloud_buf[1][i0] = (int16_t)tc_softclip(tc_cl.tp_lp_r);
+                }
+
+                gl = (sl * c_mix) >> 15;
+                gr = (sr * c_mix) >> 15;
+
+                int32_t len_q8 = (int32_t)(tc_cl.tp_len << 8);
+                int32_t np = (int32_t)tc_cl.tp_pos_q8 + step_q8;
+                if (np >= len_q8) np -= len_q8;
+                if (np >= len_q8) np = 0;
+                if (np < 0) np += len_q8;
+                if (np < 0) np = len_q8 - 1;
+                tc_cl.tp_pos_q8 = (uint32_t)np;
+            }
         } else {
-            gl = (gl * c_mix) >> 15;
-            gr = (gr * c_mix) >> 15;
-            if (tc_cl.frz_gain_q15 <= 64) {
-                /* Gentle RMS stabilizer so frozen clouds float steadily around -26..-20 dB */
-                gl = tc_softclip((gl * 3) >> 1);
-                gr = tc_softclip((gr * 3) >> 1);
+            /* Stop advancing & overwriting ring buffer once FREEZE write-gate settles! */
+            if (tc_cl.spd_q12 > 64 && tc_cl.frz_gain_q15 > 64) {
+                int32_t dfb_l = tc_softclip(p->dly_ping ? ((dly_in_r * p->dly_fb) >> 15) : ((dly_in_l * p->dly_fb) >> 15));
+                int32_t dfb_r = tc_softclip(p->dly_ping ? ((dly_in_l * p->dly_fb) >> 15) : ((dly_in_r * p->dly_fb) >> 15));
+                int32_t wl = ((dl + ((tc_cl.fb_l * fb_c) >> 15) + dfb_l) * tc_cl.frz_gain_q15) >> 15;
+                int32_t wr = ((dr + ((tc_cl.fb_r * fb_c) >> 15) + dfb_r) * tc_cl.frz_gain_q15) >> 15;
+                tc_cloud_buf[0][tc_cl.wr] = (int16_t)tc_clamp16(wl);
+                tc_cloud_buf[1][tc_cl.wr] = (int16_t)tc_clamp16(wr);
+                tc_cl.wr = (tc_cl.wr + 1u) & TC_CLOUD_MASK;
+            }
+
+            /* Sum 8 Hann-windowed stereo grains */
+            for (k = 0; k < TC_NGRAINS; k++) {
+                tc_grain_t *g = &tc_cl.g[k];
+                if (!g->active) {
+                    tc_grain_vis[k].amp = 0;
+                    continue;
+                }
+                int32_t env;
+                if (p->hann) {
+                    env = (int32_t)p->hann[(g->env_ph16 >> 8) & 255u];
+                } else {
+                    uint32_t t = g->env_ph16 & 65535u;
+                    env = (int32_t)(t < 32768u ? t : 65535u - t);
+                }
+                uint32_t i0 = (g->pos_q8 >> 8) & TC_CLOUD_MASK;
+                uint32_t i1 = (i0 + 1u) & TC_CLOUD_MASK;
+                int32_t f = (int32_t)(g->pos_q8 & 255u);
+                int32_t a0 = tc_cloud_buf[0][i0];
+                int32_t a1 = tc_cloud_buf[1][i0];
+                int32_t sl = a0 + (((tc_cloud_buf[0][i1] - a0) * f) >> 8);
+                int32_t sr = a1 + (((tc_cloud_buf[1][i1] - a1) * f) >> 8);
+                sl = (sl * env) >> 15;
+                sr = (sr * env) >> 15;
+                gl += (sl * (int32_t)g->pan_l) >> 9;
+                gr += (sr * (int32_t)g->pan_r) >> 9;
+
+                int32_t step = (g->inc_q8 * tc_cl.spd_q12) >> 12;
+                g->pos_q8 = (uint32_t)((int32_t)g->pos_q8 + step) & ((TC_CLOUD_N << 8) - 1u);
+                g->env_ph16 += g->env_inc16;
+                if (g->env_ph16 >= 65536u) {
+                    g->active = 0;
+                    tc_grain_vis[k].amp = 0;
+                } else {
+                    tc_grain_vis[k].x = g->vis_x;
+                    tc_grain_vis[k].y = g->vis_y;
+                    tc_grain_vis[k].amp = (uint8_t)(env >> 8);
+                    tc_grain_vis[k].tag = g->tag;
+                }
+            }
+
+            /* Gate/scale granular cloud strictly by cloud_mix (CLOUD=0% -> pure 0!) */
+            if (c_mix == 0) {
+                gl = 0;
+                gr = 0;
+            } else {
+                gl = (gl * c_mix) >> 15;
+                gr = (gr * c_mix) >> 15;
+                if (tc_cl.frz_gain_q15 <= 64) {
+                    /* Gentle RMS stabilizer so frozen clouds float steadily around -26..-20 dB */
+                    gl = tc_softclip((gl * 3) >> 1);
+                    gr = tc_softclip((gr * 3) >> 1);
+                }
             }
         }
 
@@ -363,7 +488,7 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
 
         /* Subtle stereo ensemble / chorus taps reusing existing Cloud ring (0 B extra .pool!) */
         tc_cl.ch_ph += 13500u;
-        if (p->chorus_mix > 0 && tc_cl.frz_gain_q15 > 4096) {
+        if (!p->tape_mode && p->chorus_mix > 0 && tc_cl.frz_gain_q15 > 4096) {
             uint32_t t0 = (tc_cl.ch_ph >> 20) & 255u;
             int32_t lfo_l = (int32_t)(t0 < 128u ? t0 : 255u - t0) - 64;
             uint32_t t1 = ((tc_cl.ch_ph >> 20) + 128u) & 255u;
@@ -415,8 +540,14 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
             }
         }
 
-        tc_cl.fb_l = tc_softclip(ol >> 1);
-        tc_cl.fb_r = tc_softclip(or_ >> 1);
+        /* Apply 16 ms click-free crossfade during CLOUD <-> TAPE mode transitions */
+        if (tc_cl.tp_xfade_q15 < 32767) {
+            ol  = (ol * tc_cl.tp_xfade_q15) >> 15;
+            or_ = (or_ * tc_cl.tp_xfade_q15) >> 15;
+        }
+
+        tc_cl.fb_l = p->tape_mode ? 0 : tc_softclip(ol >> 1);
+        tc_cl.fb_r = p->tape_mode ? 0 : tc_softclip(or_ >> 1);
 
         /* Linear 2x upsample back to 44.1 kHz */
         tc_wet_out[0][i * 2u]      = (int16_t)((tc_cl.prev_up_l + ol) >> 1);
@@ -432,8 +563,67 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
 static void tc_cloud_job(uint32_t unused)
 {
     (void)unused;
+#ifndef TC_HOST_AUDIT
+    uint32_t _c1_t0 = fm1_ticks();
+#endif
     const tc_c1_job_t *j = &tc_c1_job;
     const tc_world_t *w = &TC_WORLDS[j->world % TC_NWORLDS];
+
+    /* Click-free 16 ms fade crossfade for CLOUD <-> TAPE mode switching */
+    if (j->space_mode != tc_cl.mode_cur && !tc_cl.tp_switching) {
+        tc_cl.tp_switching = 1;
+        tc_cl.tp_target_mode = j->space_mode & 1u;
+    }
+    if (tc_cl.tp_switching) {
+        if (tc_cl.tp_xfade_q15 > 1400) {
+            tc_cl.tp_xfade_q15 -= 1400;
+        } else {
+            tc_cl.tp_xfade_q15 = 0;
+            tc_cl.mode_cur = tc_cl.tp_target_mode;
+            tc_cl.tp_switching = 0;
+            tc_tape_clear_state();
+            tc_cl.fb_l = tc_cl.fb_r = 0;
+            tc_cl.dly_lp_l = tc_cl.dly_lp_r = 0;
+            uint32_t gk;
+            for (gk = 0; gk < TC_NGRAINS; gk++) tc_cl.g[gk].active = 0;
+            memset(tc_cloud_buf, 0, sizeof(tc_cloud_buf[0][0]) * 256u);
+        }
+    } else if (tc_cl.tp_xfade_q15 < 32767) {
+        tc_cl.tp_xfade_q15 += 1400;
+        if (tc_cl.tp_xfade_q15 > 32767) tc_cl.tp_xfade_q15 = 32767;
+    }
+
+    /* Handle one-shot Tape commands (REC/PLAY/DUB/CLEAR) */
+    uint8_t prev_tp_st = tc_cl.tp_state;
+    if (j->tape_cmd == 2u) {
+        tc_tape_clear_state();
+    } else if (j->tape_cmd == 1u && tc_cl.mode_cur == 1u) {
+        if (tc_cl.tp_state == 0u) {
+            if (j->ext_playing || j->groove_playing) {
+                uint32_t bar22 = j->beat_samples * 2u; /* 4 beats @ 44.1 kHz -> 22.05 kHz */
+                if (bar22 > 65500u) bar22 >>= 1;       /* half-bar clamp at slow tempos */
+                if (bar22 < 5512u)  bar22 = 22050u;
+                tc_cl.tp_quant_len = bar22;
+                tc_cl.tp_state = 1u; /* ARM_REC: starts on bar_start */
+            } else {
+                tc_cl.tp_quant_len = 0;
+                tc_cl.tp_rec_pos = 0;
+                tc_cl.tp_state = 2u; /* immediate free-running REC */
+            }
+        } else if (tc_cl.tp_state == 1u) {
+            tc_cl.tp_state = 0u;
+        } else if (tc_cl.tp_state == 2u) {
+            if (tc_cl.tp_rec_pos >= 5512u) {
+                tc_cl.tp_len = tc_cl.tp_rec_pos;
+                tc_cl.tp_pos_q8 = 0;
+                tc_cl.tp_state = 3u;
+            }
+        } else if (tc_cl.tp_state == 3u) {
+            tc_cl.tp_state = 4u; /* PLAY -> DUB */
+        } else {
+            tc_cl.tp_state = 3u; /* DUB -> PLAY */
+        }
+    }
 
     /* Tape Stop motor inertia */
     int32_t spd_tgt = j->tape_stop ? 0 : 4096;
@@ -447,27 +637,42 @@ static void tc_cloud_job(uint32_t unused)
     tc_tape_speed_q12 = (int16_t)tc_cl.spd_q12;
 
     /* Smooth Freeze write-gate */
-    int32_t frz_tgt = j->freeze ? 0 : 32767;
+    int32_t frz_tgt = (tc_cl.mode_cur == 0u && j->freeze) ? 0 : 32767;
     tc_cl.frz_gain_q15 += (frz_tgt - tc_cl.frz_gain_q15) >> 4;
 
-    /* Spawn organic or beat-synced grains (XIP); keep spawning smoothly while frozen! */
-    uint32_t spawn_int = j->freeze ? 680u : (1050u + (127u - j->cloud) * 14u);
-    if (!j->freeze && w->mosaic && (j->subdiv_trig & 6u)) {
-        tc_cloud_spawn_grain(j, w, 1);
-    } else if (j->freeze || !w->mosaic) {
-        tc_cl.spawn_cnt += (TC_CTL / 2u);
-        if (tc_cl.spawn_cnt >= spawn_int) {
-            tc_cl.spawn_cnt = 0;
-            tc_cloud_spawn_grain(j, w, 0);
+    /* Spawn organic or beat-synced grains only in CLOUD mode */
+    if (tc_cl.mode_cur == 0u) {
+        uint32_t spawn_int = j->freeze ? 680u : (1050u + (127u - j->cloud) * 14u);
+        if (!j->freeze && w->mosaic && (j->subdiv_trig & 6u)) {
+            tc_cloud_spawn_grain(j, w, 1);
+        } else if (j->freeze || !w->mosaic) {
+            tc_cl.spawn_cnt += (TC_CTL / 2u);
+            if (tc_cl.spawn_cnt >= spawn_int) {
+                tc_cl.spawn_cnt = 0;
+                tc_cloud_spawn_grain(j, w, 0);
+            }
         }
     }
 
     tc_cl_blk_t p;
+    p.tape_mode = tc_cl.mode_cur;
+    p.tape_dub_keep = j->cloud;
+    p.tape_wob = j->alive;
+    p.bar_start = j->bar_start;
+    {
+        int32_t ts = (j->tape_speed == 1u) ? 2048 : ((j->tape_speed == 2u) ? 8192 : 4096);
+        if (j->tape_rev) ts = -ts;
+        p.tape_spd_tgt = ts;
+    }
+
     p.fb_cloud = ((int32_t)w->fb_base * 155) + ((int32_t)j->cloud * 60);
-    if (j->freeze) p.fb_cloud = 0; /* ring buffer is frozen; no feedback rewrite needed */
+    if (j->freeze || tc_cl.mode_cur == 1u) p.fb_cloud = 0;
     if (p.fb_cloud > 28200) p.fb_cloud = 28200;
 
-    if (j->cloud == 0u && j->build_q15 < 256) {
+    if (tc_cl.mode_cur == 1u) {
+        p.cloud_mix = (int32_t)j->cloud * 235;
+        if (p.cloud_mix > 29000) p.cloud_mix = 29000;
+    } else if (j->cloud == 0u && j->build_q15 < 256) {
         p.cloud_mix = 0;
     } else {
         p.cloud_mix = ((int32_t)j->cloud * 175) + (j->build_q15 >> 2);
@@ -475,8 +680,8 @@ static void tc_cloud_job(uint32_t unused)
         if (p.cloud_mix > 26000) p.cloud_mix = 26000;
     }
 
-    /* Tempo-synced stereo delay taps (0 B extra .pool, works even when CLOUD=0%) */
-    if (j->delay_mode == TC_DLY_OFF) {
+    /* Tempo-synced stereo delay taps (0 B extra .pool, disabled in TAPE mode to avoid overlap) */
+    if (tc_cl.mode_cur == 1u || j->delay_mode == TC_DLY_OFF) {
         p.dly_tap_l = 1024u;
         p.dly_tap_r = 1024u;
         p.dly_mix = 0;
@@ -543,6 +748,19 @@ static void tc_cloud_job(uint32_t unused)
 
     FM1_FAR(tc_cloud_dsp_hot)(&p);
 
+    /* Apply 8 ms seam crossfade immediately after REC -> PLAY finishes */
+    if (prev_tp_st == 2u && tc_cl.tp_state == 3u && tc_cl.tp_len >= 128u)
+        tc_tape_apply_seam(tc_cl.tp_len);
+
+    tc_tape_vis.mode = tc_cl.mode_cur;
+    tc_tape_vis.state = tc_cl.tp_state;
+    tc_tape_vis.speed = j->tape_speed;
+    tc_tape_vis.rev = j->tape_rev;
+    if (tc_cl.tp_len >= 128u && tc_cl.tp_state >= 3u)
+        tc_tape_vis.head_q12 = (uint16_t)(((tc_cl.tp_pos_q8 >> 8) * 4096u) / tc_cl.tp_len);
+    else
+        tc_tape_vis.head_q12 = 0;
+
     /* MPC Quarter-Note Sidechain Pump (K4 = PUMP) */
     if (j->pump == 0u) {
         tc_pump_gain_q15 = 32767;
@@ -563,4 +781,7 @@ static void tc_cloud_job(uint32_t unused)
         if (g < 1800) g = 1800;
         tc_pump_gain_q15 = (int16_t)g;
     }
+#ifndef TC_HOST_AUDIT
+    tc_c1_last_us = (uint32_t)((fm1_ticks() - _c1_t0) / FM1_TICKS_PER_US);
+#endif
 }

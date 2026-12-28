@@ -14,6 +14,8 @@ static struct {
     uint8_t  save_done;
     uint32_t edit_t0;
     uint8_t  edit_hold_done;
+    uint32_t fx_t0;
+    uint8_t  fx_hold_done;
     uint32_t rec_t0;
     uint8_t  rec_hold_done;
     uint32_t rec_undo_ms;
@@ -346,6 +348,36 @@ static void tc_ui_input(void)
         }
     }
 
+    /* Hold FX (~400 ms) toggles CLOUD <-> TAPE mode; tap = FREEZE (CLOUD) or REC/DUB/PLAY (TAPE) */
+    {
+        uint32_t m_fx = 1u << panel.btn[B_FX];
+        if (!tc_ui.glo_hold && tc.view != TC_VIEW_GROOVE) {
+            if (cur_btns & m_fx) {
+                if (!tc_ui.fx_t0) { tc_ui.fx_t0 = fm1_ms | 1u; tc_ui.fx_hold_done = 0; }
+                if (!tc_ui.fx_hold_done && fm1_ms - tc_ui.fx_t0 >= 400u) {
+                    tc_ui.fx_hold_done = 1;
+                    tc.space_mode ^= 1u;
+                    tc.freeze = 0;
+                    tc.tape_rev = 0;
+                    tc.tape_speed = 0;
+                    tc_ev_push(TC_EV_TAPE_MODE_TOGGLE, 0, 0);
+                    tc_toast(tc.space_mode ? "MODE: TAPE" : "MODE: CLOUD");
+                }
+            } else {
+                if ((rel & m_fx) && !tc_ui.fx_hold_done && tc_ui.fx_t0) {
+                    if (tc.space_mode) tc_ev_push(TC_EV_TAPE_REC_TAP, 0, 0);
+                    else tc.freeze ^= 1u;
+                    tc_ui.dirty = 1;
+                }
+                tc_ui.fx_t0 = 0;
+                tc_ui.fx_hold_done = 0;
+            }
+        } else {
+            tc_ui.fx_t0 = 0;
+            tc_ui.fx_hold_done = 0;
+        }
+    }
+
     /* Hold EDIT (~400 ms) = controlled musical MUTATE; short tap = SCULPT overlay */
     {
         uint32_t m_edit = 1u << panel.btn[B_EDIT];
@@ -529,8 +561,6 @@ static void tc_ui_input(void)
                 } else if (tc.view == TC_VIEW_GROOVE) {
                     tc.stem_mute ^= 1u;
                     tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
-                } else {
-                    tc.freeze ^= 1u;
                 }
                 tc_ui.dirty = 1;
                 break;
@@ -542,6 +572,9 @@ static void tc_ui_input(void)
                 } else if (tc.view == TC_VIEW_GROOVE) {
                     tc.stem_mute ^= 2u;
                     tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
+                } else if (tc.space_mode) {
+                    tc.tape_rev ^= 1u;
+                    tc_toast(tc.tape_rev ? "TAPE REV" : "TAPE FWD");
                 } else {
                     tc.reverse ^= 1u;
                 }
@@ -554,6 +587,10 @@ static void tc_ui_input(void)
                 } else if (tc.view == TC_VIEW_GROOVE) {
                     tc.stem_mute ^= 4u;
                     tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
+                } else if (tc.space_mode) {
+                    static const char *const SPN[3] = {"TAPE 1.0X", "TAPE 0.5X", "TAPE 2.0X"};
+                    tc.tape_speed = (uint8_t)((tc.tape_speed + 1u) % 3u);
+                    tc_toast(SPN[tc.tape_speed]);
                 } else {
                     tc.shimmer ^= 1u;
                 }
@@ -583,9 +620,16 @@ static void tc_ui_input(void)
                     tc_ui.dirty = 1;
                 } else {
                     tc.stem_mute = 0;
-                    tc_apply_world_defaults(tc.world);
-                    tc_ev_push(TC_EV_WORLD_RESET, 0, 0);
-                    tc_toast("WORLD RESET");
+                    if (tc.space_mode) {
+                        tc.tape_rev = 0;
+                        tc.tape_speed = 0;
+                        tc_ev_push(TC_EV_TAPE_CLEAR, 0, 0);
+                        tc_toast("TAPE CLEARED");
+                    } else {
+                        tc_apply_world_defaults(tc.world);
+                        tc_ev_push(TC_EV_WORLD_RESET, 0, 0);
+                        tc_toast("WORLD RESET");
+                    }
                 }
                 break;
             default: break;
@@ -881,6 +925,12 @@ static void tc_ui_leds(void)
         TC_BTN_LED(B_SCL, !(tc.stem_mute & 2u), 0);
         TC_BTN_LED(B_ENV, !(tc.stem_mute & 4u), 0);
         TC_BTN_LED(B_LFO, !(tc.stem_mute & 8u), 0);
+    } else if (tc.space_mode) {
+        uint8_t ts = tc_tape_vis.state;
+        TC_BTN_LED(B_FX,  ts == 2u || ts == 4u || (ts == 1u && ((fm1_ms >> 7) & 1u)), ts == 3u);
+        TC_BTN_LED(B_SCL, tc.tape_rev, 1);
+        TC_BTN_LED(B_ENV, tc.tape_speed != 0u, 1);
+        TC_BTN_LED(B_LFO, tc.tape_stop, 1);
     } else {
         TC_BTN_LED(B_FX,    tc.freeze, 1);
         TC_BTN_LED(B_SCL,   tc.reverse, 1);
@@ -1003,29 +1053,53 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
     if (cloud_r < 14) cloud_r = 14;
     if (cloud_r > 54) cloud_r = 54;
 
-    /* 3 concentric breathing rings driven by REAL live audio RMS + PUMP + AT */
-    uint16_t r_outer = tc.freeze ? pal->gold : (tc.perf_pad ? pal->verm : pal->bdr);
-    uint16_t r_mid   = tc.shimmer ? pal->gold : acc;
-    tc_aura_ring(cx, cy, cloud_r + 10 + (rms_lift >> 1) + (at_glow >> 1), r_outer, 1);
-    tc_aura_ring(cx, cy, cloud_r, r_mid, rms_lift > 6 ? 3 : 2);
-    tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, pal->card, 1);
+    /* 3 concentric breathing rings driven by REAL live audio RMS + PUMP + AT (or Tape Loop Ring!) */
+    uint8_t t_st = tc_tape_vis.state;
+    if (tc.space_mode == 1u) {
+        uint16_t tc_col = (t_st == 2u) ? pal->verm : (t_st == 4u ? pal->k2 : (t_st == 1u ? pal->gold : pal->emer));
+        int32_t tr = 34;
+        tc_aura_ring(cx, cy, tr + 5, pal->bdr, 1);
+        tc_aura_ring(cx, cy, tr, t_st ? tc_col : pal->stone, t_st ? 2 : 1);
+        tc_aura_ring(cx, cy, 14, pal->card, 1);
+        if (t_st >= 2u) {
+            uint32_t ang_idx = ((uint32_t)tc_tape_vis.head_q12 >> 4) & 255u;
+            int32_t sx = TC_SIN[(ang_idx + 64u) & 255u];
+            int32_t sy_v = TC_SIN[ang_idx];
+            int32_t hx = cx + ((sx * tr) >> 15);
+            int32_t hy = cy + ((sy_v * tr) >> 15);
+            if (hy > -6 && hy < 70)
+                cv_rrect(hx - 4, hy - 4, 8, 8, 4, tc_col, pal->bg);
+        }
+    } else {
+        uint16_t r_outer = tc.freeze ? pal->gold : (tc.perf_pad ? pal->verm : pal->bdr);
+        uint16_t r_mid   = tc.shimmer ? pal->gold : acc;
+        tc_aura_ring(cx, cy, cloud_r + 10 + (rms_lift >> 1) + (at_glow >> 1), r_outer, 1);
+        tc_aura_ring(cx, cy, cloud_r, r_mid, rms_lift > 6 ? 3 : 2);
+        tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, pal->card, 1);
+    }
 
-    /* Compact Studio Family badge (top-left) & Play Mode badge (top-right) of Aura strip */
+    /* Compact Studio Family badge (top-left) & Mode/Play badge (top-right) of Aura strip */
     {
         int32_t fy = 31 - strip_y;
         if (fy > -16 && fy < 64) {
-            uint8_t fam = w->family < 6u ? w->family : 0u;
-            uint16_t fc = tc_fam_col(pal, fam);
-            cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
-            cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], pal->cream, fc);
+            if (tc.space_mode) {
+                uint16_t fc = (t_st == 2u) ? pal->verm : (t_st == 4u ? pal->k2 : pal->emer);
+                cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
+                cv_text_c(29, fy + 1, &AF_S, "TAPE", pal->cream, fc);
+            } else {
+                uint8_t fam = w->family < 6u ? w->family : 0u;
+                uint16_t fc = tc_fam_col(pal, fam);
+                cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
+                cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], pal->cream, fc);
+            }
             cv_rrect(184, fy, 48, 13, 4, pal->card, pal->bg);
             cv_text_c(208, fy + 1, &AF_S, TC_PLAY_NAMES[tc.play_mode % TC_PLAY_COUNT], pal->ink, pal->card);
         }
     }
 
-    /* Organic grain sparkles orbiting inside the Aura well */
+    /* Organic grain sparkles orbiting inside the Aura well (CLOUD mode only) */
     uint32_t k;
-    for (k = 0; k < TC_NGRAINS; k++) {
+    for (k = 0; !tc.space_mode && k < TC_NGRAINS; k++) {
         uint8_t amp = tc_grain_vis[k].amp;
         if (amp < 12u) continue;
         int32_t gx = 10 + (int32_t)tc_grain_vis[k].x;
@@ -1220,13 +1294,19 @@ static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
 
     str_cpy(b, "LED: ", sizeof b);
     tc_cat_str(b, sizeof b, tc.led_guide ? "ON" : "OFF");
-    cv_text_on(18, y0 + 82, &AF_S, b, tc.led_guide ? pal->emer : pal->stone, pal->card);
+    cv_text_on(18, y0 + 80, &AF_S, b, tc.led_guide ? pal->emer : pal->stone, pal->card);
 
     str_cpy(b, "SCL: ", sizeof b);
     tc_cat_str(b, sizeof b, tc.scale_lock ? "WHT" : "OFF");
-    cv_text_r(222, y0 + 82, &AF_S, b, tc.scale_lock ? pal->k1 : pal->stone, pal->card);
+    cv_text_r(222, y0 + 80, &AF_S, b, tc.scale_lock ? pal->k1 : pal->stone, pal->card);
 
-    cv_text_c(120, y0 + 102, &AF_S, "FX:THM SEL:TON ENV:MUL ARP:SCL", pal->stone, pal->card);
+    str_cpy(b, "CPU C0:", sizeof b);
+    { char t[6]; fmt_int(t, (int32_t)tc.cpu0_pct); tc_cat_str(b, sizeof b, t); }
+    tc_cat_str(b, sizeof b, "% C1:");
+    { char t[6]; fmt_int(t, (int32_t)tc.cpu1_pct); tc_cat_str(b, sizeof b, t); }
+    tc_cat_str(b, sizeof b, "% D:");
+    { char t[6]; fmt_int(t, (int32_t)tc.audio_drops); tc_cat_str(b, sizeof b, t); }
+    cv_text_c(120, y0 + 99, &AF_S, b, tc.audio_drops ? pal->verm : pal->emer, pal->card);
 }
 
 static void tc_draw_perf_strip(int32_t strip_y, const tc_pal_t *pal)
@@ -1423,9 +1503,24 @@ static void tc_ui_draw(void)
     int32_t atw = ((int32_t)tc.at_q15 * 220) >> 15;
     if (atw > 0) cv_rect(10, 0, atw > 220 ? 220 : atw, 2, tc.shimmer ? pal->gold : acc);
     {
-        static const char *const PL[5] = {"HLD", "FRZ", "REV", "SHM", "STP"};
-        uint16_t PC[5] = {pal->k1, pal->gold, pal->k2, pal->gold, pal->verm};
-        uint8_t  PO[5] = {tc.hold_on, tc.freeze, tc.reverse, tc.shimmer, tc.tape_stop};
+        uint8_t ts = tc_tape_vis.state;
+        static const char *const TPL[5] = {"TAP", "ARM", "REC", "PLY", "DUB"};
+        static const char *const SPL[3] = {"1X", "0.5", "2X"};
+        const char *p1 = tc.space_mode ? TPL[ts % 5u] : "FRZ";
+        const char *p2 = "REV";
+        const char *p3 = tc.space_mode ? SPL[tc.tape_speed % 3u] : "SHM";
+        const char *PL[5] = {"HLD", p1, p2, p3, "STP"};
+        uint16_t c1 = tc.space_mode
+            ? (ts == 2u ? pal->verm : (ts == 4u ? pal->k2 : (ts == 1u ? pal->gold : pal->emer)))
+            : pal->gold;
+        uint16_t PC[5] = {pal->k1, c1, pal->k2, tc.space_mode ? pal->k1 : pal->gold, pal->verm};
+        uint8_t  PO[5] = {
+            tc.hold_on,
+            tc.space_mode ? (ts > 0u) : tc.freeze,
+            tc.space_mode ? tc.tape_rev : tc.reverse,
+            tc.space_mode ? (tc.tape_speed != 0u) : tc.shimmer,
+            tc.tape_stop
+        };
         uint32_t k;
         for (k = 0; k < 5u; k++) {
             int32_t px = 6 + (int32_t)k * 46;

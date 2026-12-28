@@ -74,10 +74,10 @@ static void tc_studio_sysex_poll(void)
     if (!chk_ok) return;
 
     switch (cmd) {
-    case 0x01u: { /* GET_STATE -> 0x41 (32 7-bit bytes) */
-        uint8_t r[32], sm = 0;
+    case 0x01u: { /* GET_STATE -> 0x41 (37 7-bit bytes incl. CPU profiler & TAPE state) */
+        uint8_t r[37], sm = 0;
         for (i = 0; i < TC_NUM_SONGS; i++) if (tc_song_info[i].valid) sm |= (uint8_t)(1u << i);
-        r[0]  = 5u; r[1] = 2u; /* TinyOS 5.2 */
+        r[0]  = 6u; r[1] = 0u; /* TinyOS 6.0 */
         r[2]  = tc.world & 0x7Fu;
         r[3]  = tc.play_mode & 0x7Fu;
         r[4]  = tc.key_root & 0x7Fu;
@@ -111,6 +111,11 @@ static void tc_studio_sysex_poll(void)
         r[29] = (tc.batt_raw >= 591) ? 100u : (tc.batt_raw >= 561 ? 75u : (tc.batt_raw >= 531 ? 50u : (tc.batt_raw >= 505 ? 25u : (tc.batt_raw > 0 ? 10u : 0u))));
         r[30] = sm & 0x0Fu;
         r[31] = tc.song_slot & 3u;
+        r[32] = tc.cpu0_pct & 0x7Fu;
+        r[33] = tc.cpu1_pct & 0x7Fu;
+        r[34] = tc.audio_drops & 0x7Fu;
+        r[35] = (uint8_t)((tc.space_mode & 1u) | ((tc.tape_speed & 3u) << 1) | ((tc.tape_rev & 1u) << 3));
+        r[36] = (uint8_t)(tc_tape_vis.state & 7u);
         tc_sx_send(0x41u, r, sizeof r);
         break;
     }

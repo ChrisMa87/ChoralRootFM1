@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 5.2"
+#define FELUCCA_VERSION "TinyOS 6.0"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -104,6 +104,7 @@ static int32_t tc_tilt_l, tc_tilt_r;
 static int32_t tc_color_sm_q8, tc_cloud_sm_q8;
 static int32_t tc_pm_l[TC_CTL], tc_pm_r[TC_CTL];
 static int32_t tc_rms_env;
+static uint32_t tc_prof_c0_peak, tc_prof_c1_peak, tc_prof_halves;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -218,6 +219,13 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_c1_job.ext_playing = tc_clk.playing;
     tc_c1_job.dust        = tc.dust;
     tc_c1_job.delay_mode  = tc.delay_mode;
+    tc_c1_job.space_mode  = tc.space_mode;
+    tc_c1_job.tape_rev    = tc.tape_rev;
+    tc_c1_job.tape_speed  = tc.tape_speed;
+    tc_c1_job.tape_cmd    = tc_tape_cmd_pend;
+    tc_tape_cmd_pend      = 0;
+    tc_c1_job.bar_start   = tc_clk.bar_start;
+    tc_c1_job.groove_playing = tc.groove_playing;
     tc_c1_job.at_q15      = tc.at_q15 > tc_lp.loop_at_q15 ? tc.at_q15 : tc_lp.loop_at_q15;
     tc_c1_job.build_q15   = tc.build_q15;
     tc_c1_job.phase_q16   = tc_clk.phase_q16;
@@ -228,13 +236,18 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     if (cr_c1_check())
         c1_posted = cr_c1_run(tc_cloud_job, 0);
 #endif
+    uint32_t _c0_t0 = fm1_ticks();
     tc_synth_render(tc_dry_cur[0], tc_dry_cur[1], tc_clk.phase_q16);
     tc_groove_render(tc_grv_buf[0], tc_grv_buf[1]);
+    uint32_t _c0_us = (fm1_ticks() - _c0_t0) / FM1_TICKS_PER_US;
+    if (_c0_us > tc_prof_c0_peak) tc_prof_c0_peak = _c0_us;
     if (c1_posted) (void)cr_c1_wait();
     else           tc_cloud_job(0);
+    if (tc_c1_last_us > tc_prof_c1_peak) tc_prof_c1_peak = tc_c1_last_us;
 
     /* Master mix: CLOUD=0 & HALL=0 & DELAY=OFF -> bit-exact 100% dry! */
-    int32_t wet_amt = (cloud_sm == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256) ? 0 : 32767;
+    int32_t wet_amt = (cloud_sm == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256 &&
+                       !(tc.space_mode == 1u && tc_tape_vis.state >= 3u)) ? 0 : 32767;
     int32_t dry_amt = 32767 - ((int32_t)cloud_sm * 95);
     int32_t hp_k = 140 + ((tc.build_q15 * 7400) >> 15); /* ~30 Hz .. ~1.8 kHz */
     int32_t pump_g  = (int32_t)tc_pump_gain_q15;
@@ -345,6 +358,16 @@ void fm1_alnk0_irq(void)
         felucca_dbg.halves++;
         felucca_dbg.last_us = us;
         if (us > felucca_dbg.max_us) felucca_dbg.max_us = us;
+        if (++tc_prof_halves >= 344u) { /* ~1.0 s rolling peak window */
+            uint32_t p0 = (tc_prof_c0_peak * 400u) / 2902u; /* 4 blocks per half */
+            uint32_t p1 = (tc_prof_c1_peak * 400u) / 2902u;
+            tc.cpu0_pct = (uint8_t)(p0 > 100u ? 100u : p0);
+            tc.cpu1_pct = (uint8_t)(p1 > 100u ? 100u : p1);
+            tc.audio_drops = (uint8_t)(felucca_dbg.late > 255u ? 255u : felucca_dbg.late);
+            tc_prof_c0_peak = 0;
+            tc_prof_c1_peak = 0;
+            tc_prof_halves = 0;
+        }
     }
     felucca_dbg.in_audio = 0;
 }
@@ -513,7 +536,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "5.2", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "6.0", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();

@@ -418,6 +418,12 @@ typedef struct {
     volatile uint8_t auto_sub;     /* 0=OFF, 1=-1 OCT mono sub in TRIAD/WIDE */
     volatile uint8_t stem_mute;    /* bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP */
     volatile uint8_t perf_pad;     /* 0=OFF, 1..7 SP-404 master punch-in FX pad */
+    volatile uint8_t space_mode;   /* 0=CLOUD, 1=TAPE (Blooper stereo tape looper) */
+    volatile uint8_t tape_rev;     /* 0/1 tape direction */
+    volatile uint8_t tape_speed;   /* 0=1.0x, 1=0.5x, 2=2.0x */
+    volatile uint8_t cpu0_pct;     /* rolling 1s Core-0 audio % of 2902 us */
+    volatile uint8_t cpu1_pct;     /* rolling 1s Core-1 DSP % of 2902 us */
+    volatile uint8_t audio_drops;  /* clamped late half-buffer counter */
     volatile int16_t audio_rms_q15;/* live smoothed master RMS for Living Aura */
     volatile uint8_t song_slot;    /* 0..3 selected Flash song project */
     volatile uint8_t cc_song_req;  /* 0=none, 1..4 load song request from CC 43 */
@@ -460,7 +466,8 @@ enum {
     TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET,
     TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE,
     TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE, TC_EV_GROOVE_PLAY_TOGGLE,
-    TC_EV_LOOP_UNDO, TC_EV_STEM_SYNC
+    TC_EV_LOOP_UNDO, TC_EV_STEM_SYNC,
+    TC_EV_TAPE_MODE_TOGGLE, TC_EV_TAPE_REC_TAP, TC_EV_TAPE_CLEAR
 };
 #define TC_EV_Q 64u
 typedef struct {
@@ -501,6 +508,12 @@ typedef struct {
     uint8_t ext_playing;
     uint8_t dust;
     uint8_t delay_mode;
+    uint8_t space_mode;
+    uint8_t tape_rev;
+    uint8_t tape_speed;
+    uint8_t tape_cmd;      /* 0=none, 1=rec_tap, 2=clear, 3=mode_switch */
+    uint8_t bar_start;
+    uint8_t groove_playing;
     int16_t at_q15;
     int16_t build_q15;
     uint32_t phase_q16;
@@ -513,8 +526,20 @@ static int16_t tc_dry_cur[2][TC_CTL];
 static int16_t tc_wet_out[2][TC_CTL];
 static volatile int16_t tc_pump_gain_q15 = 32767;
 static volatile int16_t tc_tape_speed_q12 = 4096;
+static volatile uint32_t tc_c1_last_us;
+static volatile uint8_t tc_tape_cmd_pend;
 static int16_t tc_stem_g[4] = {32767, 32767, 32767, 32767}; /* click-free 6 ms stem-mute ramps */
 static uint8_t tc_next_take_id;
+
+/* Tape looper visualizer snapshot (read by Living Sound Aura) */
+typedef struct {
+    uint8_t  state;    /* 0=EMPTY, 1=ARM, 2=REC, 3=PLAY, 4=DUB */
+    uint8_t  speed;    /* 0=1x, 1=0.5x, 2=2x */
+    uint8_t  rev;      /* 0/1 */
+    uint8_t  mode;     /* 0=CLOUD, 1=TAPE */
+    uint16_t head_q12; /* 0..4095 normalized playhead angle */
+} tc_tape_vis_t;
+static volatile tc_tape_vis_t tc_tape_vis;
 
 /* Visualizer grain snapshot (read by Living Sound Aura) */
 typedef struct {
@@ -551,7 +576,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433532u /* "TC52" */
+#define TC_PERSIST_MAGIC 0x54433630u /* "TC60" */
 typedef struct {
     uint32_t magic;
     uint8_t world;

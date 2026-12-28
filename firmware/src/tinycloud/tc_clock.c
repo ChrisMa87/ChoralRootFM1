@@ -38,6 +38,8 @@ typedef struct {
     uint8_t  cc_prev_sub;     /* rising-edge guard for CC 40 */
     uint8_t  cc_prev_undo;    /* rising-edge guard for CC 41 */
     uint8_t  cc_prev_song;    /* band edge-guard for CC 43 */
+    uint8_t  cc_prev_tmode;   /* rising-edge guard for CC 45 */
+    uint8_t  cc_prev_trec;    /* rising-edge guard for CC 46 */
     uint8_t  sustain;         /* CC 64 sustain pedal */
     uint8_t  midi_rx_flash;   /* brief UI indicator */
 } tc_clock_t;
@@ -333,6 +335,25 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
     }
     case 44: /* SP-404 Master Punch-In Pad: 0=OFF, 1..7 */
         tc.perf_pad = (val <= 7u) ? val : (uint8_t)(((uint32_t)val * 8u) >> 7);
+        tc.ui_dirty_cc = 1;
+        break;
+    case 45: /* CLOUD <-> TAPE mode toggle (rising-edge) */
+        if (on && !tc_clk.cc_prev_tmode) {
+            tc.space_mode ^= 1u;
+            tc_tape_cmd_pend = 3u;
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_tmode = on;
+        break;
+    case 46: /* Tape REC / PLAY / DUB / PLAY trigger (rising-edge) */
+        if (on && !tc_clk.cc_prev_trec) {
+            tc_tape_cmd_pend = 1u;
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_trec = on;
+        break;
+    case 47: /* Tape Speed: 0..42=1.0x, 43..84=0.5x, 85..127=2.0x */
+        tc.tape_speed = (val < 43u) ? 0u : (val < 85u ? 1u : 2u);
         tc.ui_dirty_cc = 1;
         break;
     case 64:
