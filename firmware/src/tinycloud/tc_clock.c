@@ -32,6 +32,9 @@ typedef struct {
     uint8_t  cc_prev_sw[4];   /* edge-guard state for CC 21..24 */
     uint8_t  cc_prev_arp;     /* rising-edge guard for CC 26 */
     uint8_t  cc_prev_scene;   /* band edge-guard for CC 27 */
+    uint8_t  cc_prev_hold;    /* rising-edge guard for CC 32 */
+    uint8_t  cc_prev_slot;    /* rising-edge guard for CC 33 */
+    uint8_t  cc_prev_mutate;  /* rising-edge guard for CC 35 */
     uint8_t  sustain;         /* CC 64 sustain pedal */
     uint8_t  midi_rx_flash;   /* brief UI indicator */
 } tc_clock_t;
@@ -253,6 +256,31 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
     case 29: tc.mallet = val; tc.ui_dirty_cc = 1; break;
     case 30: tc.hall   = val; tc.ui_dirty_cc = 1; break;
     case 31: tc.trem   = val; tc.ui_dirty_cc = 1; break;
+    case 32: /* Smart Chord-Hold toggle (rising-edge) */
+        if (on && !tc_clk.cc_prev_hold) {
+            tc_synth_hold_toggle();
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_hold = on;
+        break;
+    case 33: /* Loop Slot A <-> B quantized switch (rising-edge) */
+        if (on && !tc_clk.cc_prev_slot) {
+            tc_looper_slot_toggle();
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_slot = on;
+        break;
+    case 34: /* Breathing DUST texture intensity (0..127, smoothed) */
+        tc.dust_tgt = val;
+        tc.ui_dirty_cc = 1;
+        break;
+    case 35: /* Musical MUTATE (rising-edge) */
+        if (on && !tc_clk.cc_prev_mutate) {
+            tc.cc_mutate_req = 1;
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_mutate = on;
+        break;
     case 64:
         tc_clk.sustain = on;
         break;

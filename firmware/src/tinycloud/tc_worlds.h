@@ -6,6 +6,7 @@
 #define TC_FS           44118u
 #define TC_CTL          32u
 #define TC_HALF_FRAMES  128u
+#define TC_ARP_COUNT    5u
 #define TC_NWORLDS      8u
 #define TC_NVOICE       8u
 #define TC_NGRAINS      8u
@@ -43,6 +44,7 @@ typedef struct {
     uint8_t formant_choir;    /* 1 = 2-band vocal formant resonator in Layer B */
     uint8_t groove;           /* 1 = beat-synced filter pulse (DEEP PULSE) */
     uint8_t sub_lvl;          /* Layer B sub-octave level 0..127 */
+    uint8_t keyoff_thump;     /* 1 = tactile felt/wood key-off damper thump */
     uint8_t def_color;        /* K1 COLOR 0..127 */
     uint8_t def_alive;        /* K2 ALIVE 0..127 */
     uint8_t def_cloud;        /* K3 CLOUD 0..127 */
@@ -67,7 +69,7 @@ typedef struct {
 static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     /* 1. FELT CLOUD — Felt hammer piano + warm pad bed + wide cloud & hall */
     {
-        "FELT CLOUD", 0, 0, 0, 32,
+        "FELT CLOUD", 0, 0, 0, 32, 1,
         56, 44, 78, 0,
         36, 22, 74, 14,   0, 0, 0,
         {256, 512, 770}, {32752, 32724, 32668}, {240, 120, 48},
@@ -75,7 +77,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 2. MICRO MOSAIC — Wood mallet + beat-synced 1/8 & 1/16 stereo loops */
     {
-        "MICRO MOSAIC", 1, 0, 0, 18,
+        "MICRO MOSAIC", 1, 0, 0, 18, 0,
         74, 62, 76, 18,
         24, 64, 58, 12,   0, 0, 0,
         {256, 706, 1029}, {32710, 32615, 32512}, {220, 140, 74},
@@ -83,7 +85,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 3. VIBRA TREM — Warm vibraphone bar + motor tremolo + shimmer halo */
     {
-        "VIBRA TREM", 0, 0, 0, 24,
+        "VIBRA TREM", 0, 0, 0, 24, 1,
         68, 52, 62, 0,
         28, 48, 70, 78,   0, 0, 1,
         {256, 1024, 768}, {32755, 32712, 32682}, {235, 96, 62},
@@ -91,7 +93,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 4. TAPE SWARM — Wide detuned analog tape pad + hiss + MPC pump */
     {
-        "TAPE SWARM", 0, 0, 0, 48,
+        "TAPE SWARM", 0, 0, 0, 48, 0,
         54, 76, 66, 58,
         112, 26, 66, 20,  0, 0, 0,
         {256, 256, 512}, {32750, 32750, 32750}, {200, 170, 90},
@@ -99,7 +101,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 5. CHOIR MIST — Soft warm 2-band vocal formant choir + silky FDN hall */
     {
-        "CHOIR MIST", 0, 1, 0, 28,
+        "CHOIR MIST", 0, 1, 0, 28, 0,
         52, 58, 72, 14,
         118, 18, 88, 22,  0, 0, 0,
         {256, 384, 512}, {32756, 32740, 32710}, {190, 120, 70},
@@ -107,7 +109,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 6. GLASS PLUCK — Organic harp/glass resonance + wide reverse cloud */
     {
-        "GLASS PLUCK", 0, 0, 0, 0,
+        "GLASS PLUCK", 0, 0, 0, 0, 1,
         84, 48, 82, 0,
         18, 108, 76, 10,  0, 1, 1,
         {256, 512, 1019}, {32748, 32720, 32674}, {210, 152, 114},
@@ -115,7 +117,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 7. DRONE FREEZE — Slow-blooming harmonic bed for endless freeze */
     {
-        "DRONE FREEZE", 0, 1, 0, 62,
+        "DRONE FREEZE", 0, 1, 0, 62, 0,
         46, 70, 90, 0,
         104, 16, 92, 28,  0, 0, 0,
         {256, 384, 512}, {32760, 32760, 32760}, {220, 160, 120},
@@ -123,7 +125,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     },
     /* 8. DEEP PULSE — Saturated tape sub/bass + beat-synced filter groove */
     {
-        "DEEP PULSE", 0, 0, 1, 118,
+        "DEEP PULSE", 0, 0, 1, 118, 0,
         52, 42, 26, 48,
         108, 40, 34, 8,   0, 0, 0,
         {256, 128, 256}, {32730, 32730, 32730}, {240, 220, 90},
@@ -166,7 +168,14 @@ typedef struct {
     volatile uint8_t build_bars;   /* 2 or 4 */
     volatile uint8_t loop_bars;    /* 0=AUTO, 2, 4, 8 */
     volatile uint8_t arp_on;       /* 0/1 */
-    volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT */
+    volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT, 4=EUCLID */
+    volatile uint8_t hold_on;      /* 0/1 Smart Chord-Hold (OCT- + OCT+) */
+    volatile uint32_t hold_key_mask; /* 27-bit mask of keys latched by HOLD */
+    volatile uint8_t led_guide;    /* 0/1 27-LED live scale & loop guide */
+    volatile uint8_t dust;         /* 0..127 smoothed breathing DUST intensity */
+    volatile uint8_t dust_tgt;     /* 0..127 CC 34 / default target */
+    volatile uint16_t dust_q8;     /* Q8 smoother state */
+    volatile uint8_t cc_mutate_req;/* 0/1 request from CC 35 */
     volatile uint8_t build_held;   /* 1 while SEQ button held */
     volatile uint8_t last_knob;    /* 0..3 */
     volatile uint32_t last_knob_ms;/* active highlight timer */
@@ -194,7 +203,8 @@ static tc_state_t tc;
 /* Lock-free main -> audio event queue */
 enum {
     TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET,
-    TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE
+    TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE,
+    TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE
 };
 #define TC_EV_Q 64u
 typedef struct {
@@ -232,6 +242,7 @@ typedef struct {
     uint8_t tape_stop;
     uint8_t subdiv_trig;
     uint8_t ext_playing;
+    uint8_t dust;
     int16_t at_q15;
     int16_t build_q15;
     uint32_t phase_q16;
@@ -279,7 +290,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433333u /* "TC33" */
+#define TC_PERSIST_MAGIC 0x54433334u /* "TC34" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -293,6 +304,7 @@ typedef struct {
     uint8_t color, alive, cloud, pump;
     uint8_t layer, mallet, hall, trem;
     uint8_t at_curve, build_bars, loop_bars, scene_idx;
+    uint8_t led_guide, dust;
     tc_scene_t scenes[4];
 } tc_persist_t;
 
@@ -308,6 +320,9 @@ static void tc_looper_rec_note(uint8_t note, uint8_t vel, int is_on);
 static void tc_looper_rec_tap(void);
 static void tc_looper_clear(void);
 static void tc_looper_play_tap(void);
+static void tc_looper_slot_toggle(void);
+static void tc_synth_hold_toggle(void);
+static void tc_synth_hold_off(void);
 static void tc_arp_set_chord(const uint8_t *notes, uint8_t vel, uint8_t n);
 static void tc_arp_clear(void);
 static void tc_apply_world_defaults(uint8_t w);

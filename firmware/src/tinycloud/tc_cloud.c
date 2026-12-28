@@ -61,6 +61,12 @@ static struct {
     int32_t  spd_q12;
     uint32_t spawn_cnt;
     uint32_t rng;
+    uint32_t dust_rng;
+    int32_t  dust_env;
+    int32_t  dust_lp;
+    int32_t  dust_hp;
+    int32_t  dust_prev;
+    int32_t  dust_pop;
     tc_grain_t g[TC_NGRAINS];
 } tc_cl;
 
@@ -78,6 +84,7 @@ static void tc_cloud_init(void)
     tc_cl.frz_gain_q15 = 32767;
     tc_cl.spd_q12 = 4096;
     tc_cl.rng = 0xC10D3100u;
+    tc_cl.dust_rng = 0xD0573401u;
 }
 
 static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int32_t beat_lock)
@@ -150,6 +157,7 @@ typedef struct {
     int32_t fb_fdn;
     int32_t hall_mix;
     int32_t lp_coef;
+    int32_t dust_gain;
     const uint16_t *hann;   /* NULL if !cr_res_ok */
     const uint16_t *pre_len;
     const uint16_t *fdn_len;
@@ -286,6 +294,44 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
         int32_t ol = tc_clamp16(((gl * (32767 - (h_mix >> 1))) + (hl * h_mix)) >> 15);
         int32_t or_ = tc_clamp16(((gr * (32767 - (h_mix >> 1))) + (hr * h_mix)) >> 15);
 
+        /* Procedural breathing DUST (follows audio envelope; exact 0 in silence!) */
+        {
+            int32_t al = dl < 0 ? -dl : dl;
+            int32_t ar = dr < 0 ? -dr : dr;
+            int32_t bl = ol < 0 ? -ol : ol;
+            int32_t br = or_ < 0 ? -or_ : or_;
+            int32_t mag = al > ar ? al : ar;
+            if (bl > mag) mag = bl;
+            if (br > mag) mag = br;
+            if (mag > tc_cl.dust_env) {
+                tc_cl.dust_env += (mag - tc_cl.dust_env) >> 6;
+            } else if (tc_cl.dust_env > 0) {
+                int32_t dec = (tc_cl.dust_env >> 10) + 1;
+                tc_cl.dust_env = tc_cl.dust_env > dec ? tc_cl.dust_env - dec : 0;
+            }
+            if (p->dust_gain > 0 && tc_cl.dust_env > 96) {
+                int32_t dg = (tc_cl.dust_env - 96) << 3;
+                if (dg > 32767) dg = 32767;
+                uint32_t r = tc_cl.dust_rng;
+                r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+                tc_cl.dust_rng = r;
+                int32_t n = (int32_t)(r & 65535u) - 32768;
+                tc_cl.dust_lp += ((n - tc_cl.dust_lp) * 14000) >> 15;
+                tc_cl.dust_hp += ((tc_cl.dust_lp - tc_cl.dust_hp) * 2200) >> 15;
+                int32_t air = tc_cl.dust_lp - tc_cl.dust_hp;
+                if ((r & 0x3FFFu) == 0u)
+                    tc_cl.dust_pop = ((r & 0x4000u) ? 1 : -1) * (1400 + (int32_t)((r >> 16) & 1023u));
+                int32_t pop = tc_cl.dust_pop;
+                tc_cl.dust_pop >>= 1;
+                int32_t sc = (p->dust_gain * dg) >> 15;
+                ol = tc_clamp16(ol + (((air + pop) * sc) >> 15));
+                or_ = tc_clamp16(or_ + (((tc_cl.dust_prev - (air >> 2) - (pop >> 1)) * sc) >> 15));
+                tc_cl.dust_prev = air;
+            } else {
+                tc_cl.dust_pop >>= 1;
+            }
+        }
+
         tc_cl.fb_l = tc_softclip(ol >> 1);
         tc_cl.fb_r = tc_softclip(or_ >> 1);
 
@@ -348,6 +394,12 @@ static void tc_cloud_job(uint32_t unused)
 
     p.lp_coef = 3200 + ((int32_t)j->color * 185);
     if (p.lp_coef > 27000) p.lp_coef = 27000;
+    if (j->dust == 0u) {
+        p.dust_gain = 0;
+    } else {
+        int32_t dgn = ((int32_t)j->dust * 18) + ((int32_t)j->alive * 3);
+        p.dust_gain = dgn > 2600 ? 2600 : dgn;
+    }
     p.hann = cr_res_ok ? TC_HANN : 0;
     p.pre_len = TC_PREAP_LEN;
     p.fdn_len = TC_FDN_LEN;

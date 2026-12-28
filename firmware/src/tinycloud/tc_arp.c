@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * TinyOS 3.2 — Humanized Marimba-Roll & Broken-Chord-Arp (96 PPQN MPC-locked)
- * Patterns: 0=ROLL (1/16 dynamic wave), 1=BROKEN (piano), 2=PULSE (syncopated), 3=DRIFT */
+ * Patterns: 0=ROLL (1/16 wave), 1=BROKEN (piano), 2=PULSE, 3=DRIFT, 4=EUCLID (3/16 + dotted-8th) */
 
-static const char *const TC_ARP_NAMES[4] = {"ROLL", "BROKEN", "PULSE", "DRIFT"};
+static const char *const TC_ARP_NAMES[TC_ARP_COUNT] = {"ROLL", "BROKEN", "PULSE", "DRIFT", "EUCLID"};
 
 static struct {
     uint8_t  notes[16];
@@ -74,8 +74,13 @@ static void tc_arp_tick(void)
         return;
     }
 
-    static const uint8_t STEP_DIV[4] = {24u, 36u, 48u, 24u}; /* 1/16, dotted-feel, 1/8, 1/16 */
-    uint8_t div = STEP_DIV[tc.arp_mode & 3u];
+    uint8_t mode = (uint8_t)(tc.arp_mode % TC_ARP_COUNT);
+    static const uint8_t STEP_DIV[TC_ARP_COUNT] = {24u, 36u, 48u, 24u, 24u}; /* 1/16, dotted-feel, 1/8, 1/16, 1/16 */
+    uint8_t div = STEP_DIV[mode];
+    if (mode == 4u && tc_clk.bar_start) {
+        tc_arp.step = 0;
+        tc_arp.tick_acc = (uint8_t)(div - 1u);
+    }
 
     while (steps--) {
         if (tc_arp.gate_ticks) {
@@ -95,7 +100,7 @@ static void tc_arp_tick(void)
         uint8_t base_v = tc_arp.vels[0] ? tc_arp.vels[0] : 88u;
         int32_t vel = base_v;
 
-        switch (tc.arp_mode & 3u) {
+        switch (mode) {
         case 0: /* ROLL: dynamic marimba wave */
             idx = tc_arp.step % tc_arp.count;
             {
@@ -122,12 +127,24 @@ static void tc_arp_tick(void)
                 vel += 12;
             }
             break;
-        default: /* DRIFT: organic wandering sparks */
+        case 3: /* DRIFT: organic wandering sparks */
             idx = (uint8_t)(r % tc_arp.count);
             if ((r & 3u) == 0u) oct_up = 12u;
             if ((r & 7u) == 1u) { tc_arp.step++; continue; }
             vel = 58 + (int32_t)(r & 63u);
             gate = 22u;
+            break;
+        default: /* EUCLID: syncopated 3/16 + dotted-8th UK-garage pulse locked to Bar 1 */
+            {
+                static const uint8_t EUC_HIT[16] = {1,0,0, 1,0,0, 1,0,0, 1,0,0, 1,0,1,0};
+                static const int8_t  EUC_ACC[16] = {16,0,0, 12,0,0, 8,0,0, 10,0,0, 14,0,-14,0};
+                uint8_t s16 = tc_arp.step & 15u;
+                if (!EUC_HIT[s16]) { tc_arp.step++; continue; }
+                idx = (uint8_t)((s16 / 3u) % tc_arp.count);
+                if (s16 == 9u || s16 == 14u) oct_up = 12u;
+                vel += EUC_ACC[s16] + (int32_t)(r & 7u) - 3;
+                gate = (s16 == 14u) ? 12u : 18u;
+            }
             break;
         }
         tc_arp.step++;

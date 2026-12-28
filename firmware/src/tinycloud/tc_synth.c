@@ -130,6 +130,11 @@ typedef struct {
     uint8_t  groove;
     uint16_t pad;
     uint32_t rng;
+    uint16_t thump_cnt;
+    int32_t  thump_amp;
+    int32_t  thump_lp1;
+    int32_t  thump_lp2;
+    uint32_t thump_ph;
     const int16_t *sin_tbl;
     tc_voice_t *voices;
 } tc_synth_blk_t;
@@ -139,6 +144,12 @@ static uint32_t tc_voice_age;
 static uint32_t tc_synth_rng = 0x51A9F321u;
 static uint32_t tc_trem_ph;
 static uint8_t  tc_key_held_mask[27];
+static int16_t  tc_vl_centroid;
+static uint16_t tc_thump_cnt;
+static int32_t  tc_thump_amp;
+static int32_t  tc_thump_lp1;
+static int32_t  tc_thump_lp2;
+static uint32_t tc_thump_ph;
 
 TC_AI int32_t tc_rng_step(uint32_t *st)
 {
@@ -155,7 +166,56 @@ static void tc_synth_init(void)
     memset(tc_v, 0, sizeof tc_v);
     memset(tc_key_held_mask, 0, sizeof tc_key_held_mask);
     tc_trem_ph = 0;
+    tc_vl_centroid = 0;
+    tc_thump_cnt = 0;
+    tc_thump_amp = 0;
+    tc_thump_lp1 = 0;
+    tc_thump_lp2 = 0;
+    tc_thump_ph = 0;
     str_cpy(tc.last_chord_str, "READY", sizeof tc.last_chord_str);
+}
+
+static void tc_trigger_keyoff_thump(uint8_t vel)
+{
+    if (!TC_WORLDS[tc.world % TC_NWORLDS].keyoff_thump)
+        return;
+    tc_thump_cnt = 768u;
+    tc_thump_amp = 420 + ((int32_t)vel * 5);
+    tc_thump_ph = 0;
+}
+
+static void tc_synth_hold_off(void)
+{
+    uint32_t i, any_rel = 0, any_phys = 0;
+    uint8_t max_v = 0;
+    tc.hold_on = 0;
+    tc.hold_key_mask = 0;
+    for (i = 0; i < TC_NVOICE; i++) {
+        if (tc_v[i].active && tc_v[i].src == TC_SRC_LIVE && tc_v[i].gate) {
+            if (tc_v[i].owner_key >= 27u || !tc_key_held_mask[tc_v[i].owner_key]) {
+                tc_v[i].gate = 0;
+                tc_v[i].stage = 3u;
+                tc_looper_rec_note(tc_v[i].note, 0, 0);
+                if (tc_v[i].vel > max_v) max_v = tc_v[i].vel;
+                any_rel = 1;
+            }
+        }
+    }
+    if (any_rel) tc_trigger_keyoff_thump(max_v);
+    for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { any_phys = 1; break; }
+    if (!any_phys) tc_arp_clear();
+}
+
+static void tc_synth_hold_toggle(void)
+{
+    if (tc.hold_on) {
+        tc_synth_hold_off();
+    } else {
+        uint32_t k, m = 0;
+        for (k = 0; k < 27u; k++) if (tc_key_held_mask[k]) m |= (1u << k);
+        tc.hold_key_mask = m;
+        tc.hold_on = 1;
+    }
 }
 
 static void tc_synth_all_off_src(uint8_t src_mask)
@@ -294,13 +354,30 @@ static void tc_synth_midi_note(uint8_t note, uint8_t vel)
 static void tc_synth_key_down(uint8_t key, uint8_t vel)
 {
     int32_t root = 53 + (int32_t)key + (int32_t)tc.octave * 12;
-    uint8_t chord_n[4];
+    uint8_t chord_n[6];
     uint8_t n_notes = 0;
-    uint32_t i;
+    uint32_t i, j, phys_any = 0;
     const char *qname = 0;
     if (root < 24) root = 24;
     if (root > 108) root = 108;
-    if (key < 27u) tc_key_held_mask[key] = 1;
+
+    for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { phys_any = 1; break; }
+    if (tc.hold_on && !phys_any) {
+        /* Seamlessly hand off previously latched HOLD chord to the new press */
+        for (i = 0; i < TC_NVOICE; i++) {
+            if (tc_v[i].active && tc_v[i].src == TC_SRC_LIVE && tc_v[i].gate) {
+                tc_v[i].gate = 0;
+                tc_v[i].stage = 3u;
+                tc_looper_rec_note(tc_v[i].note, 0, 0);
+            }
+        }
+        tc.hold_key_mask = 0;
+        if (tc.arp_on) tc_arp_clear();
+    }
+    if (key < 27u) {
+        tc_key_held_mask[key] = 1;
+        if (tc.hold_on) tc.hold_key_mask |= (1u << key);
+    }
 
     if (tc.play_mode == TC_PLAY_SINGLE) {
         chord_n[0] = (uint8_t)root;
@@ -317,30 +394,85 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
         uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
         int32_t deg = -1;
+        uint8_t qual = tc.key_minor ? 1u : 0u; /* 0=maj, 1=min, 2=dom, 3=hdim */
         for (i = 0; i < 7u; i++) {
             if (sc[i] == pc_rel) { deg = (int32_t)i; break; }
         }
-        static const int8_t V_MAJ9[4] = {0, 7, 14, 16};
-        static const int8_t V_MIN9[4] = {0, 7, 14, 15};
-        static const int8_t V_DOM9[4] = {0, 7, 10, 14};
-        static const int8_t V_MIN7[4] = {0, 7, 10, 15};
-        const int8_t *voic = tc.key_minor ? V_MIN9 : V_MAJ9;
-        qname = tc.key_minor ? "m9" : "M9";
         if (deg >= 0) {
             if (!tc.key_minor) {
-                if (deg == 0 || deg == 3) { voic = V_MAJ9; qname = "M9"; }
-                else if (deg == 4)        { voic = V_DOM9; qname = "9"; }
-                else if (deg == 6)        { voic = V_MIN7; qname = "m7b5"; }
-                else                      { voic = V_MIN9; qname = "m9"; }
+                if (deg == 0 || deg == 3) qual = 0u;
+                else if (deg == 4)        qual = 2u;
+                else if (deg == 6)        qual = 3u;
+                else                      qual = 1u;
             } else {
-                if (deg == 0 || deg == 3 || deg == 4) { voic = V_MIN9; qname = "m9"; }
-                else if (deg == 1)                    { voic = V_MIN7; qname = "m7"; }
-                else                                  { voic = V_MAJ9; qname = "M9"; }
+                if (deg == 0 || deg == 3 || deg == 4) qual = 1u;
+                else if (deg == 1)                    qual = 3u;
+                else                                  qual = 0u;
             }
         }
-        for (i = 0; i < 4u; i++) {
-            int32_t mn = root + voic[i];
-            if (mn >= 18 && mn <= 116) chord_n[n_notes++] = (uint8_t)mn;
+
+        /* Velocity-Harmonie-Bloom: soft=triad, mid=M7/m9/9, loud=9/11 extensions */
+        static const uint8_t IV_SOFT[4][2] = {{4, 7}, {3, 7}, {4, 7}, {3, 6}};
+        static const uint8_t IV_MID[4][3]  = {{4, 7, 11}, {3, 10, 14}, {4, 10, 14}, {3, 6, 10}};
+        static const uint8_t IV_LOUD[4][4] = {{4, 7, 11, 14}, {3, 10, 14, 17}, {4, 10, 14, 17}, {3, 6, 10, 17}};
+        static const char *const Q_SOFT[4] = {"M", "m", "M", "m5b"};
+        static const char *const Q_MID[4]  = {"M7", "m9", "9", "m7b5"};
+        static const char *const Q_LOUD[4] = {"M9", "m11", "9/11", "m11"};
+        const uint8_t *iv;
+        uint32_t n_up;
+        if (vel < 60u) {
+            iv = IV_SOFT[qual]; n_up = 2u; qname = Q_SOFT[qual];
+        } else if (vel < 100u) {
+            iv = IV_MID[qual];  n_up = 3u; qname = Q_MID[qual];
+        } else {
+            iv = IV_LOUD[qual]; n_up = 4u; qname = Q_LOUD[qual];
+        }
+
+        chord_n[n_notes++] = (uint8_t)root;
+
+        /* Pianist voice-leading: minimize motion of upper voices around previous centroid */
+        int32_t tgt = (tc_vl_centroid > 0) ? (int32_t)tc_vl_centroid : (root + 12);
+        static const int8_t OCT_TRY[4] = {-12, 0, 12, 24};
+        for (i = 0; i < n_up; i++) {
+            int32_t pc = (int32_t)(iv[i] % 12u);
+            int32_t best_n = -1;
+            int32_t best_d = 999;
+            int32_t min_lo = (root + 3 > 42) ? (root + 3) : 42;
+            uint32_t pass;
+            for (pass = 0; pass < 2u && best_n < 0; pass++) {
+                int32_t lo = (pass == 0u) ? min_lo : (root + 3);
+                for (j = 0; j < 4u; j++) {
+                    int32_t cand = root + pc + (int32_t)OCT_TRY[j];
+                    uint32_t m, dup = 0;
+                    if (cand < lo || cand > 104) continue;
+                    for (m = 0; m < n_notes; m++) if (chord_n[m] == (uint8_t)cand) { dup = 1; break; }
+                    if (dup) continue;
+                    int32_t dist = cand - tgt;
+                    if (dist < 0) dist = -dist;
+                    if (dist < best_d) { best_d = dist; best_n = cand; }
+                }
+            }
+            if (best_n >= 18 && best_n <= 116)
+                chord_n[n_notes++] = (uint8_t)best_n;
+        }
+
+        /* Sort upper voices ascending for natural pianist strum */
+        for (i = 2u; i < n_notes; i++) {
+            uint8_t tmp = chord_n[i];
+            j = i;
+            while (j > 1u && chord_n[j - 1u] > tmp) {
+                chord_n[j] = chord_n[j - 1u];
+                j--;
+            }
+            chord_n[j] = tmp;
+        }
+        if (n_notes > 1u) {
+            int32_t sum = 0;
+            for (i = 1u; i < n_notes; i++) sum += (int32_t)chord_n[i];
+            int32_t cent = sum / (int32_t)(n_notes - 1u);
+            if (cent < 55) cent = 55;
+            if (cent > 84) cent = 84;
+            tc_vl_centroid = (int16_t)cent;
         }
     }
 
@@ -350,11 +482,13 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         return;
     }
 
-    static const uint16_t STRUM[4] = {0, 320, 680, 1100};
+    static const uint16_t STRUM_NORM[5] = {0, 260, 560, 900, 1260};
+    static const uint16_t STRUM_WIDE[5] = {0, 400, 860, 1380, 1940};
+    const uint16_t *strum = (vel >= 100u) ? STRUM_WIDE : STRUM_NORM;
     for (i = 0; i < n_notes; i++) {
         uint8_t vv = (uint8_t)(i == 0u ? vel : (vel * 220u) >> 8);
         if (vv < 18u) vv = 18u;
-        uint16_t ds = (n_notes == 1u) ? 0u : STRUM[i & 3u];
+        uint16_t ds = (n_notes == 1u) ? 0u : strum[i < 5u ? i : 4u];
         tc_trigger_voice_src(chord_n[i], vv, key, TC_SRC_LIVE, ds, (uint8_t)i);
         tc_looper_rec_note(chord_n[i], vv, 1);
     }
@@ -362,15 +496,20 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
 
 static void tc_synth_key_up(uint8_t key)
 {
-    uint32_t i, any = 0;
+    uint32_t i, any = 0, any_rel = 0;
+    uint8_t max_v = 0;
     if (key < 27u) tc_key_held_mask[key] = 0;
+    if (tc.hold_on) return; /* Smart Chord-Hold keeps voices & arp latched */
     for (i = 0; i < TC_NVOICE; i++) {
         if (tc_v[i].active && tc_v[i].owner_key == key) {
             tc_v[i].gate = 0;
             tc_v[i].stage = 3u;
             tc_looper_rec_note(tc_v[i].note, 0, 0);
+            if (tc_v[i].vel > max_v) max_v = tc_v[i].vel;
+            any_rel = 1;
         }
     }
+    if (any_rel) tc_trigger_keyoff_thump(max_v);
     for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { any = 1; break; }
     if (!any) tc_arp_clear();
 }
@@ -387,10 +526,18 @@ static void tc_synth_drain_events(void)
         case TC_EV_KEY_ON:        tc_synth_key_down(ev.key, ev.vel); break;
         case TC_EV_KEY_OFF:       tc_synth_key_up(ev.key); break;
         case TC_EV_PANIC:
-        case TC_EV_WORLD_RESET:   tc_arp_clear(); tc_synth_all_off_src((1u << TC_SRC_LIVE) | (1u << TC_SRC_ARP) | (1u << TC_SRC_MIDI)); break;
-        case TC_EV_LOOP_REC_TAP:  tc_looper_rec_tap(); break;
-        case TC_EV_LOOP_CLEAR:    tc_looper_clear(); break;
-        case TC_EV_LOOP_PLAY_TAP: tc_looper_play_tap(); break;
+        case TC_EV_WORLD_RESET:
+            tc.hold_on = 0;
+            tc.hold_key_mask = 0;
+            tc_arp_clear();
+            tc_synth_all_off_src((1u << TC_SRC_LIVE) | (1u << TC_SRC_ARP) | (1u << TC_SRC_MIDI));
+            break;
+        case TC_EV_LOOP_REC_TAP:     tc_looper_rec_tap(); break;
+        case TC_EV_LOOP_CLEAR:       tc_looper_clear(); break;
+        case TC_EV_LOOP_PLAY_TAP:    tc_looper_play_tap(); break;
+        case TC_EV_LOOP_SLOT_TOGGLE: tc_looper_slot_toggle(); break;
+        case TC_EV_HOLD_TOGGLE:      tc_synth_hold_toggle(); break;
+        case TC_EV_HOLD_OFF:         tc_synth_hold_off(); break;
         case TC_EV_ARP_TOGGLE:
             tc.arp_on ^= 1u;
             if (!tc.arp_on) tc_arp_clear();
@@ -573,6 +720,23 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
             out_r[s] = (int16_t)tc_clamp16(r);
         }
     }
+    /* Subtle mechanical felt/wood key-off damper thump (RAMTEXT, zero divides) */
+    if (b->thump_cnt) {
+        for (s = 0; s < (int32_t)TC_CTL && b->thump_cnt; s++) {
+            int32_t ns = tc_rng_step(&b->rng);
+            b->thump_lp1 += ((ns - b->thump_lp1) * 1400) >> 15;
+            b->thump_lp2 += ((b->thump_lp1 - b->thump_lp2) * 1100) >> 15;
+            b->thump_ph += 11200000u;
+            int32_t body = tc_sin_q15(b->thump_ph, b->sin_tbl) >> 2;
+            int32_t env = (b->thump_cnt > 736u)
+                ? (int32_t)((768u - b->thump_cnt) << 4)
+                : (int32_t)b->thump_cnt;
+            int32_t th = ((((b->thump_lp2 + body) * b->thump_amp) >> 15) * env) >> 10;
+            out_l[s] = (int16_t)tc_clamp16((int32_t)out_l[s] + th);
+            out_r[s] = (int16_t)tc_clamp16((int32_t)out_r[s] + th);
+            b->thump_cnt--;
+        }
+    }
     *trem_ph_io = tph + (tinc << 5);
 }
 
@@ -600,9 +764,18 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     blk.formant_choir = w->formant_choir;
     blk.groove = w->groove;
     blk.rng = tc_synth_rng;
+    blk.thump_cnt = tc_thump_cnt;
+    blk.thump_amp = tc_thump_amp;
+    blk.thump_lp1 = tc_thump_lp1;
+    blk.thump_lp2 = tc_thump_lp2;
+    blk.thump_ph = tc_thump_ph;
     blk.sin_tbl = TC_SIN;
     blk.voices = tc_v;
 
     FM1_FAR(tc_synth_render_hot)(out_l, out_r, &blk, &tc_trem_ph);
     tc_synth_rng = blk.rng;
+    tc_thump_cnt = blk.thump_cnt;
+    tc_thump_lp1 = blk.thump_lp1;
+    tc_thump_lp2 = blk.thump_lp2;
+    tc_thump_ph  = blk.thump_ph;
 }

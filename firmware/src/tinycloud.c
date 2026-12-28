@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.3"
+#define FELUCCA_VERSION "TinyOS 3.4"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -164,6 +164,13 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_arp_tick();
     tc_looper_tick();
 
+    /* Smooth breathing DUST intensity (CC 34) */
+    {
+        int32_t dt = ((int32_t)tc.dust_tgt << 8) - (int32_t)tc.dust_q8;
+        tc.dust_q8 = (uint16_t)((int32_t)tc.dust_q8 + (dt >> 4));
+        tc.dust = (uint8_t)(tc.dust_q8 >> 8);
+    }
+
     /* Core 1 snapshot */
     tc_c1_job.world       = tc.world;
     tc_c1_job.color       = tc.color;
@@ -177,6 +184,7 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_c1_job.tape_stop   = tc.tape_stop;
     tc_c1_job.subdiv_trig = tc_clk.subdiv_trig;
     tc_c1_job.ext_playing = tc_clk.playing;
+    tc_c1_job.dust        = tc.dust;
     tc_c1_job.at_q15      = tc.at_q15 > tc_lp.loop_at_q15 ? tc.at_q15 : tc_lp.loop_at_q15;
     tc_c1_job.build_q15   = tc.build_q15;
     tc_c1_job.phase_q16   = tc_clk.phase_q16;
@@ -418,7 +426,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "3.3", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "3.4", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();
