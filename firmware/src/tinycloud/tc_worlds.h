@@ -342,7 +342,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 42, 54, 0, 1, 20, 0,
         64, 56, 52, 28,  22, 58, 62, 24,   0, 0, 1, TC_DLY_DOT8,
         {256, 512, 768, 1024}, {32750, 32724, 32686, 32630}, {240, 120, 60, 30},
-        1800, 32732, 332, 74, 72, TC_COL_VERM
+        1800, 32732, 253, 74, 72, TC_COL_VERM
     },
     /* 22 BREATH CHOP — Intimate whispered vocal syllables + warm formant glide */
     {
@@ -350,7 +350,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_FILTER, 68, 42, 0, 0, 12, 0,
         48, 46, 48, 0,   18, 86, 64, 28,   0, 0, 0, TC_DLY_QTR,
         {256, 512, 768, 1024}, {32752, 32720, 32670, 32620}, {235, 110, 56, 28},
-        900, 32740, 218, 70, 78, TC_COL_VERM
+        900, 32740, 212, 70, 78, TC_COL_VERM
     },
     /* 23 BURIAL HUM — Dark nocturnal vocal bed for DUSK & UK Garage */
     {
@@ -358,7 +358,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_BELLOWS, 56, 78, 0, 0, 68, 0,
         26, 64, 72, 24,  34, 44, 82, 20,   0, 0, 0, TC_DLY_OFF,
         {256, 384, 512, 768}, {32756, 32740, 32710, 32680}, {220, 140, 80, 40},
-        160, 32756, 311, 84, 104, TC_COL_VERM
+        160, 32756, 291, 84, 104, TC_COL_VERM
     },
     /* 24 SKY FORMANT — Bright floating vocal harmony + ping-pong shimmer */
     {
@@ -366,7 +366,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
         TC_AT_BELLOWS, 38, 70, 0, 0, 16, 0,
         88, 54, 68, 0,   26, 42, 78, 32,   0, 0, 1, TC_DLY_PING,
         {256, 512, 768, 1024}, {32756, 32736, 32702, 32660}, {230, 130, 74, 38},
-        420, 32752, 336, 82, 92, TC_COL_VERM
+        420, 32752, 213, 82, 92, TC_COL_VERM
     },
 };
 
