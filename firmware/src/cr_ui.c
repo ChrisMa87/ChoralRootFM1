@@ -566,8 +566,16 @@ static const char *const CU_RATE[CRL_NRATE] = {"x1/16", "x1/12", "x1/8", "x1/6",
 static void cu_op_init(void);
 static int cu_op_active(void);
 static void cu_op_knob(uint32_t knob, int32_t s);
+static int cu_op_is_play(void);
+static int cu_op_punch_mask(void);
 static void cu_op_toggle_sculpt(void);
 static void cu_op_toggle_punch(void);
+static void cu_op_punch_release_all(void);
+static int cu_op_punch_key(uint32_t k, int down);
+static void cu_op_seq_tr_step(int32_t s);
+static void cu_op_knob(uint32_t knob, int32_t s);
+static int cu_op_is_play(void);
+static int cu_op_punch_mask(void);
 static void cu_op_toggle_view(void);
 static void cu_op_toy_next(void);
 static void cu_op_spark(void);
@@ -4231,6 +4239,7 @@ static void cu_opened(uint32_t b)                 /* a button held past HOLD (or
         cr_post(CRE_LOOP, LP_UNDO, 0, 0);
     if (!l)
         return;
+    cu_op_punch_release_all();
     cu.opt_open = 0;
     if (cu.page != PG_EDIT)                       /* a layer over the editor closes back to it (OCT- / HOME) */
         cu.page = PG_NONE;
@@ -6609,6 +6618,20 @@ static void cu_knob(uint32_t role, int32_t s)
             ce_knob(role - EN_K1, s, 1);
         return;
     }
+    if (cs.view == V_PLAY && !cu_layer() && !cu.page && !cu.opt_open && cu_shift()) {
+        if (role == EN_PRESET && cu_op_is_play()) {
+            cu_op_seq_tr_step(s);                  /* OPT + PRESETS in 7 · PLAY: Endless Groove */
+            return;
+        }
+        if (role == EN_K1) {
+            cu_op_knob(0, s);                      /* OPT + K1 in 7 · PLAY: Voicing; else Coarse-Snap */
+            return;
+        }
+        if (role == EN_K3 && cu_op_is_play()) {
+            cu_op_knob(2, s);                      /* OPT + K3 in 7 · PLAY: Global Humanize */
+            return;
+        }
+    }
     if (cu_shift() && (role == EN_PRESET || role == EN_ALGO) && cu_epk_ok(role == EN_ALGO)) {
         cu_epk_step(role == EN_ALGO, s);           /* OPT held + PRESETS: the chord part's engine (on OPT's release);
                                                     * + ALGORITHM: the bass part's, the same way; in a layer and for
@@ -7234,6 +7257,8 @@ static void cu_kp_down(uint32_t k)
 {
     uint32_t bit = 1u << k;
     cu.kpanel |= bit;
+    if (cu_op_punch_key(k, 1))
+        return;
     if (!(cu.kmidi & bit))
         cu_key_press(k);
 }
@@ -7243,6 +7268,8 @@ static void cu_kp_up(uint32_t k)
     cu.kpanel &= ~bit;
     if (cu.kdead & bit)
         cu.kdead &= ~bit;
+    else if (cu_op_punch_key(k, 0))
+        return;
     else if (!(cu.kmidi & bit))
         cu_key_release(k);
 }
@@ -8234,6 +8261,15 @@ static void cr_leds(void)
         for (k = key0; k < kend; k++)                 /* PLAN 6: the loop's notes glow dim (not the player's), on
                                                           * every key of their names too */
             cu_led(ld, CU_LK(k), (int)((lpcs & ~pcs) >> CU_KEY_PC(k)) & 1);
+    }
+    if (!l && !cu.page && !cu.opt_open) {
+        int pm = cu_op_punch_mask();
+        if (pm) {
+            for (k = 0; k < 7u; k++) {
+                cu_led(nd, CU_LK(k), 1);           /* 4 · TAPE Momentary Punch-In Pads F3..B3 guide glow */
+                cu_led(nl, CU_LK(k), (pm >> k) & 1);
+            }
+        }
     }
     for (k = 0; k < FM1_NCOL; k++) {
         if (cs.leds) {                                   /* STOCK: the idle ones lit, the active ones dark (two

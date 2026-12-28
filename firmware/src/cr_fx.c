@@ -1140,6 +1140,10 @@ CR_HOT_FX static __attribute__((noinline)) void xf_delay(const int32_t *dly_in, 
 {
     int32_t *hd = xf.t[0], *ol = xf.t[2], *orr = xf.t[3];
     (void)hd; (void)ol; (void)orr;
+#if CR_OP_DSP
+    if (op_stut_busy)
+        return;                                         /* OP-1 capture-on-press stereo stutter owns xd_buf */
+#endif
     /* the wow, once a block: a 0.33 Hz sine and an eighth as much of a 3.1 Hz one */
     xf.d_ph[0] += (uint32_t)(((uint64_t)330u << 32) * CTL / (1000u * FS));
     xf.d_ph[1] += (uint32_t)(((uint64_t)3100u << 32) * CTL / (1000u * FS));

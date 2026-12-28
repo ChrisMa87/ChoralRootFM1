@@ -127,6 +127,10 @@ static void cr_text_fit(int32_t x, int32_t y, const char *s, uint32_t px, int bo
     int cut = cr_fit(b, sizeof b, s, px, bold, maxw);
     cr_text(x, y, b, px, bold, align, 4096, fg, under, cut ? 9u : 0u);
 }
+static __attribute__((noinline)) void cr_txf(int32_t x, int32_t y, const char *s, uint32_t spec, uint16_t fg, uint16_t bg, int32_t maxw)
+{
+    cr_text_fit(x * 256, y * 256, s, spec & 255u, (int)((spec >> 8) & 1u), (int)((spec >> 9) & 3u), fg, bg, maxw * 256);
+}
 
 #define P8(v) ((int32_t)(v) * 256)       /* whole px -> Q8 */
 
@@ -611,7 +615,7 @@ static void cr_p_meter(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
     if (s->line[0]) {                    /* Engine badge inside an illuminated OP-1 pill */
         uint16_t lc = cr_rgb(s->line_col, CR_NAMED[CR_COL_ORANGE]);
         cv_rrect(64, CR_PY0 + 12, 112, 16, 4, lc, T_BG);
-        cr_text_fit(P8(120), P8(CR_PY0 + 24), s->line, 11, 1, CR_C, T_BG, lc, P8(104));
+        cr_txf(120, CR_PY0 + 24, s->line, CR_TX(11, 1, CR_C), T_BG, lc, 104);
     }
     if (s->sub[0] && s->star) {         /* a favourite: the star, the name (and its square), centred together */
         int32_t tw = cr_tw(s->sub, 15, 1), x0 = cr_star_name(s->sub, vy + P8(22), 15, s->sub_mark ? P8(9) : 0);
@@ -2608,7 +2612,7 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
         } else {
             if (s->kr_band == 3u)
                 cr_op_box(6, CR_PY0 + 2, 228, ry - CR_PY0 - 4, 6, 2, T_SURF);
-            if (s->label[0]) cr_text_fit(P8(12), P8(CR_PY0 + 15), s->label, 11, 0, CR_L, T_DIM, T_BG, P8(216));
+            if (s->label[0]) cr_txf(12, CR_PY0 + 15, s->label, CR_TX(11, 0, CR_L), T_DIM, T_BG, 216);
             if (s->kr_band == 3u && n > 0) {  /* a vertical picker (KEY page 3): the neighbours above / below + 12 pads */
                 int32_t y0 = P8(CR_PY0 + 20), y1 = P8(ry - 18), mid = (y0 + y1) / 2, bh = 27 * 282;
                 int32_t vt = mid - bh / 2, vb = mid + bh / 2, vbase = vt + bh * 4 / 5, pi;
@@ -2633,7 +2637,7 @@ static void cr_p_knobrow(const cr_screen_t *s, const cr_frame_t *fr, int32_t ph)
                 cr_pick_item(s, fr, sel, size, 170, 1, base, top, top + bigh, col);
                 cr_pick_marks(n, sel, marks, col);
             }
-            if (s->value[0] && !s->kr_band) cr_text_fit(P8(120), P8(marks + 19), s->value, 13, 1, CR_C, col, T_BG, P8(224));
+            if (s->value[0] && !s->kr_band) cr_txf(120, marks + 19, s->value, CR_TX(13, 1, CR_C), col, T_BG, 224);
         }
     }
     cr_kr_cells(s, ry, CR_KR_ROW);
@@ -2975,7 +2979,7 @@ static void cr_lm_timeline(const cr_screen_t *s, uint16_t col)
         cr_frect(px - 16, (sy - 2) * 16, 32, (sh + 4) * 16, col);
         cr_tri(px - 64, (sy - 5) * 16, px + 64, (sy - 5) * 16, px, sy * 16, col);
     }
-    if (s->sub[0]) cr_text_fit(P8(120), P8(sy + sh + 15), s->sub, 13, 1, CR_C, T_MID, T_BG, P8(200));
+    if (s->sub[0]) cr_txf(120, sy + sh + 15, s->sub, CR_TX(13, 1, CR_C), T_MID, T_BG, 200);
 #undef CR_LX
 }
 
@@ -3123,7 +3127,7 @@ static void cr_p_loopmenu(const cr_screen_t *s, const cr_frame_t *fr)
         if (s->sub[0]) cr_text_fit(P8(120), by + P8(18), s->sub, 12, 1, CR_C, T_MID, T_BG, P8(224));
     }
     cr_kr_cells(s, ry, s->foot[0] ? 64 : CR_KR_ROW);
-    if (s->foot[0] && cr_in_strip(226, 240)) cr_text_fit(P8(120), P8(237), s->foot, 11, 0, CR_C, T_MID, T_BG, P8(228));
+    if (s->foot[0] && cr_in_strip(226, 240)) cr_txf(120, 237, s->foot, CR_TX(11, 0, CR_C), T_MID, T_BG, 228);
 }
 
 /* CR_K_ROUTE (CR_SCREENS.md "The Routing page"; the FX layer's ninth page, GitHub issue 21's second design): the
@@ -3217,7 +3221,7 @@ static void cr_p_route(const cr_screen_t *s, const cr_frame_t *fr)
     int32_t held = s->rt_held ? (int32_t)s->rt_held - 1 : -1, drop = s->rt_drop ? (int32_t)s->rt_drop - 1 : -1;
     int32_t up = held >= 0 ? fr->lift : drop >= 0 ? 4096 - fr->lift : 0, k;   /* Q12 of the lift */
     uint32_t b;
-    if (s->label[0]) cr_text_fit(P8(8), P8(CR_PY0 + 16), s->label, 12, 1, CR_L, T_MID, T_BG, P8(150));
+    if (s->label[0]) cr_txf(8, CR_PY0 + 16, s->label, CR_TX(12, 1, CR_L), T_MID, T_BG, 150);
     if (s->title[0]) cr_tx(232, CR_PY0 + 17, s->title, CR_TX(15, 1, CR_R), g, T_BG);
     if (s->rt_mode) {                                /* Chain: in, the four in a row, out */
         int32_t lb = held >= 0 ? held : drop, lx = 0, ly = 0, lm = 0;
@@ -3619,7 +3623,7 @@ static void cr_op_bass_stage(const cr_screen_t *s)
         cr_oarc(cx, cy, 40 + thump, 20, 56000u, 18000u, CR_YELLOW);
 
     /* Right: Bass Preset Card + Octave Sub-Sine Wave + Level Meter */
-    cr_text_fit(P8(116), P8(70), s->sub[0] ? s->sub : "BASS", 13, 1, CR_L, on ? CR_WHITE : T_MID, T_BG, P8(106));
+    cr_txf(116, 70, s->sub[0] ? s->sub : "BASS", CR_TX(13, 1, CR_L), on ? CR_WHITE : T_MID, T_BG, 106);
     {
         uint32_t mul = 1u + (oct >> 1);
         int32_t amp = 6 + (on ? ((int32_t)blvl * 14 + lvl * 8) / 255 : 0);
@@ -3675,7 +3679,7 @@ static void cr_op_key_stage(const cr_screen_t *s)
     cr_op_pill(116, 34, 108, 15, 4, stcol, T_BG, prog ? "PROG \267 PAGE" : pg ? "KEY \267 2/3" : "KEY \267 1/3", 9, 45);
 
     cr_tx(118, 77, s->title[0] ? s->title : "C", CR_TX(24, 1, CR_L), key_on ? CR_YELLOW : T_MID, T_BG);
-    cr_text_fit(P8(152), P8(75), s->sub[0] ? s->sub : "Major", 12, 1, CR_L, CR_NAMED[CR_COL_BLUE], T_BG, P8(74));
+    cr_txf(152, 75, s->sub[0] ? s->sub : "Major", CR_TX(12, 1, CR_L), CR_NAMED[CR_COL_BLUE], T_BG, 74);
 
     if (s->name.root[0])
         cr_name(&s->name, P8(170), P8(104), 16, 106, 4096);
@@ -3792,7 +3796,7 @@ static void cr_op_tape(const cr_screen_t *s)
             for (i = 0; s->name.quality[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.quality[i];
             for (i = 0; s->name.sup[i] && n + 1u < sizeof cn; i++) cn[n++] = s->name.sup[i];
             cn[n] = 0;
-            cr_text_fit(P8(28), P8(63), cn, 14, 1, CR_L, fg, bg, P8(116));
+            cr_txf(28, 63, cn, CR_TX(14, 1, CR_L), fg, bg, 116);
         } else {
             cr_tx(28, 63, lrec ? "TAPE REC" : lplay ? "TAPE PLAY" : "OP-1 TAPE", CR_TX(12, 1, CR_L), fg, bg);
         }
@@ -3879,7 +3883,7 @@ static void cr_op_macro_stage(const cr_screen_t *s)
     if (s->name.root[0])
         cr_name(&s->name, P8(20), P8(61), 16, 72, 4096);
     if (s->sub[0])
-        cr_text_fit(P8(216), P8(60), s->sub, 10, 0, CR_R, T_MID, T_SURF, P8(108));
+        cr_txf(216, 60, s->sub, CR_TX(10, 0, CR_R), T_MID, T_SURF, 108);
 
     for (i = 0; i < 4; i++) {
         int32_t bx = 24 + i * 44, bh = (m[2 + i] * 48) / 255;
@@ -4054,15 +4058,15 @@ static void cr_op_lab_stage(const cr_screen_t *s)
     /* 3 Studio Cards: Engine (PRESETS knob!), Toy (K2), MPC Vibe (K3) */
     cv_rrect(10, 75, 62, 37, 5, T_SURF, T_BG);
     cr_tx(16, 88, "ENGINE", CR_TX(9, 0, CR_L), T_MID, T_SURF);
-    cr_text_fit(P8(16), P8(105), s->title[0] ? s->title : "VA", 13, 1, CR_L, CR_NAMED[CR_COL_BLUE], T_SURF, P8(52));
+    cr_txf(16, 105, s->title[0] ? s->title : "VA", CR_TX(13, 1, CR_L), CR_NAMED[CR_COL_BLUE], T_SURF, 52);
 
     cv_rrect(76, 75, 64, 37, 5, T_SURF, T_BG);
     cr_tx(82, 88, "TOY", CR_TX(9, 0, CR_L), T_MID, T_SURF);
-    cr_text_fit(P8(82), P8(105), cr_op_rs(OP_DRW_TOY[toy]), 13, 1, CR_L, CR_NAMED[CR_COL_ORANGE], T_SURF, P8(54));
+    cr_txf(82, 105, cr_op_rs(OP_DRW_TOY[toy]), CR_TX(13, 1, CR_L), CR_NAMED[CR_COL_ORANGE], T_SURF, 54);
 
     cv_rrect(144, 75, 80, 37, 5, T_SURF, T_BG);
     cr_tx(150, 88, "PRESET", CR_TX(9, 0, CR_L), T_MID, T_SURF);
-    cr_text_fit(P8(150), P8(105), s->sub[0] ? s->sub : "Dilla Rhodes", 12, 1, CR_L, CR_WHITE, T_SURF, P8(70));
+    cr_txf(150, 105, s->sub[0] ? s->sub : "Dilla Rhodes", CR_TX(12, 1, CR_L), CR_WHITE, T_SURF, 70);
 
     /* Giant Interactive DICE / SPARK / UNDO Studio Bar + Zero-Combo Hints */
     {
@@ -4387,6 +4391,16 @@ static void cr_p_playground(const cr_screen_t *s)
             cr_op_fx_engine_stage(s); /* FX world: 6 Animated OP-1 FX Engines (CWO/NITRO/PHONE/PUNCH/SPRING/PHASE)! */
         } else if (kmode == 3u) {
             cr_op_tape(s);            /* TAPE world: dedicated OP-1 4-Track Tape Machine! */
+            if (cr_in_strip(150, 166)) {
+                static const char OP_PAD_LBL[7][4] AF_RES = {"1/8", "16", "BRK", "HLF", "REV", "OCT", "FRZ"};
+                uint32_t pi;
+                for (pi = 0; pi < 7u; pi++) {
+                    int on = (int)((s->rt_from[0] >> pi) & 1u);
+                    uint16_t bg = on ? CR_NAMED[CR_COL_ORANGE] : T_SURF;
+                    cr_op_pill(12 + (int32_t)pi * 31, 152, 29, 13, 3, bg, on ? T_BG : T_MID,
+                               cr_op_rs(OP_PAD_LBL[pi]), 8, 161);
+                }
+            }
         } else if (kmode == 4u) {
             cr_op_lfo_stage(s);       /* LFO world: dedicated OP-1 Element LFO Oscilloscope! */
         } else if (kmode == 5u) {

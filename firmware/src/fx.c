@@ -708,11 +708,14 @@ static uint32_t div_samples(uint32_t div)
 #define CR_OP_DSP 0              /* 1 (choralroot.c): OP-1 master tape-brake, stutter, crush & vinyl dust */
 #endif
 #if CR_OP_DSP
-#include "cr_op_dsp.h"
+static volatile uint8_t op_stut_busy;            /* 1: OP-1 stereo stutter owns xd_buf (delay paused) */
 #endif
 
 #if CR_FX
 #include "cr_fx.c"                                   /* ChoralRoot's delay and reverb (xf_block, after the chorus) */
+#if CR_OP_DSP
+#include "cr_op_dsp.h"                               /* After cr_fx.c so stereo stutter reuses xd_buf[2][XD_N] */
+#endif
 #else
 static uint32_t delay_samples(void)
 {

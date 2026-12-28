@@ -199,8 +199,10 @@ static struct {
     uint8_t undo_p[OP_P_N];
     uint8_t undo_fxe, undo_fxon;
     uint8_t undo_fxp[4];
-    uint8_t humanize;        /* 0..127 from CC 8 (wired globally in M3) */
-    uint8_t voicing_style;   /* 0..3 from CC 78 (CLOSE/DROP2/OPEN/SHELL in M3) */
+    uint8_t humanize;        /* 0..127 from CC 8 / OPT+K3 */
+    uint8_t voicing_style;   /* 0..3 from CC 78 / OPT+K1 (CLOSE/DROP2/OPEN/SHELL) */
+    uint8_t punch_held, punch_sav_stut, punch_sav_brk, punch_sav_frz;
+    int16_t punch_sav_rev, punch_sav_rdec;
     int8_t lfo_last_applied; /* last ISR LFO value pushed to UI synth macros */
     uint8_t init_done;
 } cu_op;
@@ -220,7 +222,7 @@ static int32_t cu_op_clamp(int32_t v, int32_t lo, int32_t hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static void cu_op_tset(uint32_t id, int32_t v, int32_t lo, int32_t hi)
+static __attribute__((noinline)) void cu_op_tset(uint32_t id, int32_t v, int32_t lo, int32_t hi)
 {
     track_t *t = &trk[CR_PART_CHORD];
     v = cu_op_clamp(v, lo, hi);
@@ -229,8 +231,8 @@ static void cu_op_tset(uint32_t id, int32_t v, int32_t lo, int32_t hi)
     fm1_irq_on();
 }
 
-static void cu_op_init(void);
-static void cu_op_rt_sync_lfo(void)
+static __attribute__((noinline)) void cu_op_init(void);
+static __attribute__((noinline)) void cu_op_rt_sync_lfo(void)
 {
     fm1_irq_off();
     op_rt.lfo_rate = cu_op.lfo[OP_L_RATE];
@@ -240,7 +242,7 @@ static void cu_op_rt_sync_lfo(void)
     fm1_irq_on();
 }
 
-static void cu_op_rt_sync_seq(int reset_pos)
+static __attribute__((noinline)) void cu_op_rt_sync_seq(int reset_pos)
 {
     uint32_t k;
     fm1_irq_off();
@@ -264,7 +266,7 @@ static void cu_op_rt_sync_seq(int reset_pos)
     fm1_irq_on();
 }
 
-static void cu_op_sync_dsp(void)
+static __attribute__((noinline)) void cu_op_sync_dsp(void)
 {
 #if CR_OP_DSP
     uint32_t k;
@@ -339,7 +341,7 @@ static const op_scene_t OP_DEF_SC[4] AF_RES = {
     {{46, 82, 36, 92}, {0, 0, 0, 92}, {2, 64, 1, 5}, OP_FX_SPRING, 1, {48, 72, 34, 58}, OP_TOY_DNA},
 };
 
-static void cu_op_init(void)
+static __attribute__((noinline)) void cu_op_init(void)
 {
     uint32_t k;
     if (cu_op.init_done)
@@ -389,7 +391,7 @@ static int cu_op_active(void)
     return cu_op.sculpt_on != 0u;
 }
 
-static void cu_op_apply_space_val(int32_t v)
+static __attribute__((noinline)) void cu_op_apply_space_val(int32_t v)
 {
     int32_t frz = (int32_t)cu_op.p[OP_P_FREEZE];
     int32_t chor = v == 0 && !frz ? 0 : cu_op_clamp(12 + (v * 68) / 100 + (frz >> 2), 0, 96);
@@ -1245,9 +1247,20 @@ static void cu_op_prog_step(int32_t s)
 }
 
 static void cu_op_toy_next(void);
+static int cu_op_is_play(void)
+{
+    cu_op_init();
+    return cu_op.kmode == OP_KMODE_PLAY;
+}
+static int cu_op_punch_mask(void)
+{
+    cu_op_init();
+    return (cs.view == V_PLAY && cu_op.kmode == OP_KMODE_PUNCH) ? (int)(cu_op.punch_held | 0x80u) : 0;
+}
 static int cu_op_home_tap(void)
 {
     cu_op_init();
+    cu_op_punch_release_all();
     if (cu_op.kmode != OP_KMODE_SCULPT) {
         cu_op.kmode = OP_KMODE_SCULPT;
         cu_op.hit = 180;
@@ -1374,7 +1387,18 @@ static void cu_op_knob(uint32_t knob, int32_t s)
     }
 
     if (cs.view == V_PLAY && cu_op.kmode == OP_KMODE_PLAY) {
-        if (knob == 0u) {
+        if (knob == 0u && cu_shift()) {
+            static const char VST[4][6] AF_RES = {"CLOSE", "DROP2", "OPEN", "SHELL"};
+            cu_op.voicing_style = (uint8_t)((cu_op.voicing_style + (s > 0 ? 1 : 3)) & 3u);
+            cr_post(CRE_VSTYLE, 0, 0, (int32_t)cu_op.voicing_style);
+            cu_op_msg2("VOIC \267 ", OP_STR(VST, cu_op.voicing_style), CR_COL_BLUE);
+        } else if (knob == 2u && cu_shift()) {
+            int32_t hv = cu_op_clamp((int32_t)cu_op.humanize + s * 8, 0, 127);
+            int32_t pct = (hv * 100 + 63) / 127;
+            cu_op.humanize = (uint8_t)hv;
+            cr_post(CRE_HUMANIZE, 0, 0, pct);
+            cu_popup_num(pct, 0, "%", "HUMANIZE", CR_COL_ORANGE, 0, 100, 10);
+        } else if (knob == 0u) {
             cr_post(CRE_VOICING, 0, 0, s);
         } else if (knob == 1u) {
             int32_t cur = cs.perform_on ? (int32_t)(cs.perf_sel % 7u) + 1 : 0;
@@ -1421,13 +1445,74 @@ static void cu_op_knob(uint32_t knob, int32_t s)
     }
 }
 
+static __attribute__((noinline)) void cu_op_punch_apply(void)
+{
+    uint32_t m = cu_op.punch_held;
+    if (!m) {
+        cu_op.p[OP_P_STUT] = cu_op.punch_sav_stut;
+        cu_op.p[OP_P_BRAKE] = cu_op.punch_sav_brk;
+        cu_op.p[OP_P_FREEZE] = cu_op.punch_sav_frz;
+        xfp[XP_RDECAY] = cu_op.punch_sav_rdec;
+        cu_send_set(0, P_REV, cu_op.punch_sav_rev);
+        cu_op_sync_dsp();
+        return;
+    }
+    cu_op.p[OP_P_STUT] = (m & 1u) ? OP_ST_8 : (m & 2u) ? OP_ST_16 : (m & 8u) ? OP_ST_HALF
+                       : (m & 16u) ? OP_ST_REV : (m & 32u) ? OP_ST_OCT : cu_op.punch_sav_stut;
+    cu_op.p[OP_P_BRAKE] = (m & 4u) ? 100u : cu_op.punch_sav_brk;
+    if (m & 64u) {
+        cu_op.p[OP_P_FREEZE] = 100u;
+        xfp[XP_RDECAY] = 127;
+        if (trk[0].p[P_REV] < 88) cu_send_set(0, P_REV, 88);
+        if (!cs.fx_on) { cs.fx_on = 1; cu_fx_apply(); }
+    } else {
+        cu_op.p[OP_P_FREEZE] = cu_op.punch_sav_frz;
+        xfp[XP_RDECAY] = cu_op.punch_sav_rdec;
+        cu_send_set(0, P_REV, cu_op.punch_sav_rev);
+    }
+    cu_op_sync_dsp();
+}
+
+static __attribute__((noinline)) void cu_op_punch_release_all(void)
+{
+    if (!cu_op.punch_held) return;
+    cu_op.punch_held = 0;
+    cu_op_punch_apply();
+}
+
+static __attribute__((noinline)) int cu_op_punch_key(uint32_t k, int down)
+{
+    uint32_t bit = 1u << k;
+    if (k >= 7u) return 0;
+    if (!down) {
+        if (!(cu_op.punch_held & bit)) return 0;
+        cu_op.punch_held &= (uint8_t)~bit;
+        cu_op_punch_apply();
+        return 1;
+    }
+    if (cs.view != V_PLAY || cu_layer() || cu.page || cu.opt_open || cu_op.kmode != OP_KMODE_PUNCH)
+        return 0;
+    if (!cu_op.punch_held) {
+        cu_op.punch_sav_stut = cu_op.p[OP_P_STUT];
+        cu_op.punch_sav_brk = cu_op.p[OP_P_BRAKE];
+        cu_op.punch_sav_frz = cu_op.p[OP_P_FREEZE];
+        cu_op.punch_sav_rev = trk[0].p[P_REV];
+        cu_op.punch_sav_rdec = xfp[XP_RDECAY];
+    }
+    cu_op.punch_held |= (uint8_t)bit;
+    cu_op.hit = 180;
+    cu_op_punch_apply();
+    return 1;
+}
+
 static void cu_op_toggle_sculpt(void)
 {
     cu_op_init();
     if (cs.view == V_PLAY) {
-        cu_op.kmode = cu_op.kmode == OP_KMODE_PLAY ? OP_KMODE_SCULPT : OP_KMODE_PLAY;
-        cu_message(cu_op.kmode == OP_KMODE_PLAY ? "Knobs: Play" : "Knobs: Sculpt",
-                   cu_op.kmode == OP_KMODE_PLAY ? CR_COL_BLUE : CR_COL_GREEN);
+        cu_op_punch_release_all();
+        cu_op.kmode = cu_op.kmode == OP_KMODE_LAB ? OP_KMODE_SCULPT : OP_KMODE_LAB;
+        cu_message(cu_op.kmode == OP_KMODE_LAB ? "6 \267 LAB" : "1 \267 SYN",
+                   cu_op.kmode == OP_KMODE_LAB ? CR_COL_ORANGE : CR_COL_GREEN);
     } else {
         cu_op.sculpt_on ^= 1u;
         cu_message(cu_op.sculpt_on ? "Sculpt: On" : "Sculpt: Play",
@@ -1435,7 +1520,7 @@ static void cu_op_toggle_sculpt(void)
     }
 }
 
-/* OPT + PLAY: power shortcut cycling SYN -> TAPE -> LFO -> LAB -> SYN */
+/* OPT + PLAY: instant toggle into/out of 4 · TAPE (with Momentary Punch-In Pads F3..B3) */
 static void cu_op_toggle_punch(void)
 {
     cu_op_init();
@@ -1444,7 +1529,8 @@ static void cu_op_toggle_punch(void)
         cs.view = V_PLAY;
         cu_op.kmode = OP_KMODE_PUNCH;
     } else {
-        cu_op.kmode = (uint8_t)((cu_op.kmode + 1u) % OP_KMODE_N);
+        cu_op_punch_release_all();
+        cu_op.kmode = cu_op.kmode == OP_KMODE_PUNCH ? OP_KMODE_SCULPT : OP_KMODE_PUNCH;
     }
     cu_op.hit = 180;
 }
@@ -1452,6 +1538,7 @@ static void cu_op_toggle_punch(void)
 static void cu_op_toggle_view(void)
 {
     cu_op_init();
+    cu_op_punch_release_all();
     if (cs.view == V_PLAY) {
         cs.view = cu_op.prev_view < V_PLAY ? cu_op.prev_view : V_CHORD;
         cu_message(cu_vname(cs.view), CR_COL_WHITE);
@@ -1847,8 +1934,22 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
         cu_cat(s->mid, OP_STR(OP_TOY_NAME, cu_op.toy % OP_TOY_N), sizeof s->mid);
         s->mid_col = cr_res_ok ? OP_TOY_COL[cu_op.toy % OP_TOY_N] : CR_COL_ORANGE;
     }
-    cu_cpy(s->right, psnd[0].name, sizeof s->right);
-    s->right_col = CR_COL_MID;
+    if (cr_safe) {
+        cu_cpy(s->right, "SAFE", sizeof s->right);
+        s->right_col = CR_COL_RED;
+    } else if (sn->lcap == CRL_CAP_REC || sn->lcap == CRL_CAP_OD) {
+        cu_cpy(s->right, "REC", sizeof s->right);
+        s->right_col = CR_COL_RED;
+    } else if (cu.octave) {
+        cu_int(s->right, cu.octave, 1, sizeof s->right);
+        cu_cat(s->right, "o", sizeof s->right);
+        s->right_col = CR_COL_ORANGE;
+    } else {
+        uint32_t dbpm = cr_mclk.disp_bpm ? cr_mclk.disp_bpm : (cs.bpm ? cs.bpm : 120u);
+        cu_int(s->right, (int32_t)dbpm, 0, sizeof s->right);
+        cu_cat(s->right, cr_mclk.ext_on ? " EXT" : " INT", sizeof s->right);
+        s->right_col = cr_mclk.ext_on ? CR_COL_GREEN : CR_COL_MID;
+    }
     if (cr_res_ok)
         cu_cpy(s->sub, OP_PRESETS[cu_op.vibe % OP_NPRESETS].name, sizeof s->sub);
     if (cs.prog_on) {
@@ -1911,6 +2012,8 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
         s->rt_from[2] = 0;
 #endif
         s->rt_from[3] = cu_op.vibe;
+    } else if (cu_op.kmode == OP_KMODE_PUNCH) {
+        s->rt_from[0] = cu_op.punch_held;
     } else if (cu_op.kmode == OP_KMODE_PLAY) {
         s->rt_from[0] = cu_op.seq_len;
         s->rt_from[1] = (cu_op.seq_run || cu_op.seq_cap) ? cu_op.seq_pos : cu_op.seq_pad;

@@ -63,12 +63,13 @@ static struct {
     int32_t rate_q12;           /* current tape speed Q12 (4096 = 1x, 0 = stopped) */
     uint8_t was_stut;           /* previous stutter mode */
     uint8_t was_brk;            /* previous brake active */
-    uint32_t stut_base;         /* frozen loop start index */
-    uint32_t stut_len;          /* frozen loop length (samples) */
-    uint32_t stut_ph;           /* loop phase */
+    uint32_t stut_len;          /* beat-synced stereo stutter loop length (samples @ 22.05 kHz) */
+    uint32_t stut_ph;           /* loop read cursor */
+    uint16_t stut_cap, stut_clr;/* capture write cursor; incremental zero-clear countdown */
+    uint8_t stut_own, stut_half;/* 1: stutter owns xd_buf; 2:1 half-rate toggle */
+    int32_t stut_aa[2], stut_wet;/* capture 1-pole AA LPF; 0..4096 wet crossfade */
     uint32_t wob_w;             /* 64-sample tape flutter write cursor */
     uint32_t wob_ph1, wob_ph2;  /* dual-rate tape flutter LFO phases (Q16) */
-    uint32_t pump_ph;           /* BPM-synced quarter-note phase (Q24) */
     uint32_t sr_acc;            /* sample-rate decimator accumulator */
     int32_t hold_l, hold_r;     /* held samples */
     int32_t lp_l, lp_r;         /* one-pole tape-head darkener */
@@ -447,10 +448,20 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
     }
     dirt = (uint32_t)(op_dsp.sm_dirt >> 8);
 
+    /* Incremental zero-spike release clear of shared xd_buf (512 stereo samples/block ~= 23 ms) */
+    if (op_dsp.stut_clr > 0u) {
+        uint32_t end = op_dsp.stut_clr, beg = end > 512u ? end - 512u : 0u;
+        for (k = beg; k < end; k++)
+            xd_buf[0][k] = xd_buf[1][k] = 0;
+        op_dsp.stut_clr = (uint16_t)beg;
+        op_stut_busy = (uint8_t)(op_dsp.stut_own || beg != 0u);
+    }
+
     /* Fast dry pass-through when idle: audio is 100% untouched (bit-identical ChoralRoot),
      * while keeping AA-filtered micro-tape ring warm at FS/3 and measuring live stereo VU peaks! */
     if (dirt <= 10u && op_dsp.dirt <= 10u && space <= 30u && !stut && !brk && !crsh &&
         !fxe && !op_dsp.fx_cur && op_dsp.fx_xfade <= 0 && op_dsp.st_xfade <= 0 &&
+        !op_dsp.stut_own && !op_dsp.stut_clr && op_dsp.stut_wet <= 0 &&
         op_dsp.wet_q12 <= 0 && op_dsp.rate_q12 >= 4092) {
         for (i = 0; i < n; i++) {
             op_dsp.aa_tape += (((ml[i] + mr[i]) >> 3) - op_dsp.aa_tape) >> 1;
@@ -492,11 +503,10 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
         int32_t is_grain = (stut >= OP_ST_HALF && stut <= OP_ST_OCT);
         int32_t brk_active = (brk != 0u) || (op_dsp.rate_q12 < 4060);
         int32_t tgt_rate = brk ? (brk >= 95u ? 0 : (int32_t)(100u - brk) * 41) : 4096;
-        int32_t want_tape = (is_repeat || is_grain || brk_active) ? 4096 : 0;
+        int32_t want_tape = (is_grain || brk_active) ? 4096 : 0;
         uint32_t eff_crush = crsh;
         uint32_t sr_div, qshift, dust_prob, wob_depth;
-        /* Quarter-note phase step per sample in Q24: (bpm / 60) / 44100 * 2^24 ~= bpm * 6341 */
-        uint32_t pump_inc = bpm * 6341u;
+        (void)bpm;
 
         if (dirt > 55u) {
             uint32_t d_cr = ((dirt - 55u) * 48u) / 45u;
@@ -508,17 +518,26 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
         dust_prob = (dirt > 35u ? (dirt - 35u) : 0u) + (crsh >> 1);
         wob_depth = dirt > 20u ? ((dirt - 20u) * 26u) / 80u : 0u; /* 0..26 samples of stereo flutter */
 
-        /* Latch stutter micro-loop on transition */
-        if (is_repeat && op_dsp.was_stut != (uint8_t)stut) {
-            static const uint16_t SLEN[5] = {512, 1024, 640, 384, 224};
-            uint32_t nl = SLEN[stut];
-            if (!(op_dsp.was_stut >= OP_ST_8 && op_dsp.was_stut <= OP_ST_64)) {
-                op_dsp.stut_base = (op_dsp.wpos - nl) & OP_TAPE_MASK;
-                op_dsp.stut_ph = 0;
+        /* Zero-RAM beat-synced Stereo Capture-on-Press stutter via shared xd_buf[2][XD_N] @ 22.05 kHz */
+        if (is_repeat) {
+            uint32_t bsm = op_dsp.beat_smp ? op_dsp.beat_smp : 22050u;
+            uint32_t nl = bsm >> (stut + 1u);
+            if (nl < 256u) nl = 256u;
+            if (nl > XD_N - 64u) nl = XD_N - 64u;
+            if (!op_dsp.stut_own) {
+                op_dsp.stut_own = 1u;
+                op_dsp.stut_clr = 0u;
+                op_stut_busy = 1u;
+                op_dsp.stut_cap = 0u;
+                op_dsp.stut_len = nl;
+                op_dsp.stut_ph = 0u;
+                op_dsp.stut_half = 0u;
+                op_dsp.stut_wet = 0;
+                op_dsp.stut_aa[0] = op_dsp.stut_aa[1] = 0;
+            } else if (op_dsp.was_stut != (uint8_t)stut) {
+                op_dsp.stut_len = nl;
+                if (op_dsp.stut_ph >= nl) op_dsp.stut_ph = 0u;
             }
-            op_dsp.stut_len = nl;
-            if (op_dsp.stut_ph >= nl)
-                op_dsp.stut_ph = 0;
         }
         op_dsp.was_stut = (uint8_t)stut;
 
@@ -577,7 +596,7 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                 else if (dw < 0) op_dsp.wet_q12 += (dw - 63) >> 6;
             }
 
-            /* 3. Tape-Head FX: Micro-Stutter, Dual-Head HALF / REV / OCT+, or Vinyl Motor Brake (incl. spin-up!) */
+            /* 3. Tape-Head FX: Dual-Head HALF / REV / OCT+, or Vinyl Motor Brake (incl. spin-up!) */
             if (op_dsp.wet_q12 > 8) {
                 int32_t tl = l, tr = r;
                 if (brk_active) {
@@ -588,28 +607,6 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                     op_dsp.lp_l += (s - op_dsp.lp_l) >> (op_dsp.rate_q12 < 1600 ? 2 : 1);
                     tl = tr = op_dsp.lp_l;
                     op_dsp.rpos_q12 = (op_dsp.rpos_q12 + step) & OP_TAPE_Q12_MASK;
-                } else if (is_repeat) {
-                    if (op_dsp.dec_cnt == 0u) {
-                        op_dsp.stut_ph++;
-                        if (op_dsp.stut_ph >= op_dsp.stut_len)
-                            op_dsp.stut_ph = 0;
-                    }
-                    {
-                        uint32_t p2 = op_dsp.stut_ph + 12u;
-                        uint32_t idx = (op_dsp.stut_base + op_dsp.stut_ph) & OP_TAPE_MASK;
-                        uint32_t idx2;
-                        int32_t s0, s1, env = 16;
-                        if (p2 >= op_dsp.stut_len) p2 -= op_dsp.stut_len;
-                        idx2 = (op_dsp.stut_base + p2) & OP_TAPE_MASK;
-                        s0 = (int32_t)op_tape_buf[idx] << 2;
-                        s1 = (int32_t)op_tape_buf[idx2] << 2;
-                        if (op_dsp.stut_ph < 16u)
-                            env = (int32_t)op_dsp.stut_ph;
-                        else if (op_dsp.stut_ph + 16u > op_dsp.stut_len)
-                            env = (int32_t)(op_dsp.stut_len - op_dsp.stut_ph);
-                        tl = (s0 * env) >> 4;
-                        tr = (s1 * env) >> 4;
-                    }
                 } else if (is_grain) {
                     /* Click-Free Dual-Head Triangle-Windowed Tape Pitch/Reverse (HALF -1 Oct, REV, OCT+ +1 Oct) */
                     uint32_t w_q12 = ((op_dsp.wpos << 12) + op_dsp.dec_cnt * 1365u) & OP_TAPE_Q12_MASK;
@@ -652,23 +649,61 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                 }
             }
 
-            /* 3b. Click-free BPM-synced MPC Sidechain PUMP, CHOP, PHONE Bandpass, or Stereo SWIRL */
-            op_dsp.pump_ph = (op_dsp.pump_ph + pump_inc) & 0xFFFFFFu;
+            /* 3a. Zero-RAM Stereo Capture-on-Press Stutter (xd_buf[2][XD_N] @ 22.05 kHz, 32-smp seam xfade) */
+            if (op_dsp.stut_own) {
+                if (is_repeat && op_dsp.stut_cap < op_dsp.stut_len) {
+                    op_dsp.stut_aa[0] += (l - op_dsp.stut_aa[0]) >> 1;
+                    op_dsp.stut_aa[1] += (r - op_dsp.stut_aa[1]) >> 1;
+                    if ((op_dsp.stut_half ^= 1u) != 0u) {
+                        xd_buf[0][op_dsp.stut_cap] = op_dsp_sat16(op_dsp.stut_aa[0] >> 2);
+                        xd_buf[1][op_dsp.stut_cap] = op_dsp_sat16(op_dsp.stut_aa[1] >> 2);
+                        op_dsp.stut_cap++;
+                    }
+                } else {
+                    uint32_t p0 = op_dsp.stut_ph, slen = op_dsp.stut_len ? op_dsp.stut_len : 256u;
+                    uint32_t p1 = (p0 + 1u < slen) ? p0 + 1u : 0u;
+                    int32_t sl = (int32_t)xd_buf[0][p0] << 2, sr = (int32_t)xd_buf[1][p0] << 2;
+                    op_dsp.stut_wet = op_xf_step(op_dsp.stut_wet, is_repeat ? 4096 : 0, 64);
+                    if ((op_dsp.stut_half ^= 1u) != 0u) {
+                        sl = (sl + ((int32_t)xd_buf[0][p1] << 2)) >> 1;
+                        sr = (sr + ((int32_t)xd_buf[1][p1] << 2)) >> 1;
+                    } else if (++op_dsp.stut_ph >= slen) {
+                        op_dsp.stut_ph = 0u;
+                    }
+                    if (p0 < 32u && slen > 64u) {
+                        uint32_t pt = slen - 32u + p0, wf = p0, wt = 32u - p0;
+                        sl = (sl * (int32_t)wf + ((int32_t)xd_buf[0][pt] << 2) * (int32_t)wt) >> 5;
+                        sr = (sr * (int32_t)wf + ((int32_t)xd_buf[1][pt] << 2) * (int32_t)wt) >> 5;
+                    }
+                    if (op_dsp.stut_wet > 0) {
+                        int32_t sw = op_dsp.stut_wet, sdw = 4096 - sw;
+                        l = (l * sdw + sl * sw) >> 12;
+                        r = (r * sdw + sr * sw) >> 12;
+                    }
+                    if (!is_repeat && op_dsp.stut_wet <= 0) {
+                        op_dsp.stut_own = 0u;
+                        op_dsp.stut_clr = (uint16_t)XD_N;
+                        op_stut_busy = 1u;
+                    }
+                }
+            }
+
+            /* 3b. Click-free MPC-clock-locked PUMP, CHOP, PHONE Bandpass, or Stereo SWIRL */
             {
+                uint32_t q96 = ((uint32_t)op_dsp.phase96 * 2731u) >> 10;
                 int32_t st_on = (stut == OP_ST_PUMP || stut == OP_ST_CHOP || stut == OP_ST_PHONE || stut == OP_ST_SWIRL);
                 op_dsp.st_xfade = op_xf_step(op_dsp.st_xfade, st_on ? 4096 : 0, 64);
                 if (st_on && op_dsp.st_xfade > 0) {
                     int32_t pl = l, pr = r;
                     if (stut == OP_ST_PUMP) {
-                        uint32_t q = op_dsp.pump_ph >> 16;
-                        int32_t g = q < 32u ? (int32_t)(255u - q * 6u) : (int32_t)(48u + (((q - 32u) * 238u) >> 8));
+                        int32_t g = q96 < 32u ? (int32_t)(255u - q96 * 6u) : (int32_t)(48u + (((q96 - 32u) * 238u) >> 8));
                         if (g < 40) g = 40;
                         if (g > 255) g = 255;
                         pl = (l * g) >> 8;
                         pr = (r * g) >> 8;
                         op_dsp.pump_env = (uint8_t)g;
                     } else if (stut == OP_ST_CHOP) {
-                        uint32_t sub = (op_dsp.pump_ph >> 14) & 255u;
+                        uint32_t sub = (q96 << 2) & 255u;
                         int32_t g = sub < 120u ? 255 : (sub < 140u ? (int32_t)(255 - (sub - 120u) * 12u) : 16);
                         pl = (l * g) >> 8;
                         pr = (r * g) >> 8;
@@ -682,7 +717,7 @@ static __attribute__((noinline)) void op_dsp_block(int32_t *ml, int32_t *mr, uin
                         pl = pr = m;
                         op_dsp.pump_env = 255u;
                     } else {
-                        int32_t pan = op_tri((op_dsp.pump_ph >> 9) & 65535u);
+                        int32_t pan = op_tri(((uint32_t)op_dsp.phase96 * 683u) & 65535u);
                         int32_t p3 = (pan * 3) >> 2;
                         pl = (l * (4096 - p3)) >> 12;
                         pr = (r * (4096 + p3)) >> 12;
