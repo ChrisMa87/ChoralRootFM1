@@ -164,6 +164,11 @@ static void tc_arp_tick(void)
             tc_synth_note_off_src(tc_arp.last_note, TC_SRC_ARP);
             tc_looper_rec_note(tc_arp.last_note, 0, 0);
         }
+        if (tc.stem_mute & 8u) {
+            tc_arp.last_note = 0;
+            tc_arp.gate_ticks = 0;
+            continue;
+        }
         tc_synth_note_on_src(note, (uint8_t)vel, TC_SRC_ARP);
         tc_looper_rec_note(note, (uint8_t)vel, 1);
         tc_arp.last_note = note;

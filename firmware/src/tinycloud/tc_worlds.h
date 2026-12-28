@@ -413,6 +413,9 @@ typedef struct {
     volatile uint8_t master_tone;  /* 0=WARM, 1=STUDIO, 2=AIR */
     volatile uint8_t delay_mode;   /* 0=OFF, 1=DOT 1/8, 2=1/4, 3=PING */
     volatile uint8_t auto_sub;     /* 0=OFF, 1=-1 OCT mono sub in TRIAD/WIDE */
+    volatile uint8_t stem_mute;    /* bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP */
+    volatile uint8_t song_slot;    /* 0..3 selected Flash song project */
+    volatile uint8_t cc_song_req;  /* 0=none, 1..4 load song request from CC 43 */
     volatile int32_t batt_raw;     /* slow IIR battery ADC reading (0 = unknown) */
     volatile uint8_t arp_on;       /* 0/1 */
     volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT, 4=EUCLID */
@@ -451,7 +454,8 @@ static tc_state_t tc;
 enum {
     TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET,
     TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE,
-    TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE, TC_EV_GROOVE_PLAY_TOGGLE
+    TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE, TC_EV_GROOVE_PLAY_TOGGLE,
+    TC_EV_LOOP_UNDO, TC_EV_STEM_SYNC
 };
 #define TC_EV_Q 64u
 typedef struct {
@@ -540,7 +544,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433530u /* "TC50" */
+#define TC_PERSIST_MAGIC 0x54433531u /* "TC51" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -574,6 +578,7 @@ static void tc_synth_key_up(uint8_t key);
 static void tc_looper_rec_note(uint8_t note, uint8_t vel, int is_on);
 static void tc_looper_rec_tap(void);
 static void tc_looper_clear(void);
+static void tc_looper_undo_last_take(void);
 static void tc_looper_play_tap(void);
 static void tc_looper_slot_toggle(void);
 static void tc_synth_hold_toggle(void);

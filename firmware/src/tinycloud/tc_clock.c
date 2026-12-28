@@ -36,6 +36,8 @@ typedef struct {
     uint8_t  cc_prev_slot;    /* rising-edge guard for CC 33 */
     uint8_t  cc_prev_mutate;  /* rising-edge guard for CC 35 */
     uint8_t  cc_prev_sub;     /* rising-edge guard for CC 40 */
+    uint8_t  cc_prev_undo;    /* rising-edge guard for CC 41 */
+    uint8_t  cc_prev_song;    /* band edge-guard for CC 43 */
     uint8_t  sustain;         /* CC 64 sustain pedal */
     uint8_t  midi_rx_flash;   /* brief UI indicator */
 } tc_clock_t;
@@ -309,6 +311,28 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
         }
         tc_clk.cc_prev_sub = on;
         break;
+    case 41: /* Non-destructive Overdub-Undo (rising-edge) */
+        if (on && !tc_clk.cc_prev_undo) {
+            tc_looper_undo_last_take();
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_undo = on;
+        break;
+    case 42: /* Live Stem-Mute bitmask (bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP) */
+        tc.stem_mute = val & 0x0Fu;
+        if (tc.stem_mute & 3u) tc_synth_all_off_src(1u << TC_SRC_LOOP);
+        if (tc.stem_mute & 8u) tc_synth_all_off_src(1u << TC_SRC_ARP);
+        tc.ui_dirty_cc = 1;
+        break;
+    case 43: { /* Load Flash Song Project 1..4 (band edge-guarded) */
+        uint8_t sl = (uint8_t)(val >> 5);
+        if (sl != tc_clk.cc_prev_song) {
+            tc_clk.cc_prev_song = sl;
+            tc.cc_song_req = (uint8_t)(sl + 1u);
+            tc.ui_dirty_cc = 1;
+        }
+        break;
+    }
     case 64:
         tc_clk.sustain = on;
         break;

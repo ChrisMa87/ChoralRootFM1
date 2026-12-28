@@ -16,6 +16,7 @@ static struct {
     uint8_t  edit_hold_done;
     uint32_t rec_t0;
     uint8_t  rec_hold_done;
+    uint32_t rec_undo_ms;
     uint32_t play_t0;
     uint8_t  play_hold_done;
     uint32_t arp_t0;
@@ -295,6 +296,21 @@ static void tc_ui_input(void)
         tc.cc_mutate_req = 0;
         tc_mutate();
     }
+    if (tc.cc_song_req) {
+        uint8_t sl = (uint8_t)(tc.cc_song_req - 1u);
+        tc.cc_song_req = 0;
+        if (sl < TC_NUM_SONGS) {
+            tc.song_slot = sl;
+            if (tc_song_load(sl) == 0) {
+                char sb[16]; str_cpy(sb, "SONG ", sizeof sb);
+                { char nb[4]; fmt_int(nb, (int32_t)(sl + 1u)); tc_cat_str(sb, sizeof sb, nb); }
+                tc_cat_str(sb, sizeof sb, " LOADED");
+                tc_toast(sb);
+            } else {
+                tc_toast("SONG EMPTY");
+            }
+        }
+    }
 
     /* Short GLO tap (< 350 ms) toggles GROOVE view; Hold GLO (>= 400 ms) reveals SYSTEM card */
     {
@@ -338,7 +354,20 @@ static void tc_ui_input(void)
             if (!tc_ui.save_t0) { tc_ui.save_t0 = fm1_ms | 1u; tc_ui.save_done = 0; }
             if (!tc_ui.save_done && fm1_ms - tc_ui.save_t0 >= 500u) {
                 tc_ui.save_done = 1;
-                tc_settings_save();
+                if (tc.view == TC_VIEW_SCENES) {
+                    int rc = tc_song_save(tc.song_slot);
+                    tc_settings_save();
+                    if (rc == 0) {
+                        char sb[16]; str_cpy(sb, "SONG ", sizeof sb);
+                        { char nb[4]; fmt_int(nb, (int32_t)(tc.song_slot + 1u)); tc_cat_str(sb, sizeof sb, nb); }
+                        tc_cat_str(sb, sizeof sb, " SAVED");
+                        tc_toast(sb);
+                    } else {
+                        tc_toast("SONG SAVE ERR");
+                    }
+                } else {
+                    tc_settings_save();
+                }
             }
         } else {
             if ((rel & m_save) && !tc_ui.save_done) {
@@ -350,13 +379,21 @@ static void tc_ui_input(void)
         }
     }
 
-    /* Hold REC (~400 ms) clears ONLY active loop slot cleanly */
+    /* Hold REC (~400 ms): 1st hold = non-destructive UNDO TAKE; 2nd within 1.5s = CLEAR A/B */
     if (cur_btns & (1u << panel.btn[B_REC])) {
         if (!tc_ui.rec_t0) { tc_ui.rec_t0 = fm1_ms | 1u; tc_ui.rec_hold_done = 0; }
         if (!tc_ui.rec_hold_done && fm1_ms - tc_ui.rec_t0 >= 400u) {
             tc_ui.rec_hold_done = 1;
-            tc_ev_push(TC_EV_LOOP_CLEAR, 0, 0);
-            tc_toast(tc_lp.active_slot ? "LOOP B CLR" : "LOOP A CLR");
+            const tc_loop_slot_t *as = &tc_lp.slot[tc_lp.active_slot];
+            if (as->max_take > 1u && (!tc_ui.rec_undo_ms || fm1_ms - tc_ui.rec_undo_ms > 1500u)) {
+                tc_ui.rec_undo_ms = fm1_ms | 1u;
+                tc_ev_push(TC_EV_LOOP_UNDO, 0, 0);
+                tc_toast("UNDO TAKE");
+            } else {
+                tc_ui.rec_undo_ms = 0;
+                tc_ev_push(TC_EV_LOOP_CLEAR, 0, 0);
+                tc_toast(tc_lp.active_slot ? "CLEARED B" : "CLEARED A");
+            }
         }
     } else {
         tc_ui.rec_t0 = 0;
@@ -384,7 +421,18 @@ static void tc_ui_input(void)
             }
         } else {
             if ((rel & m_play) && !tc_ui.play_hold_done) {
-                tc_ev_push(TC_EV_LOOP_PLAY_TAP, 0, 0);
+                if (tc.view == TC_VIEW_SCENES && !tc_ui.glo_hold) {
+                    if (tc_song_load(tc.song_slot) == 0) {
+                        char sb[16]; str_cpy(sb, "SONG ", sizeof sb);
+                        { char nb[4]; fmt_int(nb, (int32_t)(tc.song_slot + 1u)); tc_cat_str(sb, sizeof sb, nb); }
+                        tc_cat_str(sb, sizeof sb, " LOADED");
+                        tc_toast(sb);
+                    } else {
+                        tc_toast("SONG EMPTY");
+                    }
+                } else {
+                    tc_ev_push(TC_EV_LOOP_PLAY_TAP, 0, 0);
+                }
                 tc_ui.dirty = 1;
             }
             tc_ui.play_t0 = 0;
@@ -460,6 +508,9 @@ static void tc_ui_input(void)
                     tc.theme_dusk ^= 1u;
                     lcd_fill(0, 0, 240, 240, (tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY)->bg);
                     tc_toast(tc.theme_dusk ? "THEME: DUSK" : "THEME: DAY");
+                } else if (tc.view == TC_VIEW_GROOVE) {
+                    tc.stem_mute ^= 1u;
+                    tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
                 } else {
                     tc.freeze ^= 1u;
                 }
@@ -470,6 +521,9 @@ static void tc_ui_input(void)
                     static const char *const TN[3] = {"TONE: WARM", "TONE: STUDIO", "TONE: AIR"};
                     tc.master_tone = (uint8_t)((tc.master_tone + 1u) % 3u);
                     tc_toast(TN[tc.master_tone]);
+                } else if (tc.view == TC_VIEW_GROOVE) {
+                    tc.stem_mute ^= 2u;
+                    tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
                 } else {
                     tc.reverse ^= 1u;
                 }
@@ -479,10 +533,20 @@ static void tc_ui_input(void)
                 if (tc_ui.glo_hold) {
                     tc.loop_multi ^= 1u;
                     tc_toast(tc.loop_multi ? "LOOP: MULTI" : "LOOP: FOLLOW");
+                } else if (tc.view == TC_VIEW_GROOVE) {
+                    tc.stem_mute ^= 4u;
+                    tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
                 } else {
                     tc.shimmer ^= 1u;
                 }
                 tc_ui.dirty = 1;
+                break;
+            case B_LFO:
+                if (!tc_ui.glo_hold && tc.view == TC_VIEW_GROOVE) {
+                    tc.stem_mute ^= 8u;
+                    tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
+                    tc_ui.dirty = 1;
+                }
                 break;
             case B_REC:  tc_ev_push(TC_EV_LOOP_REC_TAP, 0, 0); tc_ui.dirty = 1; break;
             case B_HOME:
@@ -493,6 +557,7 @@ static void tc_ui_input(void)
                     tc.view = TC_VIEW_JAM;
                     tc_ui.dirty = 1;
                 } else {
+                    tc.stem_mute = 0;
                     tc_apply_world_defaults(tc.world);
                     tc_ev_push(TC_EV_WORLD_RESET, 0, 0);
                     tc_toast("WORLD RESET");
@@ -502,7 +567,7 @@ static void tc_ui_input(void)
             }
         }
     }
-    tc.tape_stop = (cur_btns & (1u << panel.btn[B_LFO])) != 0u;
+    tc.tape_stop = (tc.view != TC_VIEW_GROOVE) && ((cur_btns & (1u << panel.btn[B_LFO])) != 0u);
     tc.build_held = (cur_btns & (1u << panel.btn[B_SEQ])) != 0u;
 
     /* Encoders */
@@ -556,25 +621,33 @@ static void tc_ui_input(void)
         }
     } else {
         if (e_pre) {
-            int32_t w = (int32_t)tc.world + e_pre;
-            while (w < 0) w += (int32_t)TC_NWORLDS;
-            while (w >= (int32_t)TC_NWORLDS) w -= (int32_t)TC_NWORLDS;
-            tc_apply_world_defaults((uint8_t)w);
-            {
-                const tc_world_t *nw = &TC_WORLDS[tc.world];
-                char wb[24];
-                str_cpy(wb, TC_FAM_NAMES[nw->family % 6u], sizeof wb);
-                tc_cat_str(wb, sizeof wb, " ");
+            if (tc.view == TC_VIEW_SCENES) {
+                int32_t sl = (int32_t)tc.song_slot + e_pre;
+                while (sl < 0) sl += (int32_t)TC_NUM_SONGS;
+                while (sl >= (int32_t)TC_NUM_SONGS) sl -= (int32_t)TC_NUM_SONGS;
+                tc.song_slot = (uint8_t)sl;
+                tc_ui.dirty = 1;
+            } else {
+                int32_t w = (int32_t)tc.world + e_pre;
+                while (w < 0) w += (int32_t)TC_NWORLDS;
+                while (w >= (int32_t)TC_NWORLDS) w -= (int32_t)TC_NWORLDS;
+                tc_apply_world_defaults((uint8_t)w);
                 {
-                    uint32_t wn = (uint32_t)tc.world + 1u;
-                    char nb[4];
-                    nb[0] = (char)('0' + (wn / 10u));
-                    nb[1] = (char)('0' + (wn % 10u));
-                    nb[2] = ' '; nb[3] = 0;
-                    tc_cat_str(wb, sizeof wb, nb);
+                    const tc_world_t *nw = &TC_WORLDS[tc.world];
+                    char wb[24];
+                    str_cpy(wb, TC_FAM_NAMES[nw->family % 6u], sizeof wb);
+                    tc_cat_str(wb, sizeof wb, " ");
+                    {
+                        uint32_t wn = (uint32_t)tc.world + 1u;
+                        char nb[4];
+                        nb[0] = (char)('0' + (wn / 10u));
+                        nb[1] = (char)('0' + (wn % 10u));
+                        nb[2] = ' '; nb[3] = 0;
+                        tc_cat_str(wb, sizeof wb, nb);
+                    }
+                    tc_cat_str(wb, sizeof wb, nw->name);
+                    tc_toast(wb);
                 }
-                tc_cat_str(wb, sizeof wb, nw->name);
-                tc_toast(wb);
             }
         }
         if (e_alg) {
@@ -738,10 +811,18 @@ static void tc_ui_leds(void)
 
     uint8_t lstate = tc_lp.slot[tc_lp.active_slot].state;
     int lp_sw_blink = (tc_lp.pending_slot != tc_lp.active_slot) && (((fm1_ms >> 7) & 1u) != 0u);
-    TC_BTN_LED(B_FX,    tc.freeze, 1);
-    TC_BTN_LED(B_SCL,   tc.reverse, 1);
-    TC_BTN_LED(B_ENV,   tc.shimmer, 1);
-    TC_BTN_LED(B_LFO,   tc.tape_stop, 1);
+    if (tc.view == TC_VIEW_GROOVE && !tc_ui.glo_hold) {
+        /* Stem-Mute LEDs: bright = active, off = muted */
+        TC_BTN_LED(B_FX,  !(tc.stem_mute & 1u), 0);
+        TC_BTN_LED(B_SCL, !(tc.stem_mute & 2u), 0);
+        TC_BTN_LED(B_ENV, !(tc.stem_mute & 4u), 0);
+        TC_BTN_LED(B_LFO, !(tc.stem_mute & 8u), 0);
+    } else {
+        TC_BTN_LED(B_FX,    tc.freeze, 1);
+        TC_BTN_LED(B_SCL,   tc.reverse, 1);
+        TC_BTN_LED(B_ENV,   tc.shimmer, 1);
+        TC_BTN_LED(B_LFO,   tc.tape_stop, 1);
+    }
     TC_BTN_LED(B_ARP,   tc.arp_on, 1);
     TC_BTN_LED(B_SEQ,   tc.build_held || tc.build_q15 > 512, 1);
     TC_BTN_LED(B_REC,   lstate == TC_LP_REC || lstate == TC_LP_OVERDUB || lstate == TC_LP_ARM_REC, lstate != TC_LP_EMPTY);
@@ -922,6 +1003,7 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
                 fmt_int(ob, tc.octave);
                 tc_cat_str(sub, sizeof sub, ob);
             }
+            if (tc.stem_mute) tc_cat_str(sub, sizeof sub, " [M]");
             cv_text_c(120, sy, &AF_S, sub, pal->stone, pal->bg);
         }
     }
@@ -998,7 +1080,19 @@ static void tc_draw_groove_strip(int32_t strip_y, const tc_pal_t *pal)
             cv_rrect(dx, y0 + 74, 9, 10, 2, col, pal->card);
         }
     }
-    cv_text_c(120, y0 + 98, &AF_S, "K1 BEAT / K2 BPM / K3 SWING / K4 LVL", pal->stone, pal->card);
+    /* 4 Live Stem-Mute chips mapped to FX / SEL / ENV / LFO while GROOVE is open */
+    {
+        static const char *const SM[4] = {"BASE", "DUBS", "DRMS", "ARP"};
+        uint32_t m;
+        for (m = 0; m < 4u; m++) {
+            int32_t mx = 16 + (int32_t)m * 53;
+            int on = !(tc.stem_mute & (1u << m));
+            uint16_t mbg = on ? pal->emer : pal->bg;
+            uint16_t mfg = on ? pal->cream : pal->stone;
+            cv_rrect(mx, y0 + 93, 49, 18, 5, mbg, pal->card);
+            cv_text_c(mx + 24, y0 + 96, &AF_S, SM[m], mfg, mbg);
+        }
+    }
 }
 
 static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
@@ -1061,8 +1155,22 @@ static void tc_draw_scenes_strip(int32_t strip_y, const tc_pal_t *pal)
 
     cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
     cv_frame(8, y0, 224, 120, pal->bdr);
-    cv_text_on(18, y0 + 8, &AF_M, "SCENES", pal->ink, pal->card);
-    cv_text_r(222, y0 + 10, &AF_S, "C4-F4 / HOLD SAVE", pal->stone, pal->card);
+    {
+        char sb[26];
+        const tc_song_info_t *si = &tc_song_info[tc.song_slot % TC_NUM_SONGS];
+        str_cpy(sb, "SNG", sizeof sb);
+        { char t[4]; fmt_int(t, (int32_t)(tc.song_slot + 1u)); tc_cat_str(sb, sizeof sb, t); }
+        tc_cat_str(sb, sizeof sb, ":");
+        if (si->valid) {
+            char t[6]; fmt_int(t, (int32_t)si->bpm);
+            tc_cat_str(sb, sizeof sb, t);
+            tc_cat_str(sb, sizeof sb, "BPM");
+        } else {
+            tc_cat_str(sb, sizeof sb, "EMPTY");
+        }
+        cv_text_on(16, y0 + 8, &AF_S, sb, si->valid ? pal->emer : pal->stone, pal->card);
+    }
+    cv_text_r(224, y0 + 8, &AF_S, "PRE:SNG PLY:LD", pal->stone, pal->card);
     for (k = 0; k < 4u; k++) {
         int32_t tx = 16 + (int32_t)(k & 1u) * 106;
         int32_t ty = y0 + 30 + (int32_t)(k >> 1) * 38;

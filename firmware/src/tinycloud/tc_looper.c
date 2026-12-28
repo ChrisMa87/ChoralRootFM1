@@ -12,11 +12,13 @@ typedef struct {
     uint8_t  type;      /* TC_LEV_OFF / ON / AT */
     uint8_t  note;      /* MIDI note 0..127 */
     uint8_t  vel;       /* velocity 0..127 or AT 0..127 */
-    uint8_t  world;     /* recorded instrument id (0..19) for Multi-Timbral looping! */
+    uint8_t  world;     /* recorded instrument id (0..23) for Multi-Timbral looping! */
+    uint8_t  take_id;   /* 1=base take, 2+=overdub takes for non-destructive undo */
+    uint8_t  pad;
 } tc_lev_t;
 
 typedef struct {
-    tc_lev_t ev[TC_LOOP_MAX_EV]; /* 768 * 6 = 4,608 B per slot -> 9,216 B total in .bss */
+    tc_lev_t ev[TC_LOOP_MAX_EV]; /* 768 * 8 = 6,144 B per slot -> 12,288 B total in .bss */
     uint16_t count;
     uint16_t len_ticks;      /* 384 * bars */
     uint16_t pos_tick;       /* 0..len_ticks-1 */
@@ -24,6 +26,8 @@ typedef struct {
     uint8_t  state;          /* TC_LP_* */
     uint8_t  bars;           /* 1, 2, 4, 8 */
     uint8_t  cur_bar;        /* 1..bars */
+    uint8_t  cur_take;       /* active recording/overdub take id */
+    uint8_t  max_take;       /* highest take id present in slot */
     uint8_t  snap_color;     /* timbre snapshot captured at REC/OVERDUB */
     uint8_t  snap_alive;
     uint8_t  snap_layer;
@@ -72,9 +76,36 @@ static void tc_looper_clear(void)
     s->rec_elapsed = 0;
     s->bars = 0;
     s->cur_bar = 1;
+    s->cur_take = 0;
+    s->max_take = 0;
     s->state = TC_LP_EMPTY;
     tc_lp.pending_slot = tc_lp.active_slot;
     tc_lp.loop_at_q15 = 0;
+}
+
+static void tc_looper_undo_last_take(void)
+{
+    tc_loop_slot_t *s = &tc_lp.slot[tc_lp.active_slot];
+    uint32_t i, w = 0;
+    uint8_t target, new_max = 0;
+    if (s->count == 0u || s->max_take <= 1u) {
+        tc_looper_clear();
+        return;
+    }
+    target = s->max_take;
+    for (i = 0; i < s->count; i++) {
+        if (s->ev[i].take_id == target) continue;
+        if (w != i) s->ev[w] = s->ev[i];
+        if (s->ev[w].take_id > new_max) new_max = s->ev[w].take_id;
+        w++;
+    }
+    s->count = (uint16_t)w;
+    s->max_take = new_max;
+    s->cur_take = new_max;
+    tc_synth_all_off_src(1u << TC_SRC_LOOP);
+    tc_lp.loop_at_q15 = 0;
+    if (s->count == 0u) tc_looper_clear();
+    tc.ui_dirty_cc = 1;
 }
 
 static void tc_looper_slot_toggle(void)
@@ -106,6 +137,8 @@ static void tc_looper_rec_note(uint8_t note, uint8_t vel, int is_on)
     e->note = note;
     e->vel  = vel;
     e->world = tc.world;
+    e->take_id = s->cur_take ? s->cur_take : 1u;
+    if (e->take_id > s->max_take) s->max_take = e->take_id;
 }
 
 static void tc_loop_snap_timbre(tc_loop_slot_t *s)
@@ -126,6 +159,8 @@ static void tc_looper_rec_tap(void)
         s->rec_elapsed = 0;
         s->pos_tick = 0;
         s->cur_bar = 1;
+        s->cur_take = 1;
+        s->max_take = 1;
         tc_loop_snap_timbre(s);
         s->state = TC_LP_ARM_REC;
         break;
@@ -143,6 +178,7 @@ static void tc_looper_rec_tap(void)
     case TC_LP_PLAY:
     case TC_LP_STOPPED:
         tc_loop_snap_timbre(s);
+        s->cur_take = (s->max_take < 250u) ? (uint8_t)(s->max_take + 1u) : 250u;
         s->state = TC_LP_OVERDUB;
         break;
     case TC_LP_OVERDUB:
@@ -253,6 +289,7 @@ static void tc_looper_tick(void)
                     e->tick = s->rec_elapsed;
                     e->type = TC_LEV_AT;
                     e->vel = (uint8_t)(tc.at_q15 >> 8);
+                    e->take_id = s->cur_take ? s->cur_take : 1u;
                 }
             }
             s->rec_elapsed++;
@@ -277,6 +314,8 @@ static void tc_looper_tick(void)
                 const tc_lev_t *e = &s->ev[i];
                 if (e->tick == pt) {
                     if (e->type == TC_LEV_ON) {
+                        if (e->take_id <= 1u && (tc.stem_mute & 1u)) continue;
+                        if (e->take_id > 1u && (tc.stem_mute & 2u)) continue;
                         uint8_t pw = tc.loop_multi ? e->world : tc.world;
                         tc_synth_note_on_world(e->note, e->vel, TC_SRC_LOOP, pw,
                                                s->snap_color, s->snap_alive, s->snap_layer,

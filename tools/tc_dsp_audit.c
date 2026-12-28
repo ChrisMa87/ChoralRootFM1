@@ -151,7 +151,7 @@ int main(void) {
     double rms_db[TC_NWORLDS];
     double min_db = 999.0, max_db = -999.0;
 
-    printf("=== TinyOS 5.0 Host DSP Audio Audit (%u Instruments) ===\n", TC_NWORLDS);
+    printf("=== TinyOS 5.1 Host DSP Audio Audit (%u Instruments) ===\n", TC_NWORLDS);
     printf("%-3s %-14s %-7s %-7s %-8s %-7s\n", "#", "INSTRUMENT", "PEAK", "DC", "RMS_dB", "TRIM");
     for (uint8_t w = 0; w < TC_NWORLDS; w++) {
         reset_dsp(w);

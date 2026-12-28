@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 5.0"
+#define FELUCCA_VERSION "TinyOS 5.1"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,7 +77,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 5.0 ----- */
+/* ----------------------------------------------------- TinyOS 5.1 ----- */
 #include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
@@ -322,6 +322,7 @@ static void tc_audio_init(void)
 #include "storage.c"
 #include "ota.c"
 #include "ota_hw.c"
+#include "tinycloud/tc_song.c"
 #include "tinycloud/tc_ui.c"
 
 /* ---------------------------------------------------------- TIMER5 ---- */
@@ -469,7 +470,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "5.0", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "5.1", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();
@@ -507,6 +508,7 @@ static void fm1_main(void)
     lcd_init();
     palette_set(UI_MONO_INDEX);
     tc_settings_load();
+    tc_song_scan();
     tc_splash();
 
     CR_STAGE(BS_INPUT);

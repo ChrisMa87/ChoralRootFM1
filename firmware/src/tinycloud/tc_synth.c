@@ -675,12 +675,18 @@ static void tc_synth_drain_events(void)
         case TC_EV_WORLD_RESET:
             tc.hold_on = 0;
             tc.hold_key_mask = 0;
+            tc.stem_mute = 0;
             tc_sub.gate = 0;
             tc_arp_clear();
             tc_synth_all_off_src((1u << TC_SRC_LIVE) | (1u << TC_SRC_ARP) | (1u << TC_SRC_MIDI));
             break;
         case TC_EV_LOOP_REC_TAP:     tc_looper_rec_tap(); break;
         case TC_EV_LOOP_CLEAR:       tc_looper_clear(); break;
+        case TC_EV_LOOP_UNDO:        tc_looper_undo_last_take(); break;
+        case TC_EV_STEM_SYNC:
+            if (tc.stem_mute & 3u) tc_synth_all_off_src(1u << TC_SRC_LOOP);
+            if (tc.stem_mute & 8u) tc_synth_all_off_src(1u << TC_SRC_ARP);
+            break;
         case TC_EV_LOOP_PLAY_TAP:    tc_looper_play_tap(); break;
         case TC_EV_GROOVE_PLAY_TOGGLE:
             tc.groove_playing ^= 1u;

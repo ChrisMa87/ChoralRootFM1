@@ -6,8 +6,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TinyOS 4.2 — M-VAVE FM-1</title>
-<meta name="description" content="TinyOS 4.2: Travel &amp; Live Studio Sound-World Machine for the M-VAVE FM-1. 20 Instruments, Multi-Timbral Dual Looper, Pocket Groove Companion, Granular Cloud &amp; FDN Studio Hall. Version {{VERSION}}, GPL-3.0.">
+<title>TinyOS 5.1 — M-VAVE FM-1</title>
+<meta name="description" content="TinyOS 5.1: 24 Instruments (incl. Vocal Chop), Dotted-1/8 Delay, Auto-Sub, Overdub-Undo, Live Stem-Mutes &amp; 4 Flash Song Projects for the M-VAVE FM-1. Version {{VERSION}}, GPL-3.0.">
 <meta name="theme-color" content="#F4F0E8">
 <link rel="preload" href="InterTight.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
@@ -16,8 +16,8 @@
 
 <header class="title">
   <div class="wrap">
-    <h1><span>TinyOS</span> <span>4.2</span></h1>
-    <p class="lede">Travel &amp; Live Studio for the M-VAVE FM-1 — 20 Boutique Instruments, Multi-Timbral Dual Looper, Pocket Groove Companion, Stereo Granular Cloud &amp; FDN Studio Hall.</p>
+    <h1><span>TinyOS</span> <span>5.1</span></h1>
+    <p class="lede">Travel &amp; Live Studio for the M-VAVE FM-1 — 24 Boutique Instruments (incl. Vocal Chop), Dotted-1/8 Delay, Auto-Sub, Overdub-Undo, Stem-Mutes &amp; 4 Flash Song Projects.</p>
     <p class="ver">Version {{VERSION}}: <a href="#new">what is new</a>. GPL-3.0.</p>
   </div>
   <div class="stripes" aria-hidden="true"><i class="s-red"></i><i class="s-orange"></i><i class="s-cream"></i></div>
@@ -41,7 +41,7 @@
         <p class="note">For the command-line installer:<br><code class="cmd">python3 tools/fm1_install.py <span class="nw">{{PKG}}</span></code></p>
       </div>
       <div class="cell">
-        <a class="btn b-blue" href="https://github.com/ChrisMa87/ChoralRootFM1/tree/feat/tinyos-4-studio">Source Code</a>
+        <a class="btn b-blue" href="https://github.com/ChrisMa87/ChoralRootFM1/tree/feat/tinyos-5-studio">Source Code</a>
         <p class="note">GPL-3.0 open-source firmware built for dual-core fixed-point DSP on the JieLi AC791N / WL82.</p>
         {{LAYOUT}}
       </div>
@@ -74,9 +74,9 @@
         <table class="grid">
           <thead><tr><th>Knob</th><th>JAM</th><th>EDIT / GROOVE</th></tr></thead>
           <tbody>
-            <tr><td><code>PRESETS</code></td><td>Instrument 01–20</td><td>LED Guide (Hold GLO)</td></tr>
-            <tr><td><code>ALGORITHM</code></td><td>SINGLE / TRIAD / OCT+5 / WIDE</td><td>Clock AUTO/INT (Hold GLO)</td></tr>
-            <tr><td><code>SELECT</code></td><td>Key &amp; Scale (C–B, M/m)</td><td>MIDI Channel (Hold GLO)</td></tr>
+            <tr><td><code>PRESETS</code></td><td>Instrument 01–24</td><td>Song 1–4 (SAVE) / LED Guide (Hold GLO)</td></tr>
+            <tr><td><code>ALGORITHM</code></td><td>SINGLE / TRIAD / OCT+5 / WIDE</td><td>DELAY (EDIT) / Clock (Hold GLO)</td></tr>
+            <tr><td><code>SELECT</code></td><td>Key &amp; Scale (C–B, M/m)</td><td>AUTO-SUB (EDIT) / MIDI Ch (Hold GLO)</td></tr>
             <tr><td><code>K1</code></td><td>COLOR (Filter / Morph)</td><td>LAYER / BEAT</td></tr>
             <tr><td><code>K2</code></td><td>ALIVE (Motion / Drift)</td><td>CHAR / BPM (60–145)</td></tr>
             <tr><td><code>K3</code></td><td>CLOUD (0% = Pure Dry)</td><td>HALL / SWING (50–68%)</td></tr>
@@ -96,10 +96,10 @@
             <tr><td><code>ARP</code></td><td>Arp On/Off</td><td>Cycle ROLL/BROKEN/PULSE/DRIFT/EUCLID</td></tr>
             <tr><td><code>SEQ</code></td><td>Momentary BUILD riser</td><td>—</td></tr>
             <tr><td><code>PLAY</code></td><td>Play / Stop Loop + Beat</td><td>Switch Loop Slot A &harr; B (Bar 1)</td></tr>
-            <tr><td><code>REC</code></td><td>Record / Overdub Loop</td><td>Clear active Loop Slot</td></tr>
-            <tr><td><code>EDIT</code></td><td>SCULPT card</td><td>Musical MUTATE</td></tr>
-            <tr><td><code>SAVE</code></td><td>SCENES A–D (1-bar morph)</td><td>Save default + scenes to Flash</td></tr>
-            <tr><td><code>GLO</code></td><td>GROOVE card (Beat/BPM/Swing)</td><td>SYSTEM card</td></tr>
+            <tr><td><code>REC</code></td><td>Record / Overdub Loop</td><td>1&times; Undo Take / 2&times; Clear Slot</td></tr>
+            <tr><td><code>EDIT</code></td><td>SCULPT (DLY + AUTO-SUB)</td><td>Musical MUTATE</td></tr>
+            <tr><td><code>SAVE</code></td><td>SCENES A–D + Song 1–4</td><td>Save Song + Scenes to Flash</td></tr>
+            <tr><td><code>GLO</code></td><td>GROOVE + Stem-Mutes (FX/SEL/ENV/LFO)</td><td>SYSTEM card</td></tr>
             <tr><td><code>HOME</code></td><td>Close overlay / Reset World</td><td>—</td></tr>
             <tr><td><code>OCT- / OCT+</code></td><td>Octave &minus;2..+2</td><td>Both together: Smart Chord-HOLD</td></tr>
           </tbody>
@@ -161,6 +161,8 @@
         <tr><td>28–31</td><td>SCULPT (LAYER · CHAR · HALL · MOTION)</td><td>Continuous 0–127</td></tr>
         <tr><td>32–35</td><td>HOLD · Loop A&harr;B · DUST · MUTATE</td><td>Edge / Continuous</td></tr>
         <tr><td>36–38</td><td>Groove Pattern · Level · Swing</td><td>OFF / 1–8 · 0–127 · 50–68%</td></tr>
+        <tr><td>39–40</td><td>Stereo Delay Mode · Auto-Sub Toggle</td><td>OFF / DOT 1/8 / 1/4 / PING · -1 OCT</td></tr>
+        <tr><td>41–43</td><td>Overdub-Undo · Stem-Mutes · Song Load</td><td>Edge · bit0..3 · Song 1–4</td></tr>
       </tbody>
     </table>
   </div>

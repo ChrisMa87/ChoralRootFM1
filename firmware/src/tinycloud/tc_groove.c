@@ -242,8 +242,9 @@ static TC_HOT_TC void tc_groove_render_hot(int16_t out_l[TC_CTL], int16_t out_r[
 
 static void tc_groove_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL])
 {
-    if (tc.groove_lvl == 0u || (tc_grv.k_env == 0 && tc_grv.s_env == 0 && tc_grv.h_env == 0 &&
-                                tc_grv.bus_lp_l == 0 && tc_grv.bus_lp_r == 0)) {
+    if ((tc.stem_mute & 4u) || tc.groove_lvl == 0u ||
+        (tc_grv.k_env == 0 && tc_grv.s_env == 0 && tc_grv.h_env == 0 &&
+         tc_grv.bus_lp_l == 0 && tc_grv.bus_lp_r == 0)) {
         memset(out_l, 0, TC_CTL * sizeof(int16_t));
         memset(out_r, 0, TC_CTL * sizeof(int16_t));
         return;
