@@ -6633,6 +6633,10 @@ static void cu_knob(uint32_t role, int32_t s)
             cu_op_eng_step(s);                     /* OPT + ALGORITHM: raw Synth Engine switch */
             return;
         }
+        if (role == EN_PRESET && cu_op_in(6u)) {
+            cu_op_seq_tr_step(s);                  /* OPT + PRESETS in FEEL: Live Transpose */
+            return;
+        }
         if (role >= EN_K1 && role <= EN_K4) {
             cu_op_knob(role - EN_K1, s);           /* OPT + K1..K4: deck shift action / coarse snap */
             return;
@@ -6849,8 +6853,7 @@ static void cu_knob(uint32_t role, int32_t s)
     case EN_PRESET:
         if (cs.view == V_PLAY) {
             if (cu_op_in(5u)) cu_op_scale_step(s);         /* DICE: Scale type */
-            else if (cu_op_in(6u)) cu_op_seq_tr_step(s);   /* FEEL: Live Transpose */
-            else cu_op_preset_step(s);                     /* JAM/ENV/FX/TAPE/LFO: 20 Tiny-Desk Presets */
+            else cu_op_preset_step(s);                     /* JAM/ENV/FX/TAPE/LFO/FEEL: 20 Tiny-Desk Presets */
             break;
         }
         {

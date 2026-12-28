@@ -43,7 +43,8 @@ static const char OP_ENV_NAME[4][4] AF_RES = {"ATK", "DEC", "SUS", "REL"};
 static const char OP_PUNCH_NAME[OP_P_N][6] AF_RES = {"HEAD", "BRAKE", "CRUSH", "FREEZ"};
 static const char OP_LFO_NAME[OP_L_N][6] AF_RES = {"RATE", "DEPTH", "SHAPE", "DEST"};
 static const char OP_FEEL_NAME[4][5] AF_RES = {"VOIC", "STRM", "HUMN", "GRV"};
-static const char OP_DICE_NAME[4][5] AF_RES = {"KEY", "GENR", "ROLL", "VOIC"};
+static const char OP_DICE_NAME[4][5] AF_RES = {"MODE", "KEY", "GENR", "ROLL"};
+static const char OP_KBD_NAME[4][7] = {"CHORDS", "FULL", "KEY", "PROG"};
 static const uint8_t OP_MAC_COL[OP_M_N] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_WHITE, CR_COL_GREEN};
 static const char OP_STUT_TXT[12][6] AF_RES = {"off", "1/8", "1/16", "1/32", "1/64", "PUMP", "CHOP", "HALF", "REV", "OCT+", "PHONE", "SWIRL"};
 static const char OP_LRATE_TXT[9][5] AF_RES = {"off", "8bar", "4bar", "2bar", "1bar", "1/2", "1/4", "1/8", "1/16"};
@@ -182,6 +183,7 @@ static struct {
     uint8_t seq_len;         /* 1..16 steps */
     uint8_t seq_pos;         /* current step 0..seq_len-1 */
     uint8_t seq_run;         /* 1: Endless Sequencer playing */
+    uint8_t seq_was_prog;    /* 1: PROG was already active before PLAY started Endless */
     uint8_t seq_cap;         /* 1: Endless Step-Capture REC armed */
     uint8_t seq_groove;      /* 0..5 OP-1 Endless groove */
     uint8_t seq_genre;       /* 0..7 Smart Chord-Dice genre */
@@ -202,10 +204,10 @@ static struct {
     uint8_t voicing_style;   /* 0..3 from CC 78 / OPT+K1 (CLOSE/DROP2/OPEN/SHELL) */
     uint8_t punch_held, punch_sav_stut, punch_sav_brk, punch_sav_frz;
     int16_t punch_sav_rev, punch_sav_rdec;
-    uint32_t last_lit;       /* 24-bit last/current voicing mask for JAM 2-octave keyboard */
+    uint32_t last_lit;       /* 27-bit F3..G5 last/current voicing mask for JAM keyboard */
     uint32_t focus_until;    /* active knob border highlight deadline (600 ms) */
     cr_name_t last_name;     /* persists last chord name calmly on JAM screen */
-    uint8_t last_root_k;     /* 0..23 root key on JAM 2-octave keyboard, 255 none */
+    uint8_t last_root_k;     /* 0..11 true harmonic root_pc, 0xFF none */
     int8_t lfo_last_applied; /* last ISR LFO value pushed to UI synth macros */
     uint8_t init_done;
 } cu_op;
@@ -375,6 +377,7 @@ static __attribute__((noinline)) void cu_op_init(void)
     for (k = 0; k < 4u; k++)
         cu_op.fx_p[k] = cr_res_ok ? OP_FX_DEF[0][k] : 50u;
     cu_op.focus = 4;
+    cu_op.last_root_k = 0xFFu;
     cu_op.last_perf_pos = -1;
     cu_op.rng = 0x51A7F00Du;
     /* 4 MPC-ready studio scenes: A Punch Soul, B Cosmic Phase, C Acid HalfTime, D Spring Cloud */
@@ -1071,17 +1074,25 @@ static void cu_op_prog_enter(void)
 
 static void cu_op_seq_stop(void)
 {
+    uint8_t restore;
     cu_op_init();
+    restore = (uint8_t)((cu_op.seq_run || op_rt.seq_run) && !cu_op.seq_was_prog && cs.prog_on);
     if (cu_op.seq_trig_on) {
         cu_op_seq_trig(0, 0);
         if (cr_snap.latching || cs.sticky)
             cr_post(CRE_PANIC, 0, 0, 0);
     }
     cu_op.seq_run = 0;
+    cu_op.seq_was_prog = 0;
     cu_op.seq_cap = 0;
     cu_op.seq_aud_ms = 0;
     cu_op.seq_acc_ms = 0;
     cu_op_rt_sync_seq(1);
+    if (restore) {
+        cu_prog_set(0);
+        cs.prog_off = 0;
+        cu_post_kbd();
+    }
 }
 
 static void cu_op_seq_toggle(void)
@@ -1098,6 +1109,7 @@ static void cu_op_seq_toggle(void)
             cu_op_chord_dice(0);
         if (!cu_op.seq_len)
             cu_op.seq_len = 8u;
+        cu_op.seq_was_prog = cs.prog_on ? 1u : 0u;
         cu_prog_set(1);
         cu_post_kbd();
         cu_op.seq_run = 1;
@@ -1170,17 +1182,19 @@ static void cu_op_seq_cap_oct(int up)
 static void cu_op_seq_tr_step(int32_t s)
 {
     char b[8];
+    int32_t tv;
     cu_op_init();
-    if (kn.snap) {
-        cu_op.seq_groove = (uint8_t)(((int32_t)cu_op.seq_groove + (s > 0 ? 1 : -1) + (int32_t)OP_SEQ_NGRV) % (int32_t)OP_SEQ_NGRV);
-        cu_op_rt_sync_seq(0);
-        cu_op_msg2("Groove \267 ", OP_STR(OP_SEQ_GRV, cu_op.seq_groove), CR_COL_GREEN);
-    } else {
+    if (cs.prog_on) {
         cs.prog_tr = (int8_t)cu_op_clamp((int32_t)cs.prog_tr + (s > 0 ? 1 : -1), -12, 12);
         cr_post(CRE_PROGTR, 0, 0, cs.prog_tr);
-        cu_int(b, cs.prog_tr, 1, sizeof b);
-        cu_op_msg2("Transpose \267 ", cs.prog_tr ? b : "0", CR_COL_YELLOW);
+        tv = cs.prog_tr;
+    } else {
+        cs.transpose = (int8_t)cu_op_clamp((int32_t)cs.transpose + (s > 0 ? 1 : -1), -12, 12);
+        cr_post(CRE_TRANSPOSE, 0, 0, cs.transpose);
+        tv = cs.transpose;
     }
+    cu_int(b, tv, 1, sizeof b);
+    cu_op_msg2("Transpose \267 ", tv ? b : "0", CR_COL_YELLOW);
     cu_op.hit = 160;
 }
 
@@ -1194,6 +1208,14 @@ static void cu_op_seq_tick(uint32_t dt)
         } else {
             cu_op.seq_aud_ms = (uint16_t)(cu_op.seq_aud_ms - dt);
         }
+    }
+    if (cu_op.seq_run && !op_rt.seq_run) {
+        if (!cu_op.seq_was_prog && cs.prog_on) {
+            cu_prog_set(0);
+            cs.prog_off = 0;
+            cu_post_kbd();
+        }
+        cu_op.seq_was_prog = 0;
     }
     cu_op.seq_run = op_rt.seq_run;
     if (cu_op.seq_run && op_rt.seq_pos != cu_op.seq_pos) {
@@ -1262,18 +1284,70 @@ static __attribute__((noinline)) void cu_op_scene_step(int32_t s)
     cu_op_init();
     cu_op_scene_load((uint32_t)(((int32_t)cu_op.scene + (s > 0 ? 1 : 3)) & 3));
 }
+static uint32_t cu_op_kbd_mode(void)
+{
+    return cs.prog_on ? 3u : cs.kbd_full ? 1u : cs.key_on ? 2u : 0u;
+}
+static __attribute__((noinline)) void cu_op_kbd_set(uint32_t m)
+{
+    cu_op_init();
+    m &= 3u;
+    if (m != 3u && (cu_op.seq_run || op_rt.seq_run)) {
+        cu_op.seq_was_prog = 1u;
+        cu_op_seq_stop();
+    }
+    if (m == 0u) {
+        cu_prog_set(0);
+        cs.prog_off = 0;
+        cs.kbd_full = 0;
+        cs.key_on = 0;
+        cu_fsc_enter();
+        cu_post_key();
+        cu_post_kbd();
+    } else if (m == 1u) {
+        cu_prog_set(0);
+        cs.prog_off = 0;
+        cs.kbd_full = 1;
+        cs.key_on = 0;
+        cu_fsc_enter();
+        cu_post_key();
+        cu_post_kbd();
+    } else if (m == 2u) {
+        cu_prog_set(0);
+        cs.prog_off = 0;
+        cs.kbd_full = 0;
+        cs.key_on = 1;
+        cs.key_notes = 0;
+        cr_post(CRE_KEYPLAYS, 0, 0, 0);
+        cu_fsc_enter();
+        cu_post_key();
+        cu_post_kbd();
+    } else {
+        if (!crp_nkeys(cs.prog_sel))
+            cu_op_chord_dice(0);
+        cs.prog_off = 0;
+        cu_prog_set(1);
+        cu_post_kbd();
+    }
+    cu_op.hit = 160;
+    cu_op_msg2("KBD \267 ", OP_KBD_NAME[m],
+               m == 3u ? CR_COL_ORANGE : m == 2u ? CR_COL_BLUE : m == 1u ? CR_COL_GREEN : CR_COL_WHITE);
+}
 static __attribute__((noinline)) void cu_op_tonic_step(int32_t s)
 {
     cu_op_init();
-    if (!cs.key_on) cs.key_on = 1;
-    else cs.tonic = (uint8_t)(((int32_t)cs.tonic + (s > 0 ? 1 : 11)) % 12);
+    if (cs.prog_on || cs.kbd_full || !cs.key_on)
+        cu_op_kbd_set(2u);
+    else
+        cs.tonic = (uint8_t)(((int32_t)cs.tonic + (s > 0 ? 1 : 11)) % 12);
     cu_post_key();
     cu_op.hit = 140;
 }
 static __attribute__((noinline)) void cu_op_scale_step(int32_t s)
 {
     cu_op_init();
-    if (!cs.key_on) cs.key_on = 1;
+    if (cs.prog_on || cs.kbd_full || !cs.key_on)
+        cu_op_kbd_set(2u);
     cs.scale = (uint8_t)(((int32_t)cs.scale + (s > 0 ? 1 : -1) + (int32_t)CR_SCALE_COUNT) % (int32_t)CR_SCALE_COUNT);
     cu_post_key();
     cu_op.hit = 140;
@@ -1285,9 +1359,20 @@ static void cu_op_scl_tap(void)
         cu_op_jump_world(OP_KMODE_LAB);
         return;
     }
-    cs.key_on ^= 1u;
-    cu_post_key();
-    cu_op_msg2("KEY \267 ", cs.key_on ? "ON" : "FREE", cs.key_on ? CR_COL_BLUE : CR_COL_MID);
+    if (cs.prog_on) {
+        if (cu_op.seq_run || op_rt.seq_run) {
+            cu_op.seq_was_prog = 1u;
+            cu_op_seq_stop();
+        }
+        cu_prog_set(0);
+        cs.prog_off = 0;
+        cu_post_kbd();
+        cu_op_msg2("KBD \267 ", OP_KBD_NAME[cs.kbd_full ? 1u : 0u], CR_COL_GREEN);
+    } else if (cs.kbd_full) {
+        cu_op_kbd_set(0u);
+    } else {
+        cu_op_kbd_set(cs.key_on ? 0u : 2u);
+    }
 }
 static int cu_op_home_tap(void)
 {
@@ -1400,23 +1485,27 @@ static void cu_op_knob(uint32_t knob, int32_t s)
 
     if (cs.view == V_PLAY && cu_op.kmode == OP_KMODE_LAB) {
         if (knob == 0u) {
+            if (cu_shift()) cu_op_vstyle_step(s);
+            else cu_op_kbd_set((cu_op_kbd_mode() + (s > 0 ? 1u : 3u)) & 3u);
+        } else if (knob == 1u) {
             if (cu_shift()) cu_op_scale_step(s);
             else cu_op_tonic_step(s);
-        } else if (knob == 1u) {
+        } else if (knob == 2u) {
             cu_op.seq_genre = (uint8_t)(((int32_t)cu_op.seq_genre + (s > 0 ? 1 : -1) + (int32_t)OP_NGENRES) % (int32_t)OP_NGENRES);
             cu_op_chord_dice(0);
-        } else if (knob == 2u) {
+            cu_op_kbd_set(3u);
+        } else {
             if (s > 0) {
                 if (cu_shift()) cu_op_dice();
-                else cu_op_chord_dice(0);
+                else {
+                    cu_op_chord_dice(0);
+                    cu_op_kbd_set(3u);
+                }
             } else if (cu_op.undo_ok) {
                 cu_op_dice_undo();
             } else {
                 cu_op_spark();
             }
-        } else {
-            if (cu_shift()) cr_post(CRE_VOICING, 0, 0, s);
-            else cu_op_vstyle_step(s);
         }
         cu_hot_set(CU_HOT_OP1, knob);
         return;
@@ -1962,17 +2051,19 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
 #endif
 
     s->kind = CR_K_PLAYGROUND;
-    if (ci->sounding && ci->nnotes) {
-        uint32_t base = ci->notes[0] >= 12u ? (uint32_t)(ci->notes[0] / 12u) * 12u : 36u;
+    if (ci->sounding && (ci->nheld || ci->nnotes)) {
+        uint32_t nn = ci->nheld ? ci->nheld : ci->nnotes;
+        const uint8_t *nt = ci->nheld ? ci->held : ci->notes;
         uint32_t mask = 0, i;
-        for (i = 0; i < ci->nnotes && i < CR_NOTES_MAX; i++) {
-            int32_t d = (int32_t)ci->notes[i] - (int32_t)base;
-            while (d >= 24) d -= 12;
-            while (d < 0) d += 12;
-            mask |= 1u << (uint32_t)d;
+        int32_t base = 53 + 12 * cu.octave;
+        for (i = 0; i < nn && i < CR_NOTES_MAX; i++) {
+            int32_t dk = (int32_t)nt[i] - base;
+            while (dk >= 27) dk -= 12;
+            while (dk < 0) dk += 12;
+            mask |= 1u << (uint32_t)dk;
         }
         cu_op.last_lit = mask;
-        cu_op.last_root_k = (uint8_t)(((uint32_t)ci->notes[0] - base) % 24u);
+        cu_op.last_root_k = (uint8_t)(ci->root_pc % 12u);
         cu_name(&cu_op.last_name, ci);
     }
     if (ci->sounding) cu_name(&s->name, ci);
@@ -2015,13 +2106,16 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     if (cs.prog_on) {
         char pnm[CRPG_NAME + 1];
         crp_name(cs.prog_sel, pnm);
-        cu_cpy(s->label, pnm[0] ? pnm : "PROG", sizeof s->label);
+        cu_cpy(s->label, "P:", sizeof s->label);
+        cu_cat(s->label, pnm[0] ? pnm : "PROG", sizeof s->label);
+    } else if (cs.kbd_full) {
+        cu_cpy(s->label, "FULL", sizeof s->label);
     } else if (cs.key_on) {
         cu_cpy(s->label, CU_NOTE[cs.tonic % 12u], sizeof s->label);
         cu_cat(s->label, " ", sizeof s->label);
         cu_cat(s->label, cr_scale_name(cs.scale), sizeof s->label);
     } else {
-        cu_cpy(s->label, "FREE KEY", sizeof s->label);
+        cu_cpy(s->label, "CHORDS", sizeof s->label);
     }
     /* Pack live ChoralRoot Looper 4-Track Tape telemetry (0 extra struct bytes!) */
     s->lm_ed = sn->lstate;
@@ -2059,9 +2153,11 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     s->rt_order[2] = cu_op.scene;
     s->rt_order[3] = cu_op.morph_rem;
     if (cu_op.kmode == OP_KMODE_SCULPT) {
-        s->rt_from[0] = cu_op.voicing_style;
+        uint32_t km_kbd = cu_op_kbd_mode();
+        int32_t tot_tr = cs.prog_on ? ((int32_t)cs.transpose + (int32_t)cs.prog_tr) : (int32_t)cs.transpose;
+        s->rt_from[0] = (uint8_t)((cu_op.voicing_style & 3u) | (km_kbd << 2));
         s->rt_from[1] = (uint8_t)(cu_op.fx_on ? cu_op.fx_eng : 0u);
-        s->rt_from[2] = cu_op.seq_run;
+        s->rt_from[2] = (uint8_t)cu_op_clamp(tot_tr + 64, 0, 127);
         s->rt_from[3] = ci->sounding ? 1u : 0u;
     } else if (cu_op.kmode == OP_KMODE_ENV) {
         s->rt_from[0] = cu_op.env_shape;
@@ -2099,7 +2195,7 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
     } else if (cu_op.kmode == OP_KMODE_LAB) {
         s->rt_from[0] = cu_op.seq_genre;
         s->rt_from[1] = cu_op.voicing_style;
-        s->rt_from[2] = cs.key_on;
+        s->rt_from[2] = (uint8_t)cu_op_kbd_mode();
         s->rt_from[3] = cu_op.undo_ok;
     } else {
         s->rt_from[0] = cu_op.lfo[OP_L_SHAPE];
@@ -2204,22 +2300,23 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
             }
         }
     } else if (cu_op.kmode == OP_KMODE_LAB) {
+        uint32_t km_kbd = cu_op_kbd_mode();
         for (k = 0; k < 4u; k++) {
             cr_cell_t *c = &s->cell[0][k];
             c->flags = CR_CF_ON | CR_CF_PCT;
             cu_cpy(c->label, OP_STR(OP_DICE_NAME, k), sizeof c->label);
             if (k == 0u) {
+                c->pct = (uint8_t)(km_kbd * 85u);
+                cu_cpy(c->value, OP_KBD_NAME[km_kbd], sizeof c->value);
+            } else if (k == 1u) {
                 c->pct = cs.key_on ? (uint8_t)((cs.tonic % 12u) * 23u) : 0u;
                 cu_cpy(c->value, cs.key_on ? CU_NOTE[cs.tonic % 12u] : "FREE", sizeof c->value);
-            } else if (k == 1u) {
+            } else if (k == 2u) {
                 c->pct = (uint8_t)((cu_op.seq_genre % OP_NGENRES) * 36u);
                 cu_cpy(c->value, cr_res_ok ? OP_GENRES[cu_op.seq_genre % OP_NGENRES].name : "", sizeof c->value);
-            } else if (k == 2u) {
+            } else {
                 c->pct = cu_op.spark ? 255u : 128u;
                 cu_cpy(c->value, cu_op.undo_ok ? "UNDO" : "DICE", sizeof c->value);
-            } else {
-                c->pct = (uint8_t)((cu_op.voicing_style & 3u) * 85u);
-                cu_cpy(c->value, OP_STR(OP_DRW_VST, cu_op.voicing_style & 3u), sizeof c->value);
             }
         }
     } else {

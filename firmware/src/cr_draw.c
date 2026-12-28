@@ -3767,48 +3767,72 @@ static void cr_ws_header(const cr_screen_t *s)
     cr_fill(0, 26, 240, 1, WS_LINE);
 }
 
-/* Deck 0: JAM — prominent chord name + 2-octave live voicing keyboard */
+/* Deck 0: JAM — prominent mode/transpose badge, chord name + 1:1 27-key F3..G5 live keyboard */
 static void cr_ws_jam(const cr_screen_t *s)
 {
-    uint32_t sc = s->rt_order[2] & 3u, vs = s->rt_from[0] & 3u, fx = s->rt_from[1], snd = s->rt_from[3];
-    uint32_t lit = s->lit, rk = s->wv[0], i;
-    static const uint8_t WOFF[14] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23};
-    static const uint8_t BOFF[10] = {1, 3, 6, 8, 10, 13, 15, 18, 20, 22};
-    static const uint8_t BX[10]   = {25, 40, 70, 85, 100, 130, 145, 175, 190, 205};
+    uint32_t sc = s->rt_order[2] & 3u, vs = s->rt_from[0] & 3u, kbd = (s->rt_from[0] >> 2) & 3u;
+    uint32_t fx = s->rt_from[1], snd = s->rt_from[3];
+    int32_t tr = (int32_t)s->rt_from[2] - 64;
+    uint32_t lit = s->lit, rpc = s->wv[0], i;
+    int modz = (kbd != 1u);
+    static const uint8_t WKEY[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+    static const uint8_t BKEY[11] = {1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25};
+    static const uint8_t BX[11]   = {17, 31, 45, 73, 87, 115, 129, 143, 171, 185, 213};
 
     if (cr_in_strip(30, 52)) {
+        uint16_t mb = kbd == 3u ? WS_CORAL : kbd == 2u ? WS_K1 : kbd == 1u ? WS_K4 : WS_LINE;
+        uint16_t mt = kbd == 3u ? WS_CORAL : kbd == 2u ? WS_K1 : kbd == 1u ? WS_K4 : WS_MUTED;
+        int32_t pw = tr ? 82 : 116;
         for (i = 0; i < 4u; i++) {
             uint16_t pc = i == sc ? WS_K2 : WS_LINE;
-            cr_fill(10 + (int32_t)i * 11, 39, 8, 4, pc);
+            cr_fill(8 + (int32_t)i * 9, 39, 7, 4, pc);
         }
-        if (fx) cr_odisc(62, 41, 44, WS_K2);
-        if (s->title[0]) cr_txf(72, 44, s->title, CR_TX(10, 0, CR_L), WS_MUTED, WS_BG, 92);
-        cr_ws_card(174, 33, 56, 16, 4, WS_CARD, WS_LINE);
-        cr_otxtc(202, 44, cr_op_rs(OP_DRW_VST[vs]), 9, WS_K1, WS_CARD);
+        if (fx) cr_odisc(47, 41, 40, WS_K2);
+        cr_ws_card(54, 33, pw, 16, 4, WS_CARD, mb);
+        cr_txf(60, 44, s->label[0] ? s->label : "CHORDS", CR_TX(9, 1, CR_L), mt, WS_CARD, pw - 10);
+        if (tr) {
+            char tb[6];
+            uint32_t u = (uint32_t)(tr < 0 ? -tr : tr), p = 0;
+            tb[p++] = tr < 0 ? '-' : '+';
+            if (u >= 10u) tb[p++] = (char)('0' + u / 10u);
+            tb[p++] = (char)('0' + u % 10u);
+            tb[p] = 0;
+            cr_ws_pill(139, 33, 32, 16, 4, WS_K2, WS_BG, tb, 9, 44);
+        }
+        cr_ws_card(174, 33, 58, 16, 4, WS_CARD, WS_LINE);
+        cr_otxtc(203, 44, cr_op_rs(OP_DRW_VST[vs]), 9, WS_K1, WS_CARD);
     }
 
     if (cr_in_strip(50, 118)) {
         if (s->name.root[0]) {
-            cr_name(&s->name, P8(120), P8(99), 40, 216, 4096);
-            if (!snd) cr_fill(96, 107, 48, 1, WS_LINE);
+            cr_name(&s->name, P8(120), P8(96), 40, 216, 4096);
+            if (!snd) cr_fill(96, 102, 48, 1, WS_LINE);
         } else {
-            cr_otxtc(120, 90, "PLAY CHORD", 17, WS_MUTED, WS_BG);
+            cr_otxtc(120, 88, "PLAY CHORD", 17, WS_MUTED, WS_BG);
         }
+        if (s->title[0]) cr_otxtc(120, 111, s->title, 8, WS_MUTED, WS_BG);
     }
 
-    if (cr_in_strip(114, 166)) {
-        for (i = 0; i < 14u; i++) {
-            int32_t kx = 15 + (int32_t)i * 15;
-            uint32_t semi = WOFF[i];
-            int on = (int)((lit >> semi) & 1u);
-            uint16_t kc = !on ? WS_CARD : semi == rk ? WS_K2 : WS_K1;
-            cr_ws_card(kx, 118, 14, 44, 2, kc, on ? kc : WS_LINE);
+    if (cr_in_strip(114, 168)) {
+        for (i = 0; i < 16u; i++) {
+            int32_t kx = 8 + (int32_t)i * 14;
+            uint32_t k = WKEY[i];
+            int on = (int)((lit >> k) & 1u);
+            int is_root = on && rpc < 12u && (((53u + k) % 12u) == rpc);
+            uint16_t base_c = (modz && i < 4u) ? CR_RGB(20, 22, 27) : WS_CARD;
+            uint16_t kc = !on ? base_c : is_root ? WS_K2 : WS_K1;
+            cr_ws_card(kx, 118, 13, 46, 2, kc, on ? kc : WS_LINE);
+            if (modz && i < 4u && !on)
+                cr_fill(kx + 2, 160, 9, 2, WS_LINE);
         }
-        for (i = 0; i < 10u; i++) {
-            uint32_t semi = BOFF[i];
-            int on = (int)((lit >> semi) & 1u);
-            uint16_t kc = !on ? WS_BG : semi == rk ? WS_K2 : WS_K1;
-            cr_ws_card(BX[i], 118, 9, 27, 2, kc, on ? kc : WS_LINE);
+        if (modz)
+            cr_fill(63, 118, 1, 46, WS_MUTED);
+        for (i = 0; i < 11u; i++) {
+            uint32_t k = BKEY[i];
+            int on = (int)((lit >> k) & 1u);
+            int is_root = on && rpc < 12u && (((53u + k) % 12u) == rpc);
+            uint16_t kc = !on ? WS_BG : is_root ? WS_K2 : WS_K1;
+            cr_ws_card(BX[i], 118, 9, 28, 2, kc, on ? kc : WS_LINE);
         }
     }
 }
@@ -4000,14 +4024,17 @@ static void cr_ws_lfo(const cr_screen_t *s)
     }
 }
 
-/* Deck 5: DICE — Key/Scale + Genre (TINY-D / LO-FI) + Scenes A-D */
+/* Deck 5: DICE — Keyboard Mode/Key + Genre (TINY-D / LO-FI) + Scenes A-D */
 static void cr_ws_dice(const cr_screen_t *s)
 {
-    uint32_t gnr = s->rt_from[0] & 7u, vs = s->rt_from[1] & 3u, sc = s->rt_order[2] & 3u, undo = s->rt_from[3], i;
+    uint32_t gnr = s->rt_from[0] & 7u, vs = s->rt_from[1] & 3u, kbd = s->rt_from[2] & 3u;
+    uint32_t sc = s->rt_order[2] & 3u, undo = s->rt_from[3], i;
+    uint16_t mb = kbd == 3u ? WS_CORAL : kbd == 2u ? WS_K1 : kbd == 1u ? WS_K4 : WS_LINE;
+    uint16_t mt = kbd == 3u ? WS_CORAL : kbd == 2u ? WS_K1 : kbd == 1u ? WS_K4 : WS_INK;
     if (cr_in_strip(30, 102)) {
-        cr_ws_card(8, 34, 110, 62, 6, WS_CARD, WS_LINE);
-        cr_tx(18, 50, "KEY & SCALE", CR_TX(8, 0, CR_L), WS_MUTED, WS_CARD);
-        cr_txf(18, 76, s->label[0] ? s->label : "FREE KEY", CR_TX(16, 1, CR_L), WS_K1, WS_CARD, 92);
+        cr_ws_card(8, 34, 110, 62, 6, WS_CARD, mb);
+        cr_tx(18, 50, "KEYBOARD", CR_TX(8, 0, CR_L), WS_MUTED, WS_CARD);
+        cr_txf(18, 76, s->label[0] ? s->label : "CHORDS", CR_TX(16, 1, CR_L), mt, WS_CARD, 92);
 
         cr_ws_card(122, 34, 110, 62, 6, WS_CARD, WS_LINE);
         cr_tx(132, 50, "GENRE", CR_TX(8, 0, CR_L), WS_MUTED, WS_CARD);
@@ -4020,7 +4047,7 @@ static void cr_ws_dice(const cr_screen_t *s)
             int act = (i == sc);
             cr_ws_pill(16 + (int32_t)i * 53, 110, 48, 22, 4, act ? WS_K2 : WS_BG, act ? WS_BG : WS_MUTED, lb, 12, 125);
         }
-        cr_otxtc(72, 150, undo ? "K3-: UNDO  \267  K3+: ROLL" : "K3+: ROLL  \267  K3-: SPARK", 9, undo ? WS_K2 : WS_K3, WS_CARD);
+        cr_otxtc(72, 150, undo ? "K4-: UNDO  \267  K4+: ROLL" : "K1: MODE  \267  2xSCL: EXIT", 9, undo ? WS_K2 : WS_K3, WS_CARD);
         cr_otxtc(196, 150, cr_op_rs(OP_DRW_VST[vs]), 9, WS_K4, WS_CARD);
     }
 }
