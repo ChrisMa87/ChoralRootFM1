@@ -165,6 +165,9 @@ typedef struct {
     volatile uint8_t at_curve;     /* 0=SOFT, 1=MED, 2=DEEP */
     volatile uint8_t build_bars;   /* 2 or 4 */
     volatile uint8_t loop_bars;    /* 0=AUTO, 2, 4, 8 */
+    volatile uint8_t arp_on;       /* 0/1 */
+    volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT */
+    volatile uint8_t build_held;   /* 1 while SEQ button held */
     volatile uint8_t last_knob;    /* 0..3 */
     volatile uint32_t last_knob_ms;/* active highlight timer */
     volatile uint8_t ui_dirty_cc;
@@ -172,7 +175,8 @@ typedef struct {
     volatile int16_t at_q15;       /* combined smoothed aftertouch 0..32767 */
     volatile int16_t key_at_q15;
     volatile int16_t midi_at_q15;
-    volatile int16_t build_q15;    /* 0..32767 (M3.2 active, 0 in M3.1) */
+    volatile int16_t build_q15;    /* effective 0..32767 (max of SEQ & CC25) */
+    volatile int16_t build_cc_q15; /* CC 25 riser target */
     volatile int16_t save_fade_q15;/* 32767 normal, 0 during flash erase */
     volatile uint32_t master_q12;  /* MASTER pot level 0..4096 */
     char last_chord_str[16];
@@ -181,7 +185,10 @@ typedef struct {
 static tc_state_t tc;
 
 /* Lock-free main -> audio event queue */
-enum { TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET };
+enum {
+    TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET,
+    TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE
+};
 #define TC_EV_Q 64u
 typedef struct {
     uint8_t type;
@@ -260,6 +267,15 @@ typedef struct {
 /* Forward declarations */
 static void tc_synth_midi_note(uint8_t note, uint8_t vel);
 static void tc_synth_all_off(void);
+static void tc_synth_all_off_src(uint8_t src_mask);
+static void tc_synth_note_on_src(uint8_t note, uint8_t vel, uint8_t src);
+static void tc_synth_note_off_src(uint8_t note, uint8_t src);
 static void tc_synth_key_down(uint8_t key, uint8_t vel);
 static void tc_synth_key_up(uint8_t key);
+static void tc_looper_rec_note(uint8_t note, uint8_t vel, int is_on);
+static void tc_looper_rec_tap(void);
+static void tc_looper_clear(void);
+static void tc_looper_play_tap(void);
+static void tc_arp_set_chord(const uint8_t *notes, uint8_t vel, uint8_t n);
+static void tc_arp_clear(void);
 static void tc_apply_world_defaults(uint8_t w);

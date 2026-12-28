@@ -294,75 +294,85 @@ static void tc_synth_midi_note(uint8_t note, uint8_t vel)
 static void tc_synth_key_down(uint8_t key, uint8_t vel)
 {
     int32_t root = 53 + (int32_t)key + (int32_t)tc.octave * 12;
+    uint8_t chord_n[4];
+    uint8_t n_notes = 0;
+    uint32_t i;
+    const char *qname = 0;
     if (root < 24) root = 24;
     if (root > 108) root = 108;
     if (key < 27u) tc_key_held_mask[key] = 1;
 
     if (tc.play_mode == TC_PLAY_SINGLE) {
-        tc_trigger_voice_src((uint8_t)root, vel, key, TC_SRC_LIVE, 0u, 0u);
-        tc_set_chord_label((uint8_t)root, 0);
-        return;
-    }
-    if (tc.play_mode == TC_PLAY_OCT5) {
+        chord_n[0] = (uint8_t)root;
+        n_notes = 1;
+    } else if (tc.play_mode == TC_PLAY_OCT5) {
         static const int8_t OCT5[3] = {-12, 0, 7};
-        uint32_t j;
-        for (j = 0; j < 3u; j++) {
-            int32_t mn = root + OCT5[j];
-            if (mn >= 18 && mn <= 116)
-                tc_trigger_voice_src((uint8_t)mn, vel, key, TC_SRC_LIVE, (uint16_t)(j * 220u), (uint8_t)j);
+        for (i = 0; i < 3u; i++) {
+            int32_t mn = root + OCT5[i];
+            if (mn >= 18 && mn <= 116) chord_n[n_notes++] = (uint8_t)mn;
         }
-        tc_set_chord_label((uint8_t)root, "O+5");
+        qname = "O+5";
+    } else {
+        /* TC_PLAY_CHORD: ALWAYS rooted on exact pressed key — NEVER shifts root! */
+        const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
+        uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
+        int32_t deg = -1;
+        for (i = 0; i < 7u; i++) {
+            if (sc[i] == pc_rel) { deg = (int32_t)i; break; }
+        }
+        static const int8_t V_MAJ9[4] = {0, 7, 14, 16};
+        static const int8_t V_MIN9[4] = {0, 7, 14, 15};
+        static const int8_t V_DOM9[4] = {0, 7, 10, 14};
+        static const int8_t V_MIN7[4] = {0, 7, 10, 15};
+        const int8_t *voic = tc.key_minor ? V_MIN9 : V_MAJ9;
+        qname = tc.key_minor ? "m9" : "M9";
+        if (deg >= 0) {
+            if (!tc.key_minor) {
+                if (deg == 0 || deg == 3) { voic = V_MAJ9; qname = "M9"; }
+                else if (deg == 4)        { voic = V_DOM9; qname = "9"; }
+                else if (deg == 6)        { voic = V_MIN7; qname = "m7b5"; }
+                else                      { voic = V_MIN9; qname = "m9"; }
+            } else {
+                if (deg == 0 || deg == 3 || deg == 4) { voic = V_MIN9; qname = "m9"; }
+                else if (deg == 1)                    { voic = V_MIN7; qname = "m7"; }
+                else                                  { voic = V_MAJ9; qname = "M9"; }
+            }
+        }
+        for (i = 0; i < 4u; i++) {
+            int32_t mn = root + voic[i];
+            if (mn >= 18 && mn <= 116) chord_n[n_notes++] = (uint8_t)mn;
+        }
+    }
+
+    tc_set_chord_label((uint8_t)root, qname);
+    if (tc.arp_on && n_notes) {
+        tc_arp_set_chord(chord_n, vel, n_notes);
         return;
     }
 
-    /* TC_PLAY_CHORD: ALWAYS rooted on exact pressed key — NEVER shifts root! */
-    const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
-    uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
-    int32_t deg = -1;
-    uint32_t i;
-    for (i = 0; i < 7u; i++) {
-        if (sc[i] == pc_rel) { deg = (int32_t)i; break; }
-    }
-    static const int8_t V_MAJ9[4] = {0, 7, 14, 16};
-    static const int8_t V_MIN9[4] = {0, 7, 14, 15};
-    static const int8_t V_DOM9[4] = {0, 7, 10, 14};
-    static const int8_t V_MIN7[4] = {0, 7, 10, 15};
-    const int8_t *voic = tc.key_minor ? V_MIN9 : V_MAJ9;
-    const char *qname = tc.key_minor ? "m9" : "M9";
-    if (deg >= 0) {
-        if (!tc.key_minor) {
-            if (deg == 0 || deg == 3) { voic = V_MAJ9; qname = "M9"; }
-            else if (deg == 4)        { voic = V_DOM9; qname = "9"; }
-            else if (deg == 6)        { voic = V_MIN7; qname = "m7b5"; }
-            else                      { voic = V_MIN9; qname = "m9"; }
-        } else {
-            if (deg == 0 || deg == 3 || deg == 4) { voic = V_MIN9; qname = "m9"; }
-            else if (deg == 1)                    { voic = V_MIN7; qname = "m7"; }
-            else                                  { voic = V_MAJ9; qname = "M9"; }
-        }
-    }
     static const uint16_t STRUM[4] = {0, 320, 680, 1100};
-    for (i = 0; i < 4u; i++) {
-        int32_t mn = root + voic[i];
-        if (mn >= 18 && mn <= 116) {
-            uint8_t vv = (uint8_t)(i == 0u ? vel : (vel * 220u) >> 8);
-            if (vv < 18u) vv = 18u;
-            tc_trigger_voice_src((uint8_t)mn, vv, key, TC_SRC_LIVE, STRUM[i], (uint8_t)i);
-        }
+    for (i = 0; i < n_notes; i++) {
+        uint8_t vv = (uint8_t)(i == 0u ? vel : (vel * 220u) >> 8);
+        if (vv < 18u) vv = 18u;
+        uint16_t ds = (n_notes == 1u) ? 0u : STRUM[i & 3u];
+        tc_trigger_voice_src(chord_n[i], vv, key, TC_SRC_LIVE, ds, (uint8_t)i);
+        tc_looper_rec_note(chord_n[i], vv, 1);
     }
-    tc_set_chord_label((uint8_t)root, qname);
 }
 
 static void tc_synth_key_up(uint8_t key)
 {
-    uint32_t i;
+    uint32_t i, any = 0;
     if (key < 27u) tc_key_held_mask[key] = 0;
     for (i = 0; i < TC_NVOICE; i++) {
         if (tc_v[i].active && tc_v[i].owner_key == key) {
             tc_v[i].gate = 0;
             tc_v[i].stage = 3u;
+            tc_looper_rec_note(tc_v[i].note, 0, 0);
         }
     }
+    for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { any = 1; break; }
+    if (!any) tc_arp_clear();
 }
 
 static void tc_synth_drain_events(void)
@@ -373,12 +383,21 @@ static void tc_synth_drain_events(void)
         ev = tc_ev_q[tc_ev_r & (TC_EV_Q - 1u)];
         RING_PUBLISH();
         tc_ev_r++;
-        if (ev.type == TC_EV_KEY_ON)
-            tc_synth_key_down(ev.key, ev.vel);
-        else if (ev.type == TC_EV_KEY_OFF)
-            tc_synth_key_up(ev.key);
-        else if (ev.type == TC_EV_PANIC || ev.type == TC_EV_WORLD_RESET)
-            tc_synth_all_off();
+        switch (ev.type) {
+        case TC_EV_KEY_ON:        tc_synth_key_down(ev.key, ev.vel); break;
+        case TC_EV_KEY_OFF:       tc_synth_key_up(ev.key); break;
+        case TC_EV_PANIC:
+        case TC_EV_WORLD_RESET:   tc_arp_clear(); tc_synth_all_off_src((1u << TC_SRC_LIVE) | (1u << TC_SRC_ARP) | (1u << TC_SRC_MIDI)); break;
+        case TC_EV_LOOP_REC_TAP:  tc_looper_rec_tap(); break;
+        case TC_EV_LOOP_CLEAR:    tc_looper_clear(); break;
+        case TC_EV_LOOP_PLAY_TAP: tc_looper_play_tap(); break;
+        case TC_EV_ARP_TOGGLE:
+            tc.arp_on ^= 1u;
+            if (!tc.arp_on) tc_arp_clear();
+            tc.ui_dirty_cc = 1;
+            break;
+        default: break;
+        }
     }
 }
 

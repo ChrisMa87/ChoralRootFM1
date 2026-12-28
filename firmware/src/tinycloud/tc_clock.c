@@ -21,6 +21,12 @@ typedef struct {
     uint8_t  last_sub8;
     uint8_t  last_sub16;
     uint8_t  last_sub8d;
+    uint8_t  q96;             /* 0..95 tick within quarter note */
+    uint8_t  last_q96;
+    uint8_t  tick96_step;     /* 96-PPQN ticks elapsed this block */
+    uint8_t  beat_in_bar;     /* 0..3 */
+    uint8_t  bar_start;       /* 1 on beat 1 edge */
+    uint32_t running_tick96;  /* monotonic 96-PPQN counter */
     uint16_t bpm_x10;         /* instant BPM x 10 (e.g. 925 = 92.5 BPM) */
     uint16_t bpm_display;     /* integer BPM with hysteresis for flicker-free UI */
     uint8_t  cc_prev_sw[4];   /* edge-guard state for CC 21..24 */
@@ -155,10 +161,21 @@ static void tc_clock_step_block(uint32_t n)
 
     tc_clk.beat_pulse = 0;
     tc_clk.subdiv_trig = 0;
+    tc_clk.bar_start = 0;
     if (tc_clk.phase_q16 < prev_ph) {
         tc_clk.beat_pulse = 1;
         tc_clk.subdiv_trig |= 1u; /* 1/4 */
         tc_clk.beat_led_cnt = 140u; /* ~100 ms pulse */
+        tc_clk.beat_in_bar = (uint8_t)((tc_clk.beat_in_bar + 1u) & 3u);
+        if (tc_clk.beat_in_bar == 0u) tc_clk.bar_start = 1;
+    }
+    tc_clk.q96 = (uint8_t)((tc_clk.phase_q16 * 96u) >> 16);
+    {
+        int32_t dq = (int32_t)tc_clk.q96 - (int32_t)tc_clk.last_q96;
+        if (dq < 0) dq += 96;
+        tc_clk.tick96_step = (uint8_t)(dq > 4 ? 4 : dq);
+        tc_clk.last_q96 = tc_clk.q96;
+        tc_clk.running_tick96 += tc_clk.tick96_step;
     }
     if (tc_clk.beat_led_cnt)
         tc_clk.beat_led_cnt--;
@@ -265,6 +282,10 @@ static void tc_midi_drain_isr(void)
                 tc_clk.phase_q16 = 0;
                 tc_clk.phase_rem = 0;
                 tc_clk.tick24 = 0;
+                tc_clk.q96 = 0;
+                tc_clk.last_q96 = 0;
+                tc_clk.beat_in_bar = 0;
+                tc_clk.bar_start = 1;
                 tc_clk.playing = 1;
                 tc_clk.beat_pulse = 1;
                 tc_clk.beat_led_cnt = 140u;

@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.1"
+#define FELUCCA_VERSION "TinyOS 3.2"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,10 +77,12 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 3.1 ----- */
+/* ----------------------------------------------------- TinyOS 3.2 ----- */
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
 #include "tinycloud/tc_synth.c"
+#include "tinycloud/tc_looper.c"
+#include "tinycloud/tc_arp.c"
 #include "tinycloud/tc_cloud.c"
 
 /* --------------------------------------------------- Audio DMA & ISR --- */
@@ -92,6 +94,8 @@ static int16_t scope_buf[SCOPE_N];
 static uint32_t scope_w;
 static uint32_t st_holes;
 static int32_t tc_lim_gain_q15 = 32767;
+static int32_t tc_build_seq_q15;
+static int32_t tc_hpf_lp_l, tc_hpf_lp_r;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -118,6 +122,24 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_synth_drain_events();
     tc_clock_step_block(n);
 
+    /* One-Finger Build-Up Riser (SEQ hold over 2/4 bars; 16 ms click-free drop!) */
+    if (tc.build_held) {
+        uint32_t bsamples = tc_clk.beat_samples * 4u * (uint32_t)(tc.build_bars == 4u ? 4u : 2u);
+        uint32_t step = (bsamples > 32u) ? ((n * 32767u) / bsamples) : 128u;
+        if (step < 1u) step = 1u;
+        tc_build_seq_q15 += (int32_t)step;
+        if (tc_build_seq_q15 > 32767) tc_build_seq_q15 = 32767;
+    } else if (tc_build_seq_q15 > 0) {
+        /* 16 ms snap back to full bass on the Drop (~700 samples -> ~1500/block) */
+        tc_build_seq_q15 -= 1500;
+        if (tc_build_seq_q15 < 0) tc_build_seq_q15 = 0;
+    }
+    tc.build_q15 = (int16_t)(tc_build_seq_q15 > tc.build_cc_q15 ? tc_build_seq_q15 : tc.build_cc_q15);
+
+    /* 96-PPQN Arp & Looper (isolated voices!) */
+    tc_arp_tick();
+    tc_looper_tick();
+
     /* Core 1 snapshot */
     tc_c1_job.world       = tc.world;
     tc_c1_job.color       = tc.color;
@@ -131,7 +153,7 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_c1_job.tape_stop   = tc.tape_stop;
     tc_c1_job.subdiv_trig = tc_clk.subdiv_trig;
     tc_c1_job.ext_playing = tc_clk.playing;
-    tc_c1_job.at_q15      = tc.at_q15;
+    tc_c1_job.at_q15      = tc.at_q15 > tc_lp.loop_at_q15 ? tc.at_q15 : tc_lp.loop_at_q15;
     tc_c1_job.build_q15   = tc.build_q15;
     tc_c1_job.phase_q16   = tc_clk.phase_q16;
     tc_c1_job.beat_samples = tc_clk.beat_samples;
@@ -145,9 +167,11 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     if (c1_posted) (void)cr_c1_wait();
     else           tc_cloud_job(0);
 
-    /* Master mix + MPC Beat-Pump + Q15 Soft-Limiter + Save Fade + MASTER pot */
-    int32_t wet_amt = (int32_t)tc.cloud * 235;
+    /* Master mix + Build-Up HPF (~30 Hz -> ~1.8 kHz) + Pump + Limiter + Save Fade */
+    int32_t wet_amt = (int32_t)tc.cloud * 235 + (tc.build_q15 >> 2);
+    if (wet_amt > 31500) wet_amt = 31500;
     int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 105);
+    int32_t hp_k = 140 + ((tc.build_q15 * 7400) >> 15); /* ~30 Hz .. ~1.8 kHz */
     int32_t pump_g  = (int32_t)tc_pump_gain_q15;
     int32_t mst_g   = (int32_t)tc.master_q12;
     int32_t sf_g    = (int32_t)tc.save_fade_q15;
@@ -157,6 +181,16 @@ static void tc_audio_block(int32_t *out, uint32_t n)
         int32_t mr = ((int32_t)tc_dry_cur[1][i] * dry_amt + (int32_t)tc_wet_out[1][i] * wet_amt) >> 15;
         tc_dry_prev[0][i] = tc_dry_cur[0][i];
         tc_dry_prev[1][i] = tc_dry_cur[1][i];
+
+        if (tc.build_q15 > 128) {
+            tc_hpf_lp_l += ((ml - tc_hpf_lp_l) * hp_k) >> 15;
+            tc_hpf_lp_r += ((mr - tc_hpf_lp_r) * hp_k) >> 15;
+            ml -= tc_hpf_lp_l;
+            mr -= tc_hpf_lp_r;
+        } else {
+            tc_hpf_lp_l -= tc_hpf_lp_l >> 6;
+            tc_hpf_lp_r -= tc_hpf_lp_r >> 6;
+        }
 
         ml = (ml * pump_g) >> 15;
         mr = (mr * pump_g) >> 15;
@@ -360,7 +394,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "3.1", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "3.2", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();
@@ -406,6 +440,8 @@ static void fm1_main(void)
 
     CR_STAGE(BS_SOUNDS);
     tc_synth_init();
+    tc_looper_init();
+    tc_arp_init();
     tc_cloud_init();
     tc_settings_load();
     tc_clock_init();

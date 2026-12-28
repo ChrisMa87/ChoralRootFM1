@@ -12,6 +12,12 @@ static struct {
     uint8_t  glo_hold;
     uint32_t save_t0;
     uint8_t  save_done;
+    uint32_t rec_t0;
+    uint8_t  rec_hold_done;
+    uint32_t play_t0;
+    uint8_t  play_hold_done;
+    uint32_t arp_t0;
+    uint8_t  arp_hold_done;
     uint32_t last_at_ms;
     uint32_t last_draw_ms;
     uint32_t toast_until;
@@ -162,6 +168,50 @@ static void tc_ui_input(void)
         tc_ui.save_done = 0;
     }
 
+    /* Hold REC (~400 ms) clears loop cleanly */
+    if (cur_btns & (1u << panel.btn[B_REC])) {
+        if (!tc_ui.rec_t0) { tc_ui.rec_t0 = fm1_ms | 1u; tc_ui.rec_hold_done = 0; }
+        if (!tc_ui.rec_hold_done && fm1_ms - tc_ui.rec_t0 >= 400u) {
+            tc_ui.rec_hold_done = 1;
+            tc_ev_push(TC_EV_LOOP_CLEAR, 0, 0);
+            tc_toast("LOOP CLEARED");
+        }
+    } else {
+        tc_ui.rec_t0 = 0;
+        tc_ui.rec_hold_done = 0;
+    }
+
+    /* Hold PLAY (~400 ms) cycles loop length AUTO / 2B / 4B / 8B */
+    if (cur_btns & (1u << panel.btn[B_PLAY])) {
+        if (!tc_ui.play_t0) { tc_ui.play_t0 = fm1_ms | 1u; tc_ui.play_hold_done = 0; }
+        if (!tc_ui.play_hold_done && fm1_ms - tc_ui.play_t0 >= 400u) {
+            static const uint8_t LB[4] = {0, 2, 4, 8};
+            uint32_t idx = 0, i;
+            tc_ui.play_hold_done = 1;
+            for (i = 0; i < 4u; i++) if (LB[i] == tc.loop_bars) idx = i;
+            tc.loop_bars = LB[(idx + 1u) & 3u];
+            if (tc.loop_bars == 0u) tc_toast("LOOP AUTO");
+            else { char lb[16]; str_cpy(lb, "LOOP ", sizeof lb); char nb[4]; fmt_int(nb, tc.loop_bars); tc_cat_str(lb, sizeof lb, nb); tc_cat_str(lb, sizeof lb, " BARS"); tc_toast(lb); }
+        }
+    } else {
+        tc_ui.play_t0 = 0;
+        tc_ui.play_hold_done = 0;
+    }
+
+    /* Hold ARP (~400 ms) cycles ARP pattern ROLL / BROKEN / PULSE / DRIFT */
+    if (cur_btns & (1u << panel.btn[B_ARP])) {
+        if (!tc_ui.arp_t0) { tc_ui.arp_t0 = fm1_ms | 1u; tc_ui.arp_hold_done = 0; }
+        if (!tc_ui.arp_hold_done && fm1_ms - tc_ui.arp_t0 >= 400u) {
+            tc_ui.arp_hold_done = 1;
+            tc.arp_mode = (uint8_t)((tc.arp_mode + 1u) & 3u);
+            char ab[18]; str_cpy(ab, "ARP ", sizeof ab); tc_cat_str(ab, sizeof ab, TC_ARP_NAMES[tc.arp_mode]);
+            tc_toast(ab);
+        }
+    } else {
+        tc_ui.arp_t0 = 0;
+        tc_ui.arp_hold_done = 0;
+    }
+
     /* Physical FM-1 buttons */
     for (b = 0; b < NB; b++) {
         uint32_t mask = 1u << panel.btn[b];
@@ -170,6 +220,9 @@ static void tc_ui_input(void)
             case B_FX:   tc.freeze  ^= 1u; tc_ui.dirty = 1; break;
             case B_SCL:  tc.reverse ^= 1u; tc_ui.dirty = 1; break;
             case B_ENV:  tc.shimmer ^= 1u; tc_ui.dirty = 1; break;
+            case B_ARP:  tc_ev_push(TC_EV_ARP_TOGGLE, 0, 0); tc_ui.dirty = 1; break;
+            case B_REC:  tc_ev_push(TC_EV_LOOP_REC_TAP, 0, 0); tc_ui.dirty = 1; break;
+            case B_PLAY: tc_ev_push(TC_EV_LOOP_PLAY_TAP, 0, 0); tc_ui.dirty = 1; break;
             case B_EDIT:
                 tc.view = (tc.view == TC_VIEW_EDIT) ? TC_VIEW_JAM : TC_VIEW_EDIT;
                 tc_ui.dirty = 1;
@@ -181,6 +234,8 @@ static void tc_ui_input(void)
                 if (tc.octave < 2) { tc.octave++; tc_ui.dirty = 1; }
                 break;
             case B_HOME:
+                tc.build_held = 0;
+                tc.build_cc_q15 = 0;
                 if (tc.view != TC_VIEW_JAM) {
                     tc.view = TC_VIEW_JAM;
                     tc_ui.dirty = 1;
@@ -195,6 +250,7 @@ static void tc_ui_input(void)
         }
     }
     tc.tape_stop = (cur_btns & (1u << panel.btn[B_LFO])) != 0u;
+    tc.build_held = (cur_btns & (1u << panel.btn[B_SEQ])) != 0u;
 
     /* Encoders */
     int32_t e_pre = panel_enc(EN_PRESET);
@@ -249,19 +305,30 @@ static void tc_ui_input(void)
             tc_apply_world_defaults((uint8_t)w);
         }
         if (e_alg) {
-            int32_t m = (int32_t)tc.play_mode + e_alg;
-            while (m < 0) m += (int32_t)TC_PLAY_COUNT;
-            while (m >= (int32_t)TC_PLAY_COUNT) m -= (int32_t)TC_PLAY_COUNT;
-            tc.play_mode = (uint8_t)m;
-            tc_ui.dirty = 1;
+            if (cur_btns & (1u << panel.btn[B_ARP])) {
+                tc.arp_mode = (uint8_t)(((int32_t)tc.arp_mode + e_alg + 4) & 3);
+                char ab[18]; str_cpy(ab, "ARP ", sizeof ab); tc_cat_str(ab, sizeof ab, TC_ARP_NAMES[tc.arp_mode]);
+                tc_toast(ab);
+            } else {
+                int32_t m = (int32_t)tc.play_mode + e_alg;
+                while (m < 0) m += (int32_t)TC_PLAY_COUNT;
+                while (m >= (int32_t)TC_PLAY_COUNT) m -= (int32_t)TC_PLAY_COUNT;
+                tc.play_mode = (uint8_t)m;
+                tc_ui.dirty = 1;
+            }
         }
         if (e_sel) {
-            int32_t ks = (int32_t)tc.key_root + ((int32_t)tc.key_minor * 12) + e_sel;
-            while (ks < 0) ks += 24;
-            while (ks >= 24) ks -= 24;
-            tc.key_root = (uint8_t)(ks % 12);
-            tc.key_minor = (uint8_t)(ks >= 12 ? 1 : 0);
-            tc_ui.dirty = 1;
+            if (tc.build_held) {
+                tc.build_bars = (tc.build_bars == 2u) ? 4u : 2u;
+                tc_ui.dirty = 1;
+            } else {
+                int32_t ks = (int32_t)tc.key_root + ((int32_t)tc.key_minor * 12) + e_sel;
+                while (ks < 0) ks += 24;
+                while (ks >= 24) ks -= 24;
+                tc.key_root = (uint8_t)(ks % 12);
+                tc.key_minor = (uint8_t)(ks >= 12 ? 1 : 0);
+                tc_ui.dirty = 1;
+            }
         }
         if (tc.view == TC_VIEW_EDIT) {
             if (e_k1) { tc.layer  = (uint8_t)tc_clamp_u7((int32_t)tc.layer  + e_k1 * 4); tc.last_knob = 0; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1; }
@@ -342,8 +409,12 @@ static void tc_ui_leds(void)
     TC_BTN_LED(B_SCL,   tc.reverse, 1);
     TC_BTN_LED(B_ENV,   tc.shimmer, 1);
     TC_BTN_LED(B_LFO,   tc.tape_stop, 1);
+    TC_BTN_LED(B_ARP,   tc.arp_on, 1);
+    TC_BTN_LED(B_SEQ,   tc.build_held || tc.build_q15 > 512, 1);
+    TC_BTN_LED(B_REC,   tc_lp.state == TC_LP_REC || tc_lp.state == TC_LP_OVERDUB || tc_lp.state == TC_LP_ARM_REC, tc_lp.state != TC_LP_EMPTY);
     TC_BTN_LED(B_EDIT,  tc.view == TC_VIEW_EDIT, 1);
-    TC_BTN_LED(B_PLAY,  tc_clk.beat_led_cnt > 80u, 0);
+    TC_BTN_LED(B_PLAY,  tc_clk.beat_led_cnt > 80u && (tc_lp.state == TC_LP_PLAY || tc_lp.state == TC_LP_OVERDUB || tc_clk.beat_in_bar == 0u),
+                        tc_lp.state == TC_LP_PLAY || tc_lp.state == TC_LP_OVERDUB);
     TC_BTN_LED(B_OCTDN, tc.octave < 0, 1);
     TC_BTN_LED(B_OCTUP, tc.octave > 0, 1);
     TC_BTN_LED(B_HOME,  (fm1_in.buttons & (1u << panel.btn[B_HOME])) != 0, 1);
@@ -420,8 +491,22 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
         cv_rrect(gx - sz / 2, gy - sz / 2, sz, sz, sz / 2, gc, TC_COL_BG);
     }
 
-    /* Crisp chord name & mode subtitle centered on the Aura */
-    if (tc_ui.toast_until && (int32_t)(tc_ui.toast_until - fm1_ms) > 0) {
+    /* Crisp chord name & mode subtitle centered on the Aura (or Vermilion Build-Up arc!) */
+    if (tc.build_q15 > 512) {
+        int32_t bar_y = 66 - strip_y;
+        int32_t bw = ((int32_t)tc.build_q15 * 176) >> 15;
+        if (bar_y > -28 && bar_y < 68) {
+            cv_rrect(28, bar_y - 2, 184, 30, 8, TC_COL_CARD, TC_COL_BG);
+            cv_frame(28, bar_y - 2, 184, 30, TC_COL_VERM);
+            cv_rect(32, bar_y + 20, bw > 176 ? 176 : bw, 4, TC_COL_VERM);
+            char bb[22];
+            str_cpy(bb, "BUILD ", sizeof bb);
+            char t1[4]; fmt_int(t1, 1 + (((int32_t)tc.build_q15 * (int32_t)tc.build_bars) >> 15));
+            tc_cat_str(bb, sizeof bb, t1);
+            tc_cat_str(bb, sizeof bb, " > DROP");
+            cv_text_c(120, bar_y + 4, &AF_S, bb, TC_COL_VERM, TC_COL_CARD);
+        }
+    } else if (tc_ui.toast_until && (int32_t)(tc_ui.toast_until - fm1_ms) > 0) {
         int32_t ty = 64 - strip_y;
         if (ty > -30 && ty < 68) {
             cv_rrect(28, ty, 184, 28, 8, TC_COL_INK, TC_COL_BG);
@@ -433,11 +518,15 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
             cv_text_c(120, ty, &AF_L, tc.last_chord_str, TC_COL_INK, TC_COL_BG);
         int32_t sy = 96 - strip_y;
         if (sy > -20 && sy < 68) {
-            char sub[28];
+            char sub[32];
             str_cpy(sub, TC_PLAY_NAMES[tc.play_mode % TC_PLAY_COUNT], sizeof sub);
             tc_cat_str(sub, sizeof sub, " / ");
             tc_cat_str(sub, sizeof sub, TC_NOTE_NAMES[tc.key_root % 12u]);
-            tc_cat_str(sub, sizeof sub, tc.key_minor ? " MIN" : " MAJ");
+            tc_cat_str(sub, sizeof sub, tc.key_minor ? "m" : "M");
+            if (tc.arp_on) {
+                tc_cat_str(sub, sizeof sub, " / ");
+                tc_cat_str(sub, sizeof sub, TC_ARP_NAMES[tc.arp_mode & 3u]);
+            }
             if (tc.octave != 0) {
                 char ob[6];
                 tc_cat_str(sub, sizeof sub, tc.octave > 0 ? " +" : " ");
@@ -541,6 +630,24 @@ static void tc_ui_draw(void)
     b[2] = 0;
     tc_cat_str(b, sizeof b, w->name);
     cv_text_on(18, 6, &AF_S, b, TC_COL_INK, TC_COL_BG);
+
+    /* Compact Looper pill when active */
+    if (tc_lp.state != TC_LP_EMPTY) {
+        char lp[12];
+        uint16_t lp_bg = TC_COL_CARD, lp_fg = TC_COL_INK;
+        if (tc_lp.state == TC_LP_REC) { str_cpy(lp, "R ", sizeof lp); lp_bg = TC_COL_VERM; lp_fg = TC_COL_CREAM; }
+        else if (tc_lp.state == TC_LP_OVERDUB) { str_cpy(lp, "O ", sizeof lp); lp_bg = TC_COL_K2; lp_fg = TC_COL_CREAM; }
+        else if (tc_lp.state == TC_LP_ARM_REC) { str_cpy(lp, "ARM", sizeof lp); lp_bg = TC_COL_GOLD; lp_fg = TC_COL_CREAM; }
+        else { str_cpy(lp, "L ", sizeof lp); }
+        if (tc_lp.state != TC_LP_ARM_REC) {
+            char t1[4];
+            fmt_int(t1, tc_lp.cur_bar); tc_cat_str(lp, sizeof lp, t1);
+            tc_cat_str(lp, sizeof lp, "/");
+            fmt_int(t1, tc_lp.bars ? tc_lp.bars : (tc.loop_bars ? tc.loop_bars : 4)); tc_cat_str(lp, sizeof lp, t1);
+        }
+        cv_rrect(118, 4, 40, 18, 6, lp_bg, TC_COL_BG);
+        cv_text_c(138, 7, &AF_S, lp, lp_fg, lp_bg);
+    }
 
     uint16_t sp_bg = tc_clk.ext_locked ? TC_COL_EMER : TC_COL_CARD;
     uint16_t sp_fg = tc_clk.ext_locked ? TC_COL_CREAM : TC_COL_INK;
