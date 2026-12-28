@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.5.1"
+#define FELUCCA_VERSION "TinyOS 4.0"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,7 +77,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 3.5 ----- */
+/* ----------------------------------------------------- TinyOS 4.0 ----- */
 #include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
@@ -427,7 +427,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "3.5.1", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "4.0", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();

@@ -168,6 +168,7 @@ static void tc_settings_load(void)
         tc.loop_bars  = (p.loop_bars == 2u || p.loop_bars == 4u || p.loop_bars == 8u) ? p.loop_bars : 0u;
         tc.scene_idx  = p.scene_idx < 4u ? p.scene_idx : 0u;
         tc.led_guide  = p.led_guide & 1u;
+        tc.loop_multi = p.loop_multi & 1u;
         tc.dust = tc.dust_tgt = p.dust <= 127u ? p.dust : 48u;
         tc.dust_q8 = (uint16_t)tc.dust << 8;
         for (i = 0; i < 4u; i++) {
@@ -192,6 +193,7 @@ static void tc_settings_load(void)
     tc.loop_bars = 0;
     tc.scene_idx = 0;
     tc.led_guide = 1;
+    tc.loop_multi = 1;
     tc.dust = tc.dust_tgt = 48;
     tc.dust_q8 = (uint16_t)(48u << 8);
     tc_apply_world_defaults(0);
@@ -218,6 +220,7 @@ static void tc_settings_save(void)
     p.at_curve = tc.at_curve; p.build_bars = tc.build_bars; p.loop_bars = tc.loop_bars;
     p.scene_idx = tc.scene_idx;
     p.led_guide = tc.led_guide & 1u;
+    p.loop_multi = tc.loop_multi & 1u;
     p.dust = tc.dust_tgt;
     for (i = 0; i < 4u; i++) p.scenes[i] = tc_scenes[i];
     /* Click-free fade out around flash erase/program */
@@ -411,7 +414,15 @@ static void tc_ui_input(void)
             switch (b) {
             case B_FX:   tc.freeze  ^= 1u; tc_ui.dirty = 1; break;
             case B_SCL:  tc.reverse ^= 1u; tc_ui.dirty = 1; break;
-            case B_ENV:  tc.shimmer ^= 1u; tc_ui.dirty = 1; break;
+            case B_ENV:
+                if (tc_ui.glo_hold) {
+                    tc.loop_multi ^= 1u;
+                    tc_toast(tc.loop_multi ? "LOOP: MULTI" : "LOOP: FOLLOW");
+                } else {
+                    tc.shimmer ^= 1u;
+                }
+                tc_ui.dirty = 1;
+                break;
             case B_REC:  tc_ev_push(TC_EV_LOOP_REC_TAP, 0, 0); tc_ui.dirty = 1; break;
             case B_HOME:
                 tc.build_held = 0;
@@ -850,6 +861,7 @@ static void tc_draw_system_strip(int32_t strip_y)
     str_cpy(b, "LOOP: ", sizeof b);
     if (tc.loop_bars == 0u) tc_cat_str(b, sizeof b, "AUTO");
     else { char t[6]; fmt_int(t, tc.loop_bars); tc_cat_str(b, sizeof b, t); tc_cat_str(b, sizeof b, "B"); }
+    tc_cat_str(b, sizeof b, tc.loop_multi ? " MUL" : " FLW");
     cv_text_r(222, y0 + 66, &AF_S, b, TC_COL_INK, TC_COL_CARD);
 
     str_cpy(b, "LED GUIDE: ", sizeof b);
@@ -860,7 +872,7 @@ static void tc_draw_system_strip(int32_t strip_y)
     { char t[6]; fmt_int(t, (int32_t)((tc.dust_tgt * 100u + 63u) / 127u)); tc_cat_str(b, sizeof b, t); tc_cat_str(b, sizeof b, "%"); }
     cv_text_r(222, y0 + 82, &AF_S, b, TC_COL_INK, TC_COL_CARD);
 
-    cv_text_c(120, y0 + 102, &AF_S, "PRE LED / K1-4 BPM AT BLD LP", TC_COL_STONE, TC_COL_CARD);
+    cv_text_c(120, y0 + 102, &AF_S, "ENV MUL/FLW / PRE LED / K1-4", TC_COL_STONE, TC_COL_CARD);
 }
 
 static void tc_draw_scenes_strip(int32_t strip_y)

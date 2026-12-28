@@ -1,11 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.5 — Core 0 Boutique 5-Topology Fixed-Point Synth (8 voices)
- * Topologies:
- *   0. TOPO_STRING_KS    — Karplus-Strong plucked/felt string (8x512 in .bss, allpass tuned)
- *   1. TOPO_TINE_EP      — Boutique tine EP + velocity tube bark + stereo autopan tremolo
- *   2. TOPO_WAVETABLE    — Dual-osc morphing bandlimited wavetables (.res) + bellows/vibrato
- *   3. TOPO_ANALOG_BLEP  — 3-osc PolyBLEP saw/PWM + sub + resonant SVF + glide
- *   4. TOPO_MODAL_MALLET — 4-mode precision resonator (Handpan 1:2:3:4.2, Vibra, Mosaic)
+ * TinyOS 4.0 — Core 0 Multi-Timbral 5-Topology Fixed-Point Synth (8 voices)
+ * Each voice snapshots its own instrument & timbre at note_on:
+ *   - Preset switches let held tails decay naturally with ZERO clicks.
+ *   - Multi-Timbral Looper (LOOP TIMBRE: MULTI) plays recorded notes in their original instrument!
  * Hot 32-sample inner loop lives in .rhot.tc (RAMTEXT, ZERO XIP calls, ZERO divides). */
 
 #define TC_HOT_TC __attribute__((section(".rhot.tc"), noinline))
@@ -69,7 +66,6 @@ TC_AI int32_t tc_sin_q15(uint32_t ph32, const int16_t *tbl)
     return a + (((b - a) * (int32_t)f) >> 8);
 }
 
-/* Soft analog cubic saturation in Q15 (zero divides!) */
 TC_AI int32_t tc_softclip(int32_t x)
 {
     if (x > 32767) return 32767;
@@ -97,7 +93,6 @@ TC_AI int32_t tc_rng_step(uint32_t *st)
     return (int32_t)(r & 65535u) - 32768;
 }
 
-/* Fixed-point PolyBLEP saw oscillator (ZERO divides! dt20/inv precomputed in XIP) */
 TC_AI int32_t tc_blep_saw(uint32_t ph, uint32_t dt20, uint32_t inv)
 {
     int32_t saw = (int32_t)(ph >> 16) - 32768;
@@ -114,7 +109,7 @@ TC_AI int32_t tc_blep_saw(uint32_t ph, uint32_t dt20, uint32_t inv)
     return saw;
 }
 
-/* Voice structure (8 voices) */
+/* Voice structure with full per-voice instrument & timbre snapshot (8 voices) */
 typedef struct {
     uint8_t  active;
     uint8_t  gate;
@@ -124,51 +119,51 @@ typedef struct {
     uint8_t  vel;          /* 1..127 */
     uint8_t  stage;        /* 0=off, 1=attack, 2=sustain/decay, 3=release */
     uint8_t  v_idx;        /* 0..7 index into tc_ks_buf */
-    uint16_t delay_samp;   /* organic strum delay */
+    /* Per-voice instrument snapshot for click-free switching & multi-timbral looping */
+    uint8_t  world_id;
+    uint8_t  topo;
+    uint8_t  at_role;
+    uint8_t  groove;
+    uint8_t  v_color;
+    uint8_t  v_alive;
+    uint8_t  v_layer;
+    uint8_t  v_mallet;
+    uint8_t  v_trem;
+    uint8_t  v_wt_a;
+    uint8_t  v_wt_b;
+    uint8_t  v_sub_lvl;
+    uint16_t v_trim_q8;
+    uint16_t v_env_atk;
+    uint16_t v_env_rel;
+    uint16_t v_mode_decay[4];
+    uint16_t v_mode_gain[4];
+    uint16_t delay_samp;
     uint32_t age;
-    int32_t  env;          /* 0..32767 */
-    int32_t  tine_env;     /* fast bell decay for TOPO_TINE_EP */
+    int32_t  env;
+    int32_t  tine_env;
     uint32_t ph[3];
     uint32_t ph_sub;
     uint32_t inc;
-    uint32_t target_inc;   /* smooth portamento/glide target */
-    uint32_t dt20;         /* precomputed inc_eff >> 12 for PolyBLEP */
-    uint32_t blep_inv;     /* precomputed (1<<24)/dt20 for PolyBLEP */
+    uint32_t target_inc;
+    uint32_t dt20;
+    uint32_t blep_inv;
     uint32_t lfo_ph[3];
-    /* 4-Mode Precision Modal Resonator */
     int32_t  m_s1[4], m_s2[4];
     int32_t  m_f[4];
     uint16_t exc_cnt;
     int32_t  exc_lp;
-    /* Shared 2-pole SVF */
     int32_t  svf_lp, svf_bp;
-    /* Karplus-Strong fractional allpass string state */
     uint16_t ks_w, ks_len;
     uint8_t  ks_half, ks_tog;
     int16_t  ks_ap_a;
     int32_t  ks_ap_x, ks_ap_y, ks_lp, ks_prev;
-    int16_t  pan_l, pan_r; /* Q15 */
+    int16_t  pan_l, pan_r;
 } tc_voice_t;
 
 typedef struct {
-    int32_t  color;
-    int32_t  alive;
-    int32_t  layer;
-    int32_t  mallet;
-    int32_t  trem;
     int32_t  at_q15;
     int32_t  spd_q12;
     int32_t  groove_mod;
-    int32_t  mode_decay[4];
-    int32_t  mode_gain[4];
-    int32_t  env_atk;
-    int32_t  env_rel;
-    int32_t  sub_lvl;
-    int32_t  trim_q8;
-    uint8_t  topo;
-    uint8_t  at_role;
-    uint8_t  groove;
-    uint8_t  pad;
     uint32_t rng;
     uint16_t thump_cnt;
     int32_t  thump_amp;
@@ -176,14 +171,12 @@ typedef struct {
     int32_t  thump_lp2;
     uint32_t thump_ph;
     const int16_t *sin_tbl;
-    const int16_t *wt_a;
-    const int16_t *wt_b;
+    const int16_t (*wt_bank)[256];
     int16_t (*ks_buf)[512];
     tc_voice_t *voices;
 } tc_synth_blk_t;
 
-/* Karplus-Strong string buffers in .bss (8 x 512 x 2 = 8,192 B RAM, 0 B .pool!) */
-static int16_t tc_ks_buf[TC_NVOICE][512];
+static int16_t tc_ks_buf[TC_NVOICE][512]; /* 8,192 B in .bss, 0 B .pool */
 static tc_voice_t tc_v[TC_NVOICE];
 static uint32_t tc_voice_age;
 static uint32_t tc_last_mono_inc;
@@ -271,7 +264,6 @@ static void tc_synth_hold_toggle(void)
     }
 }
 
-/* Musical voice stealing: protects active TC_SRC_LOOP & lowest bass foundation */
 static tc_voice_t *tc_alloc_voice(uint8_t src)
 {
     uint32_t i, best = 0;
@@ -294,10 +286,13 @@ static tc_voice_t *tc_alloc_voice(uint8_t src)
     return &tc_v[best];
 }
 
-static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, uint8_t src,
-                                 uint16_t delay_samp, uint8_t slot_idx)
+static void tc_trigger_voice_world(uint8_t note, uint8_t vel, uint8_t owner_key, uint8_t src,
+                                   uint16_t delay_samp, uint8_t slot_idx,
+                                   uint8_t world_id, uint8_t c, uint8_t al,
+                                   uint8_t la, uint8_t ma, uint8_t tr)
 {
-    const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
+    uint8_t wid = (uint8_t)(world_id % TC_NWORLDS);
+    const tc_world_t *w = &TC_WORLDS[wid];
     tc_voice_t *v = tc_alloc_voice(src);
     uint32_t n = note > 120u ? 120u : (note < 12u ? 12u : note);
     uint32_t k, vi = (uint32_t)(v - tc_v);
@@ -310,20 +305,41 @@ static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, u
     v->vel = vel ? vel : 96u;
     v->stage = 1;
     v->v_idx = (uint8_t)(vi & (TC_NVOICE - 1u));
+    /* Instrument & timbre snapshot */
+    v->world_id = wid;
+    v->topo = w->topo;
+    v->at_role = w->at_role;
+    v->groove = w->groove;
+    v->v_color = c;
+    v->v_alive = al;
+    v->v_layer = la;
+    v->v_mallet = ma;
+    v->v_trem = tr;
+    v->v_wt_a = w->wt_a;
+    v->v_wt_b = w->wt_b;
+    v->v_sub_lvl = w->sub_lvl;
+    v->v_trim_q8 = w->trim_q8;
+    v->v_env_atk = w->env_atk;
+    v->v_env_rel = w->env_rel;
+    for (k = 0; k < 4u; k++) {
+        v->v_mode_decay[k] = w->mode_decay[k];
+        v->v_mode_gain[k]  = w->mode_gain[k];
+    }
+
     v->delay_samp = delay_samp;
     v->age = ++tc_voice_age;
     v->env = 0;
     v->tine_env = 32767;
 
-    /* Smooth portamento/glide in SINGLE mode for bass/lead instruments */
     v->target_inc = TC_NOTE_INC[n];
     if (w->glide > 0u && tc.play_mode == TC_PLAY_SINGLE && tc_last_mono_inc > 0u)
         v->inc = tc_last_mono_inc;
     else
         v->inc = v->target_inc;
-    tc_last_mono_inc = v->target_inc;
+    if (src != TC_SRC_LOOP)
+        tc_last_mono_inc = v->target_inc;
 
-    v->exc_cnt = (uint16_t)(160u + ((127u - tc.mallet) * 3u));
+    v->exc_cnt = (uint16_t)(160u + ((127u - ma) * 3u));
     v->exc_lp = 0;
     v->svf_lp = v->svf_bp = 0;
     v->ph[0] = slot_idx * 400000000u;
@@ -334,7 +350,6 @@ static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, u
     v->lfo_ph[1] = tc_synth_rng * 3u + 17u;
     v->lfo_ph[2] = tc_synth_rng * 7u + 91u;
 
-    /* 4 precision modal frequencies */
     uint32_t base_f = (uint32_t)TC_MODAL_F[n];
     for (k = 0; k < 4u; k++) {
         uint32_t mf = (base_f * w->mode_ratio[k]) >> 8;
@@ -345,7 +360,6 @@ static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, u
         v->m_s2[k] = 0;
     }
 
-    /* Karplus-Strong string initialization (allpass fractional tuning) */
     if (w->topo == TOPO_STRING_KS) {
         memset(tc_ks_buf[v->v_idx], 0, sizeof(tc_ks_buf[0]));
         uint32_t inc7 = v->target_inc >> 7;
@@ -356,7 +370,12 @@ static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, u
             per_q6 >>= 1;
             v->ks_half = 1;
         }
-        if (per_q6 > 288u) per_q6 -= 32u; /* compensate ~0.5 sample loop LP delay */
+        /* Exact 1-pole loop LP phase delay compensation for tight A4 = 440 Hz tuning! */
+        int32_t dk_init = 7800 + ((int32_t)ma << 6) + ((int32_t)c << 5);
+        if (dk_init > 29000) dk_init = 29000;
+        uint32_t lp_del_q6 = (uint32_t)(((32767 - dk_init) * 64) / dk_init);
+        if (v->ks_half) lp_del_q6 >>= 1;
+        if (per_q6 > lp_del_q6 + 256u) per_q6 -= lp_del_q6;
         uint32_t klen = per_q6 >> 6;
         uint32_t frac = per_q6 & 63u;
         if (frac < 16u && klen > 4u) { klen--; frac += 64u; }
@@ -377,6 +396,13 @@ static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, u
     v->pan_r = PAN_R[pi];
 }
 
+static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, uint8_t src,
+                                 uint16_t delay_samp, uint8_t slot_idx)
+{
+    tc_trigger_voice_world(note, vel, owner_key, src, delay_samp, slot_idx,
+                           tc.world, tc.color, tc.alive, tc.layer, tc.mallet, tc.trem);
+}
+
 static void tc_set_chord_label(uint8_t midi_note, const char *qual)
 {
     char tmp[16];
@@ -394,6 +420,12 @@ static void tc_set_chord_label(uint8_t midi_note, const char *qual)
     }
     tmp[k] = 0;
     str_cpy(tc.last_chord_str, tmp, sizeof tc.last_chord_str);
+}
+
+static void tc_synth_note_on_world(uint8_t note, uint8_t vel, uint8_t src, uint8_t world_id,
+                                   uint8_t c, uint8_t al, uint8_t la, uint8_t ma, uint8_t tr)
+{
+    tc_trigger_voice_world(note, vel, 0xFFu, src, 0u, (uint8_t)(note & 7u), world_id, c, al, la, ma, tr);
 }
 
 static void tc_synth_note_on_src(uint8_t note, uint8_t vel, uint8_t src)
@@ -453,7 +485,6 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         chord_n[0] = (uint8_t)root;
         n_notes = 1;
     } else if (tc.play_mode == TC_PLAY_TRIAD) {
-        /* Clean diatonic 3-note triad on exact pressed root — NO 7/9/11 extensions! */
         const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
         uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
         int32_t deg = -1;
@@ -488,7 +519,6 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         }
         qname = "O+5";
     } else {
-        /* TC_PLAY_WIDE: expressive voice-led chord with velocity extensions */
         const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
         uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
         int32_t deg = -1;
@@ -571,7 +601,7 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         return;
     }
 
-    static const uint16_t STRUM_TRIAD[3] = {0, 90, 180}; /* subtle 0 / 2 ms / 4 ms */
+    static const uint16_t STRUM_TRIAD[3] = {0, 90, 180};
     static const uint16_t STRUM_NORM[5] = {0, 260, 560, 900, 1260};
     static const uint16_t STRUM_WIDE[5] = {0, 400, 860, 1380, 1940};
     const uint16_t *strum = (tc.play_mode == TC_PLAY_TRIAD) ? STRUM_TRIAD
@@ -639,48 +669,14 @@ static void tc_synth_drain_events(void)
     }
 }
 
-/* HOT RAMTEXT 5-TOPOLOGY INNER LOOP: ZERO XIP calls, ZERO divides! */
+/* HOT RAMTEXT MULTI-TIMBRAL 5-TOPOLOGY INNER LOOP: ZERO XIP calls, ZERO divides! */
 static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL],
                                           tc_synth_blk_t *b, uint32_t *trem_ph_io)
 {
-    int32_t color = b->color;
-    int32_t alive = b->alive;
-    int32_t mallet = b->mallet;
     int32_t at = b->at_q15;
     int32_t spd = b->spd_q12;
-    int32_t topo = b->topo;
-    int32_t mix_b = (b->layer << 8) + (at >> 3);
-    if (mix_b > 32767) mix_b = 32767;
-    int32_t mix_a = 32767 - (mix_b >> 1);
-    int32_t tone = (color << 8) + (at >> 2);
-    if (tone > 32767) tone = 32767;
-    int32_t trem_depth = (b->trem << 7) + (at >> 4);
-    if (trem_depth > 28000) trem_depth = 28000;
-    int32_t bellows_g = (b->at_role == TC_AT_BELLOWS) ? (32767 + (at >> 2)) : 32767;
-    int32_t vib_amt = (b->at_role == TC_AT_VIBRATO) ? (30 + (at >> 7) + (b->trem >> 1)) : 0;
     uint32_t tph = *trem_ph_io;
-    uint32_t tinc = 480000u + (uint32_t)(b->trem * 2200);
     int32_t i, s, k;
-
-    /* Precompute modal coeffs */
-    int32_t at_sus = at >> 11;
-    int32_t d[4];
-    d[0] = b->mode_decay[0] + at_sus; if (d[0] > 32764) d[0] = 32764;
-    d[1] = b->mode_decay[1] + (mallet >> 4) + at_sus; if (d[1] > 32760) d[1] = 32760;
-    d[2] = b->mode_decay[2] + (mallet >> 3) + at_sus; if (d[2] > 32752) d[2] = 32752;
-    d[3] = b->mode_decay[3] + (mallet >> 2) + at_sus; if (d[3] > 32744) d[3] = 32744;
-    int32_t mg[4];
-    mg[0] = b->mode_gain[0];
-    mg[1] = (b->mode_gain[1] * (64 + color + mallet + (at >> 8))) >> 8;
-    mg[2] = (b->mode_gain[2] * (28 + (mallet << 1) + (at >> 7))) >> 8;
-    mg[3] = (b->mode_gain[3] * (20 + (mallet << 1) + (at >> 7))) >> 8;
-    int32_t lp_exc = 900 + (mallet << 6) + (color << 4);
-    if (lp_exc > 26000) lp_exc = 26000;
-    int32_t ks_dk = 7800 + (mallet << 6) + (color << 5) + (at >> 4);
-    if (ks_dk > 29000) ks_dk = 29000;
-    int32_t fc_base = 900 + (tone >> 2) + b->groove_mod;
-    int32_t svf_q = 22000 - (color << 5);
-    if (svf_q < 11000) svf_q = 11000;
 
     for (s = 0; s < (int32_t)TC_CTL; s++) {
         out_l[s] = 0;
@@ -690,6 +686,45 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
     for (i = 0; i < (int32_t)TC_NVOICE; i++) {
         tc_voice_t *v = &b->voices[i];
         if (!v->active) continue;
+
+        int32_t color  = v->v_color;
+        int32_t alive  = v->v_alive;
+        int32_t mallet = v->v_mallet;
+        int32_t trem   = v->v_trem;
+        int32_t topo   = v->topo;
+        int32_t mix_b  = (v->v_layer << 8) + (at >> 3);
+        if (mix_b > 32767) mix_b = 32767;
+        int32_t mix_a  = 32767 - (mix_b >> 1);
+        int32_t tone   = (color << 8) + (at >> 2);
+        if (tone > 32767) tone = 32767;
+        int32_t trem_depth = (trem << 7) + (at >> 4);
+        if (trem_depth > 28000) trem_depth = 28000;
+        int32_t bellows_g = (v->at_role == TC_AT_BELLOWS) ? (32767 + (at >> 2)) : 32767;
+        int32_t vib_amt = (v->at_role == TC_AT_VIBRATO) ? (30 + (at >> 7) + (trem >> 1)) : 0;
+        uint32_t tinc = 480000u + (uint32_t)(trem * 2200);
+
+        const int16_t *v_wta = b->wt_bank ? b->wt_bank[v->v_wt_a] : b->sin_tbl;
+        const int16_t *v_wtb = b->wt_bank ? b->wt_bank[v->v_wt_b] : b->sin_tbl;
+        const int16_t *ep_fund_tbl = (v->v_wt_a == WT_WURLI_REED) ? v_wta : b->sin_tbl;
+
+        int32_t at_sus = at >> 11;
+        int32_t d[4], mg[4];
+        d[0] = (int32_t)v->v_mode_decay[0] + at_sus; if (d[0] > 32764) d[0] = 32764;
+        d[1] = (int32_t)v->v_mode_decay[1] + (mallet >> 4) + at_sus; if (d[1] > 32760) d[1] = 32760;
+        d[2] = (int32_t)v->v_mode_decay[2] + (mallet >> 3) + at_sus; if (d[2] > 32752) d[2] = 32752;
+        d[3] = (int32_t)v->v_mode_decay[3] + (mallet >> 2) + at_sus; if (d[3] > 32744) d[3] = 32744;
+        mg[0] = (int32_t)v->v_mode_gain[0];
+        mg[1] = ((int32_t)v->v_mode_gain[1] * (64 + color + mallet + (at >> 8))) >> 8;
+        mg[2] = ((int32_t)v->v_mode_gain[2] * (28 + (mallet << 1) + (at >> 7))) >> 8;
+        mg[3] = ((int32_t)v->v_mode_gain[3] * (20 + (mallet << 1) + (at >> 7))) >> 8;
+
+        int32_t lp_exc = 900 + (mallet << 6) + (color << 4);
+        if (lp_exc > 26000) lp_exc = 26000;
+        int32_t ks_dk = 7800 + (mallet << 6) + (color << 5) + (at >> 4);
+        if (ks_dk > 29000) ks_dk = 29000;
+        int32_t fc_base = 900 + (tone >> 2) + (v->groove ? b->groove_mod : 0);
+        int32_t svf_q = 22000 - (color << 5);
+        if (svf_q < 11000) svf_q = 11000;
 
         int32_t vel_g = (int32_t)v->vel * 256;
         uint32_t inc_eff = (uint32_t)(((uint64_t)v->inc * (uint32_t)(spd > 0 ? spd : 0)) >> 12);
@@ -706,10 +741,10 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
             if (v->delay_samp) { v->delay_samp--; continue; }
 
             if (v->stage == 1u) {
-                v->env += b->env_atk;
+                v->env += (int32_t)v->v_env_atk;
                 if (v->env >= 32767) { v->env = 32767; v->stage = 2u; }
             } else if (v->stage == 3u) {
-                v->env = (v->env * b->env_rel) >> 15;
+                v->env = (v->env * (int32_t)v->v_env_rel) >> 15;
                 if (v->env < 8 && v->exc_cnt == 0u) {
                     v->active = 0; v->stage = 0; break;
                 }
@@ -746,8 +781,8 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                     int32_t ap_out = (((int32_t)v->ks_ap_a * (v->ks_lp - v->ks_ap_y)) >> 15) + v->ks_ap_x;
                     v->ks_ap_x = v->ks_lp;
                     v->ks_ap_y = tc_clamp16(ap_out);
-                    int32_t fb_g = (v->stage == 3u) ? 31600 : (32560 + (color >> 1) + (at >> 8));
-                    if (fb_g > 32720) fb_g = 32720;
+                    int32_t fb_g = (v->stage == 3u) ? 31600 : (32580 + (color >> 1) + (at >> 8));
+                    if (fb_g > 32724) fb_g = 32724;
                     kb[v->ks_w] = (int16_t)tc_clamp16(((ap_out * fb_g) >> 15) + ex_ks);
                     v->ks_w = (v->ks_w + 1u) & 511u;
                     int32_t body = (((tc_sin_q15(v->ph[0], b->sin_tbl) * v->env) >> 15) * vel_g) >> 18;
@@ -760,7 +795,7 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 v->ph[1] += inc_t1;
                 v->ph[2] += inc_t2;
                 v->tine_env = (v->tine_env * (32660 + (mallet >> 1))) >> 15;
-                int32_t f0 = tc_sin_q15(v->ph[0], b->sin_tbl);
+                int32_t f0 = tc_sin_q15(v->ph[0], ep_fund_tbl);
                 int32_t t1 = tc_sin_q15(v->ph[1], b->sin_tbl);
                 int32_t t2 = inc_t2 ? tc_sin_q15(v->ph[2], b->sin_tbl) : 0;
                 int32_t ep = f0 + ((((t1 + (t2 >> 1)) * v->tine_env) >> 15) * ep_tine_amt >> 8);
@@ -772,13 +807,13 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 v->ph[0] += inc_eff + (uint32_t)((int32_t)(inc_eff >> 14) * (da + vib));
                 v->ph[1] += inc_eff + det + (uint32_t)((int32_t)(inc_eff >> 14) * (db + vib));
                 v->ph_sub += (inc_eff >> 1);
-                int32_t wa0 = tc_sin_q15(v->ph[0], b->wt_a);
-                int32_t wb0 = tc_sin_q15(v->ph[0], b->wt_b);
-                int32_t wa1 = tc_sin_q15(v->ph[1], b->wt_a);
-                int32_t wb1 = tc_sin_q15(v->ph[1], b->wt_b);
+                int32_t wa0 = tc_sin_q15(v->ph[0], v_wta);
+                int32_t wb0 = tc_sin_q15(v->ph[0], v_wtb);
+                int32_t wa1 = tc_sin_q15(v->ph[1], v_wta);
+                int32_t wb1 = tc_sin_q15(v->ph[1], v_wtb);
                 int32_t o0 = wa0 + (((wb0 - wa0) * tone) >> 15);
                 int32_t o1 = wa1 + (((wb1 - wa1) * tone) >> 15);
-                int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * b->sub_lvl) >> 7;
+                int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * (int32_t)v->v_sub_lvl) >> 7;
                 int32_t air = ((tc_rng_step(&b->rng) >> 11) * (6 + (mallet >> 2))) >> 4;
                 int32_t raw = (o0 + (o1 >> 1) + sub + air) >> 1;
                 int32_t fc = fc_base + ((v->env * (40 + color)) >> 10);
@@ -801,11 +836,10 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 int32_t s0 = tc_blep_saw(v->ph[0], v->dt20, v->blep_inv);
                 int32_t s1 = tc_blep_saw(v->ph[1], v->dt20, v->blep_inv);
                 int32_t s2 = tc_blep_saw(v->ph[2], v->dt20, v->blep_inv);
-                /* CHAR/MALLET blends warm saw -> hollow PWM pulse */
                 uint32_t pw = 0x40000000u + ((uint32_t)mallet << 22);
                 int32_t pls = (s0 - tc_blep_saw(v->ph[0] + pw, v->dt20, v->blep_inv)) >> 1;
                 int32_t osc0 = s0 + (((pls - s0) * (mallet << 8)) >> 15);
-                int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * b->sub_lvl) >> 7;
+                int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * (int32_t)v->v_sub_lvl) >> 7;
                 int32_t raw = (osc0 + (s1 >> 1) + (s2 >> 1) + sub) >> 2;
                 int32_t fc = fc_base + ((v->env * (46 + color)) >> 10);
                 if (fc > 21000) fc = 21000;
@@ -815,11 +849,10 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 v->svf_lp += (fc * v->svf_bp) >> 15;
                 v->svf_lp = tc_clamp16(v->svf_lp);
                 v->svf_bp = tc_clamp16(v->svf_bp);
-                int32_t sat = tc_softclip((v->svf_lp * (17500 + (b->groove ? 8000 : 1800))) >> 14);
-                sig_a = ((((sat * v->env) >> 15) * vel_g) >> 16);
+                int32_t sat = tc_softclip((v->svf_lp * (17500 + (v->groove ? 8000 : 1800))) >> 14);
+                sig_a = (((sat * v->env) >> 15) * vel_g) >> 16;
                 sig_a = (sig_a * tr_g) >> 15;
             } else {
-                /* TOPO_MODAL_MALLET: 4-mode precision resonator (Handpan, Vibra, Mosaic) */
                 v->ph[0] += inc_eff;
                 int32_t ex = 0;
                 if (v->exc_cnt) {
@@ -845,18 +878,14 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 sig_a = (((ms + (body >> 1)) >> 1) * tr_g) >> 15;
             }
 
-            /* Optional warm Layer B bed blend (active across all 5 topologies!) */
             int32_t sig = sig_a;
             if (mix_b > 256) {
-                int32_t bosc = tc_sin_q15(v->ph[0], b->wt_b);
+                int32_t bosc = tc_sin_q15(v->ph[0], v_wtb);
                 int32_t sig_b = (((bosc * v->env) >> 15) * vel_g) >> 17;
                 sig = ((sig_a * mix_a) + (sig_b * mix_b)) >> 15;
             }
+            sig = (sig * (int32_t)v->v_trim_q8) >> 8;
 
-            /* Auto-gain calibration (trim_q8) + headroom for 8 simultaneous voices */
-            sig = (sig * b->trim_q8) >> 8;
-
-            /* True stereo suitcase autopan for TOPO_TINE_EP */
             int32_t pl = v->pan_l, pr = v->pan_r;
             if (topo == TOPO_TINE_EP && trem_depth > 0) {
                 int32_t pm = (tr_lfo * trem_depth) >> 16;
@@ -868,7 +897,6 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
         }
     }
 
-    /* Subtle mechanical felt/wood key-off damper thump (RAMTEXT, zero divides) */
     if (b->thump_cnt) {
         for (s = 0; s < (int32_t)TC_CTL && b->thump_cnt; s++) {
             int32_t ns = tc_rng_step(&b->rng);
@@ -885,24 +913,32 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
             b->thump_cnt--;
         }
     }
-    *trem_ph_io = tph + (tinc << 5);
+    *trem_ph_io = tph + (480000u << 5);
 }
 
 static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32_t phase_q16)
 {
-    const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
     uint32_t i;
     for (i = 0; i < TC_NVOICE; i++) {
         tc_voice_t *v = &tc_v[i];
         if (!v->active) continue;
-        if (w->glide > 0u && tc.play_mode == TC_PLAY_SINGLE && v->inc != v->target_inc) {
+        /* Live voices matching the active world track live knob changes smoothly */
+        if (v->src != TC_SRC_LOOP && v->world_id == tc.world) {
+            v->v_color  = tc.color;
+            v->v_alive  = tc.alive;
+            v->v_layer  = tc.layer;
+            v->v_mallet = tc.mallet;
+            v->v_trem   = tc.trem;
+        }
+        uint8_t gl = TC_WORLDS[v->world_id % TC_NWORLDS].glide;
+        if (gl > 0u && tc.play_mode == TC_PLAY_SINGLE && v->inc != v->target_inc) {
             int32_t diff = (int32_t)(v->target_inc - v->inc);
-            int32_t sh = 2 + (w->glide >> 5);
+            int32_t sh = 2 + (gl >> 5);
             int32_t step = diff >> sh;
             if (step == 0) v->inc = v->target_inc;
             else v->inc = (uint32_t)((int32_t)v->inc + step);
         }
-        if (w->topo == TOPO_ANALOG_BLEP) {
+        if (v->topo == TOPO_ANALOG_BLEP) {
             uint32_t dt20 = v->inc >> 12;
             if (dt20 < 1u) dt20 = 1u;
             v->dt20 = dt20;
@@ -911,25 +947,9 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     }
 
     tc_synth_blk_t blk;
-    blk.color = tc.color;
-    blk.alive = tc.alive;
-    blk.layer = tc.layer;
-    blk.mallet = tc.mallet;
-    blk.trem = tc.trem;
     blk.at_q15 = tc.at_q15;
     blk.spd_q12 = tc_tape_speed_q12;
-    blk.groove_mod = w->groove ? (int32_t)(65535u - ((phase_q16 * 2u) & 65535u)) >> 3 : 0;
-    for (i = 0; i < 4u; i++) {
-        blk.mode_decay[i] = w->mode_decay[i];
-        blk.mode_gain[i]  = w->mode_gain[i];
-    }
-    blk.env_atk = w->env_atk;
-    blk.env_rel = w->env_rel;
-    blk.sub_lvl = w->sub_lvl;
-    blk.trim_q8 = w->trim_q8;
-    blk.topo = w->topo;
-    blk.at_role = w->at_role;
-    blk.groove = w->groove;
+    blk.groove_mod = (int32_t)(65535u - ((phase_q16 * 2u) & 65535u)) >> 3;
     blk.rng = tc_synth_rng;
     blk.thump_cnt = tc_thump_cnt;
     blk.thump_amp = tc_thump_amp;
@@ -937,8 +957,7 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     blk.thump_lp2 = tc_thump_lp2;
     blk.thump_ph = tc_thump_ph;
     blk.sin_tbl = TC_SIN;
-    blk.wt_a = cr_res_ok ? TC_WT[w->wt_a % TC_NWT] : TC_SIN;
-    blk.wt_b = cr_res_ok ? TC_WT[w->wt_b % TC_NWT] : TC_SIN;
+    blk.wt_bank = cr_res_ok ? TC_WT : 0;
     blk.ks_buf = tc_ks_buf;
     blk.voices = tc_v;
 

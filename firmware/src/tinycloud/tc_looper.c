@@ -12,7 +12,7 @@ typedef struct {
     uint8_t  type;      /* TC_LEV_OFF / ON / AT */
     uint8_t  note;      /* MIDI note 0..127 */
     uint8_t  vel;       /* velocity 0..127 or AT 0..127 */
-    uint8_t  pad;
+    uint8_t  world;     /* recorded instrument id (0..19) for Multi-Timbral looping! */
 } tc_lev_t;
 
 typedef struct {
@@ -24,7 +24,11 @@ typedef struct {
     uint8_t  state;          /* TC_LP_* */
     uint8_t  bars;           /* 1, 2, 4, 8 */
     uint8_t  cur_bar;        /* 1..bars */
-    uint8_t  pad;
+    uint8_t  snap_color;     /* timbre snapshot captured at REC/OVERDUB */
+    uint8_t  snap_alive;
+    uint8_t  snap_layer;
+    uint8_t  snap_mallet;
+    uint8_t  snap_trem;
 } tc_loop_slot_t;
 
 static struct {
@@ -101,6 +105,16 @@ static void tc_looper_rec_note(uint8_t note, uint8_t vel, int is_on)
     e->type = is_on ? TC_LEV_ON : TC_LEV_OFF;
     e->note = note;
     e->vel  = vel;
+    e->world = tc.world;
+}
+
+static void tc_loop_snap_timbre(tc_loop_slot_t *s)
+{
+    s->snap_color  = tc.color;
+    s->snap_alive  = tc.alive;
+    s->snap_layer  = tc.layer;
+    s->snap_mallet = tc.mallet;
+    s->snap_trem   = tc.trem;
 }
 
 static void tc_looper_rec_tap(void)
@@ -112,6 +126,7 @@ static void tc_looper_rec_tap(void)
         s->rec_elapsed = 0;
         s->pos_tick = 0;
         s->cur_bar = 1;
+        tc_loop_snap_timbre(s);
         s->state = TC_LP_ARM_REC;
         break;
     case TC_LP_ARM_REC:
@@ -127,6 +142,7 @@ static void tc_looper_rec_tap(void)
     }
     case TC_LP_PLAY:
     case TC_LP_STOPPED:
+        tc_loop_snap_timbre(s);
         s->state = TC_LP_OVERDUB;
         break;
     case TC_LP_OVERDUB:
@@ -248,9 +264,12 @@ static void tc_looper_tick(void)
             for (i = 0; i < s->count; i++) {
                 const tc_lev_t *e = &s->ev[i];
                 if (e->tick == pt) {
-                    if (e->type == TC_LEV_ON)
-                        tc_synth_note_on_src(e->note, e->vel, TC_SRC_LOOP);
-                    else if (e->type == TC_LEV_OFF)
+                    if (e->type == TC_LEV_ON) {
+                        uint8_t pw = tc.loop_multi ? e->world : tc.world;
+                        tc_synth_note_on_world(e->note, e->vel, TC_SRC_LOOP, pw,
+                                               s->snap_color, s->snap_alive, s->snap_layer,
+                                               s->snap_mallet, s->snap_trem);
+                    } else if (e->type == TC_LEV_OFF)
                         tc_synth_note_off_src(e->note, TC_SRC_LOOP);
                     else if (e->type == TC_LEV_AT)
                         tc_lp.loop_at_q15 = (int16_t)(e->vel << 8);

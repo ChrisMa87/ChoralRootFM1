@@ -130,6 +130,11 @@ if [ "$(uname -s)" = Linux ]; then     # (the Mac runs it in Docker: tools/build
 fi
 
 ulimit -n 8192 || true          # the JieLi linker opens many files (the toolchain's README)
+if [ "${TINYCLOUD:-0}" = "1" ] && [ -f tools/tc_dsp_audit.c ]; then
+    mkdir -p build
+    gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -I firmware/src -I firmware/hal tools/tc_dsp_audit.c -lm -o build/tc_dsp_audit
+    ./build/tc_dsp_audit
+fi
 if [ "$board" = smk37 ]; then
     for m in pro elite mke; do
         PYTHON="$PY" BOARD=smk37 MODEL=$m ./build.sh --release "$v"
