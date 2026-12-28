@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.0 — Sound-World Machine (M-VAVE FM-1)
- * Radically clean single compilation unit:
- *   HAL + USB/OTA/Flash/Recovery + cr_sense + midi_uart + tinycloud/{tc_*}.
- * Zero ChoralRoot app/engine code linked! */
+ * TinyOS 3.1 — Sound-World Machine (M-VAVE FM-1)
+ * Daylight Ceramic Studio UI + 8-Voice Dual-Layer Engine + 22.05 kHz FDN Studio Hall.
+ * Flashing/OTA/Bootguard/FM-1_920 identity untouched. */
 
 #define TINYCLOUD        1
 #define FELUCCA_FLASH    1
@@ -17,13 +16,13 @@
 #define CR_CPU1          1
 #define CR_RES           1
 #define CR_RES2          1
-#define CV_ROWS          64u   /* 240x64 canvas = 30,720 B in .pool (leaves >40 KiB free!) */
+#define CV_ROWS          64u   /* 240x64 canvas = 30,720 B in .pool (leaves 24,576 B free!) */
 
 #ifndef FELUCCA_ID
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.0-cloud"
+#define FELUCCA_VERSION "TinyOS 3.1"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -35,7 +34,6 @@
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 
-/* cr_sense.c hooks into fm1_input.h */
 static void cr_sense_hook(uint32_t col, uint32_t rowbit, uint32_t v, uint32_t driven);
 static int  cr_sense_drive_hook(uint32_t col, uint32_t rowbit);
 static int  cr_sense_led_ok_hook(uint32_t col, uint32_t rowbit);
@@ -52,11 +50,9 @@ static void cr_sense_probe_hook(uint32_t col, uint32_t v, uint32_t pressed);
 #include "fm1_lcd_hw.h"
 #include "fm1_cpu1.h"
 
-/* Resource regions (outside app slot) */
 #define AF_RES  __attribute__((section(".res.font")))
 #define AF_RES2 __attribute__((section(".res2.kern")))
 
-/* System state shared with USB, OTA, Storage, Boot Guard */
 static volatile uint32_t fm1_ms;
 #define ST_NOW_MS() fm1_ms
 #include "cr_bootguard.h"
@@ -81,7 +77,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 3.0 ----- */
+/* ----------------------------------------------------- TinyOS 3.1 ----- */
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
 #include "tinycloud/tc_synth.c"
@@ -95,6 +91,7 @@ static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 static int16_t scope_buf[SCOPE_N];
 static uint32_t scope_w;
 static uint32_t st_holes;
+static int32_t tc_lim_gain_q15 = 32767;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -121,12 +118,13 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_synth_drain_events();
     tc_clock_step_block(n);
 
-    /* Prepare Core 1 snapshot for previous block's dry audio */
+    /* Core 1 snapshot */
     tc_c1_job.world       = tc.world;
     tc_c1_job.color       = tc.color;
     tc_c1_job.alive       = tc.alive;
     tc_c1_job.cloud       = tc.cloud;
     tc_c1_job.pump        = tc.pump;
+    tc_c1_job.hall        = tc.hall;
     tc_c1_job.freeze      = tc.freeze;
     tc_c1_job.reverse     = tc.reverse;
     tc_c1_job.shimmer     = tc.shimmer;
@@ -134,43 +132,53 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_c1_job.subdiv_trig = tc_clk.subdiv_trig;
     tc_c1_job.ext_playing = tc_clk.playing;
     tc_c1_job.at_q15      = tc.at_q15;
+    tc_c1_job.build_q15   = tc.build_q15;
     tc_c1_job.phase_q16   = tc_clk.phase_q16;
     tc_c1_job.beat_samples = tc_clk.beat_samples;
 
-    /* Run Core 1 granular cloud IN PARALLEL with Core 0 synth render! */
     int c1_posted = 0;
 #if CR_CPU1 && !CR_SINGLE_CORE
     if (cr_c1_check())
         c1_posted = cr_c1_run(tc_cloud_job, 0);
 #endif
     tc_synth_render(tc_dry_cur[0], tc_dry_cur[1], tc_clk.phase_q16);
-    if (c1_posted) {
-        (void)cr_c1_wait();
-    } else {
-        tc_cloud_job(0);
-    }
+    if (c1_posted) (void)cr_c1_wait();
+    else           tc_cloud_job(0);
 
-    /* Mix dry + wet cloud, apply MPC beat-pump & MASTER pot, output 24-bit I2S */
-    int32_t wet_amt = (int32_t)tc.cloud * 240; /* 0..30480 */
-    int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 110);
+    /* Master mix + MPC Beat-Pump + Q15 Soft-Limiter + Save Fade + MASTER pot */
+    int32_t wet_amt = (int32_t)tc.cloud * 235;
+    int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 105);
     int32_t pump_g  = (int32_t)tc_pump_gain_q15;
-    int32_t mst_g   = (int32_t)tc.master_q12;  /* 0..4096 */
+    int32_t mst_g   = (int32_t)tc.master_q12;
+    int32_t sf_g    = (int32_t)tc.save_fade_q15;
 
     for (i = 0; i < n; i++) {
         int32_t ml = ((int32_t)tc_dry_cur[0][i] * dry_amt + (int32_t)tc_wet_out[0][i] * wet_amt) >> 15;
         int32_t mr = ((int32_t)tc_dry_cur[1][i] * dry_amt + (int32_t)tc_wet_out[1][i] * wet_amt) >> 15;
-        /* Hand off dry buffer for next block's Core 1 cloud */
         tc_dry_prev[0][i] = tc_dry_cur[0][i];
         tc_dry_prev[1][i] = tc_dry_cur[1][i];
 
         ml = (ml * pump_g) >> 15;
         mr = (mr * pump_g) >> 15;
-        ml = tc_softclip(ml);
-        mr = tc_softclip(mr);
-        ml = (ml * mst_g) >> 12;
-        mr = (mr * mst_g) >> 12;
-        ml = tc_clamp16(ml);
-        mr = tc_clamp16(mr);
+
+        /* Peak limiter (fast attack, smooth ~60 ms release) */
+        int32_t al = ml < 0 ? -ml : ml;
+        int32_t ar = mr < 0 ? -mr : mr;
+        int32_t pk = al > ar ? al : ar;
+        if (pk > 24576) {
+            int32_t tgt = (24576 * 32767) / (pk + 1);
+            if (tgt < tc_lim_gain_q15)
+                tc_lim_gain_q15 += (tgt - tc_lim_gain_q15) >> 3;
+        } else if (tc_lim_gain_q15 < 32767) {
+            tc_lim_gain_q15 += (32767 - tc_lim_gain_q15) >> 10;
+        }
+        ml = tc_softclip((ml * tc_lim_gain_q15) >> 15);
+        mr = tc_softclip((mr * tc_lim_gain_q15) >> 15);
+
+        ml = (ml * sf_g) >> 15;
+        mr = (mr * sf_g) >> 15;
+        ml = tc_clamp16((ml * mst_g) >> 12);
+        mr = tc_clamp16((mr * mst_g) >> 12);
 
         if (i & 1u) scope_buf[scope_w++ & (SCOPE_N - 1u)] = (int16_t)ml;
         out[2u * i]      = ml << OUT_SHIFT;
@@ -324,7 +332,7 @@ static void fm1_fault(const fm1_crash_t *c)
     uint32_t t0;
     fm1_audio_stop();
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);
-    draw_text_line(0, 8, 240, CR_FONT_M, "TINYOS 3 CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
+    draw_text_line(0, 8, 240, CR_FONT_M, "TINYOS CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
     hexs(b, c->vec);  draw_text_line(10, 40, 220, CR_FONT_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
     hexs(b, c->pc);   draw_text_line(10, 60, 220, CR_FONT_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
     hexs(b, c->emu);  draw_text_line(10, 84, 220, CR_FONT_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
@@ -333,6 +341,29 @@ static void fm1_fault(const fm1_crash_t *c)
     t0 = fm1_ticks();
     while ((uint32_t)(fm1_ticks() - t0) < 4000u * 1000u * FM1_TICKS_PER_US) ;
     fm1_reboot();
+}
+
+/* ------------------------------------------------------ Boot splash --- */
+static void tc_splash(void)
+{
+    ux.bg = TC_COL_BG; ux.text = TC_COL_INK; ux.theme = TC_COL_K1; ux.gen++;
+    lcd_fill(0, 0, 240, 240, TC_COL_BG);
+    /* Calm concentric ceramic sound ring */
+    cv_begin(240, 64, TC_COL_BG);
+    tc_aura_ring(120, 46, 26, TC_COL_K1, 2);
+    tc_aura_ring(120, 46, 18, TC_COL_BDR, 1);
+    tc_aura_ring(120, 46, 8, TC_COL_K2, 1);
+    cv_blit(0, 32);
+    cv_begin(240, 64, TC_COL_BG);
+    tc_aura_ring(120, -18, 26, TC_COL_K1, 2);
+    tc_aura_ring(120, -18, 18, TC_COL_BDR, 1);
+    cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
+    cv_blit(0, 96);
+    cv_begin(240, 40, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "3.1", TC_COL_STONE, TC_COL_BG);
+    if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
+    cv_blit(0, 160);
+    lcd_sync();
 }
 
 /* ------------------------------------------------------ Main loop ----- */
@@ -346,9 +377,9 @@ static void fm1_main(void)
     if (!cr_safe) (void)cr_rails_stock();
 #endif
     CR_STAGE(BS_AUDIO);
+    tc.save_fade_q15 = 32767;
     tc_audio_init();
 
-    /* Flash probe + resource regions + OTA cleanup */
     {
         uint32_t f = irq_save();
         CR_STAGE(BS_FLASH);
@@ -366,13 +397,7 @@ static void fm1_main(void)
     CR_STAGE(BS_LCD);
     lcd_init();
     palette_set(UI_MONO_INDEX);
-    ux.bg = TC_COL_BG; ux.text = TC_COL_CREAM; ux.theme = TC_COL_K1; ux.gen++;
-    lcd_fill(0, 0, 240, 240, TC_COL_BG);
-    draw_text_line(0, 88, 240, &AF_L, "TINYOS 3", TC_COL_CREAM, TC_COL_BG, 1);
-    draw_text_line(0, 124, 240, &AF_S, "SOUND-WORLD MACHINE", TC_COL_K1, TC_COL_BG, 1);
-    draw_text_line(0, 144, 240, &AF_S, FELUCCA_VERSION, TC_COL_MUTED, TC_COL_BG, 1);
-    if (cr_safe)
-        draw_text_line(0, 174, 240, &AF_S, "SAFE MODE", TC_COL_STP, TC_COL_BG, 1);
+    tc_splash();
 
     CR_STAGE(BS_INPUT);
     fm1_input_init();
@@ -402,7 +427,7 @@ static void fm1_main(void)
     fm1_guard_lock_top();
     fm1_irq_enable_all();
 
-    for (ms = 0; ms < (cr_safe ? 1800u : 550u); ms += 10u) {
+    for (ms = 0; ms < (cr_safe ? 1800u : 600u); ms += 10u) {
         fm1_wdt_feed();
         fm1_delay_ms(10);
         tc_master_poll();
@@ -418,7 +443,6 @@ static void fm1_main(void)
             bootguard_settled(&bootguard);
         tc_master_poll();
 
-        /* OCT- + OCT+ held 5 s: enter UBOOT recovery */
         {
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if ((fm1_in.buttons & both) != both) {
@@ -444,7 +468,6 @@ static void fm1_main(void)
             }
         }
 
-        /* M-UPGRADE OTA handshake & session */
         ota_service();
         if (usb.ota_req) {
             usb.ota_req = 0;
@@ -471,13 +494,11 @@ static void fm1_main(void)
         tc_ui_leds();
         tc_ui_draw();
         felucca_dbg.stage = BS_LOOP_IDLE;
-        while (fm1_ms - m < 16u) {
+        while (fm1_ms - m < 16u)
             tc_ui_input();
-        }
     }
 }
 
-/* ----------------------------------------------------- Reset entry ---- */
 extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
 extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[];
 

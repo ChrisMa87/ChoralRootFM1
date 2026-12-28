@@ -1,49 +1,56 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.0 — Sound-World Machine (M-VAVE FM-1)
- * Curated Sound Worlds, Warm-Studio palette, shared state & lock-free queues. */
+ * TinyOS 3.1 — Sound-World Machine (M-VAVE FM-1)
+ * 8 Curated Dual-Layer Sound Worlds, Daylight Ceramic Studio palette & shared state. */
 #pragma once
 
 #define TC_FS           44118u
 #define TC_CTL          32u
 #define TC_HALF_FRAMES  128u
-#define TC_NWORLDS      6u
-#define TC_NVOICE       6u
+#define TC_NWORLDS      8u
+#define TC_NVOICE       8u
 #define TC_NGRAINS      8u
 #define TC_CLOUD_N      65536u
 #define TC_CLOUD_MASK   65535u
-#define TC_DIFF_N       1024u
-#define TC_DIFF_MASK    1023u
+#define TC_PREAP_N      512u
+#define TC_PREAP_MASK   511u
+#define TC_FDN_N        3072u
 
-enum { TC_ENG_MODAL = 0, TC_ENG_SWARM = 1 };
 enum { TC_PLAY_CHORD = 0, TC_PLAY_OCT5 = 1, TC_PLAY_SINGLE = 2, TC_PLAY_COUNT = 3 };
+enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2 };
+enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
-/* Warm-Studio RGB565 Palette (Zero-Menu Cockpit) */
-#define TC_COL_BG       RGB(15, 16, 19)    /* #0F1013 Anthracite */
-#define TC_COL_CARD     RGB(25, 27, 33)    /* Elevated dark card */
-#define TC_COL_BDR      RGB(43, 47, 58)    /* Subtle hairline */
-#define TC_COL_STAGE    RGB(19, 21, 26)    /* Visualizer well */
-#define TC_COL_CREAM    RGB(243, 237, 226) /* #F3EDE2 Warm cream */
-#define TC_COL_MUTED    RGB(139, 136, 130) /* Secondary text */
-#define TC_COL_DIM      RGB(72, 74, 82)    /* Inactive text/track */
-#define TC_COL_K1       RGB(78, 168, 255)  /* K1 Blue  — COLOR */
-#define TC_COL_K2       RGB(255, 148, 66)  /* K2 Orange — ALIVE */
-#define TC_COL_K3       RGB(239, 234, 224) /* K3 White — CLOUD */
-#define TC_COL_K4       RGB(76, 217, 123)  /* K4 Green — PUMP */
-#define TC_COL_FRZ      RGB(110, 198, 255) /* Freeze ice-blue */
-#define TC_COL_REV      RGB(255, 148, 66)  /* Reverse amber */
-#define TC_COL_SHM      RGB(224, 170, 255) /* Shimmer violet */
-#define TC_COL_STP      RGB(255, 90, 95)   /* Tape Stop red */
-#define TC_COL_EXT      RGB(76, 217, 123)  /* EXT clock green */
+/* TinyOS Signature Palette: Daylight Ceramic Studio (RGB565) */
+#define TC_COL_BG       RGB(244, 240, 232) /* #F4F0E8 Warm Studio Paper / Ceramic */
+#define TC_COL_CARD     RGB(230, 223, 211) /* #E6DFD3 Soft Sand Card */
+#define TC_COL_WELL     RGB(236, 230, 219) /* Subtle Aura Well */
+#define TC_COL_BDR      RGB(209, 200, 184) /* #D1C8B8 Fine Hairline */
+#define TC_COL_INK      RGB(28, 31, 36)    /* #1C1F24 Graphite Ink */
+#define TC_COL_STONE    RGB(110, 105, 96)  /* #6E6960 Warm Stone Gray */
+#define TC_COL_MUTED    RGB(156, 148, 136) /* Soft Track / Inactive */
+#define TC_COL_K1       RGB(45, 106, 159)  /* #2D6A9F Steel Blue  (K1) */
+#define TC_COL_K2       RGB(212, 101, 47)  /* #D4652F Terracotta  (K2) */
+#define TC_COL_K3       RGB(59, 62, 69)    /* #3B3E45 Charcoal    (K3) */
+#define TC_COL_K4       RGB(47, 133, 90)   /* #2F855A Sage Green  (K4) */
+#define TC_COL_VERM     RGB(200, 75, 49)   /* #C84B31 Signal Vermilion (REC/BUILD/STOP) */
+#define TC_COL_EMER     RGB(31, 122, 90)   /* #1F7A5A Deep Emerald ([EXT]) */
+#define TC_COL_GOLD     RGB(198, 139, 44)  /* #C68B2C Soft Gold (FREEZE/SHIMMER) */
+#define TC_COL_CREAM    RGB(250, 247, 240) /* Text on saturated chip */
 
-/* Curated Sound-World descriptor */
+/* Curated Sound-World descriptor (8 Dual-Layer Worlds) */
 typedef struct {
     const char *name;
-    uint8_t engine;           /* TC_ENG_MODAL or TC_ENG_SWARM */
     uint8_t mosaic;           /* 1 = beat-synced micro-loop mosaic */
-    uint8_t def_color;        /* K1 0..127 */
-    uint8_t def_alive;        /* K2 0..127 */
-    uint8_t def_cloud;        /* K3 0..127 */
-    uint8_t def_pump;         /* K4 0..127 */
+    uint8_t formant_choir;    /* 1 = 2-band vocal formant resonator in Layer B */
+    uint8_t groove;           /* 1 = beat-synced filter pulse (DEEP PULSE) */
+    uint8_t sub_lvl;          /* Layer B sub-octave level 0..127 */
+    uint8_t def_color;        /* K1 COLOR 0..127 */
+    uint8_t def_alive;        /* K2 ALIVE 0..127 */
+    uint8_t def_cloud;        /* K3 CLOUD 0..127 */
+    uint8_t def_pump;         /* K4 PUMP  0..127 */
+    uint8_t def_layer;        /* EDIT K1 LAYER  0..127 (0=Modal A, 127=Bed B) */
+    uint8_t def_mallet;       /* EDIT K2 MALLET 0..127 (0=felt, 127=glass) */
+    uint8_t def_hall;         /* EDIT K3 HALL   0..127 (FDN Studio Hall) */
+    uint8_t def_trem;         /* EDIT K4 TREM   0..127 (Vibraphone motor tremolo) */
     uint8_t def_frz;          /* default Freeze switch */
     uint8_t def_rev;          /* default Reverse switch */
     uint8_t def_shm;          /* default Shimmer switch */
@@ -52,56 +59,75 @@ typedef struct {
     uint16_t mode_gain[3];    /* Modal relative mix Q8 */
     uint16_t env_atk;         /* Attack rate Q15 per sample (larger = faster) */
     uint16_t env_rel;         /* Release coeff Q15 (closer to 32767 = longer) */
-    uint8_t sub_lvl;          /* Swarm sub-octave level 0..127 */
-    uint8_t groove;           /* 1 = beat-synced filter pulse (DEEP PULSE) */
-    uint8_t exc_noise;        /* Modal exciter noise blend 0..127 */
     uint8_t fb_base;          /* Cloud feedback base 0..127 */
     uint8_t grain_ms;         /* Base grain duration (x 4 ms) */
     uint16_t accent;          /* RGB565 world accent color */
 } tc_world_t;
 
 static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
-    /* 1. FELT CLOUD: soft modal felt resonator + lush stereo wash */
+    /* 1. FELT CLOUD — Felt hammer piano + warm pad bed + wide cloud & hall */
     {
-        "FELT CLOUD", TC_ENG_MODAL, 0,
-        58, 45, 82, 0,  0, 0, 0,
-        {256, 512, 770}, {32752, 32722, 32660}, {240, 120, 48},
-        800, 32746, 0, 0, 38, 86, 85, TC_COL_K1
+        "FELT CLOUD", 0, 0, 0, 32,
+        56, 44, 78, 0,
+        36, 22, 74, 14,   0, 0, 0,
+        {256, 512, 770}, {32752, 32724, 32668}, {240, 120, 48},
+        900, 32746, 84, 86, TC_COL_K1
     },
-    /* 2. MICRO MOSAIC: wooden pluck + beat-synced 1/8 & 1/16 stereo loops */
+    /* 2. MICRO MOSAIC — Wood mallet + beat-synced 1/8 & 1/16 stereo loops */
     {
-        "MICRO MOSAIC", TC_ENG_MODAL, 1,
-        72, 60, 78, 20,  0, 0, 0,
-        {256, 706, 1029}, {32708, 32610, 32510}, {220, 140, 72},
-        4096, 32705, 0, 0, 76, 78, 42, TC_COL_K2
+        "MICRO MOSAIC", 1, 0, 0, 18,
+        74, 62, 76, 18,
+        24, 64, 58, 12,   0, 0, 0,
+        {256, 706, 1029}, {32710, 32615, 32512}, {220, 140, 74},
+        4200, 32708, 76, 42, TC_COL_K2
     },
-    /* 3. TAPE SWARM: detuned analog tape pad + hiss + MPC pump */
+    /* 3. VIBRA TREM — Warm vibraphone bar + motor tremolo + shimmer halo */
     {
-        "TAPE SWARM", TC_ENG_SWARM, 0,
-        54, 72, 64, 55,  0, 0, 0,
-        {256, 256, 512}, {32750, 32750, 32750}, {200, 180, 100},
-        220, 32752, 42, 0, 24, 74, 90, TC_COL_K3
+        "VIBRA TREM", 0, 0, 0, 24,
+        68, 52, 62, 0,
+        28, 48, 70, 78,   0, 0, 1,
+        {256, 1024, 768}, {32755, 32712, 32682}, {235, 96, 62},
+        2400, 32748, 72, 74, TC_COL_GOLD
     },
-    /* 4. GLASS PLUCK: crystalline glass strike + reverse shimmer echo */
+    /* 4. TAPE SWARM — Wide detuned analog tape pad + hiss + MPC pump */
     {
-        "GLASS PLUCK", TC_ENG_MODAL, 0,
-        84, 48, 80, 0,  0, 1, 1,
-        {256, 512, 1019}, {32748, 32718, 32670}, {210, 150, 110},
-        3600, 32732, 0, 0, 56, 88, 72, TC_COL_SHM
+        "TAPE SWARM", 0, 0, 0, 48,
+        54, 76, 66, 58,
+        112, 26, 66, 20,  0, 0, 0,
+        {256, 256, 512}, {32750, 32750, 32750}, {200, 170, 90},
+        220, 32752, 74, 92, TC_COL_K3
     },
-    /* 5. DRONE FREEZE: slow harmonic swarm made for endless freeze */
+    /* 5. CHOIR MIST — Soft warm 2-band vocal formant choir + silky FDN hall */
     {
-        "DRONE FREEZE", TC_ENG_SWARM, 0,
-        48, 68, 90, 0,  0, 0, 0,
+        "CHOIR MIST", 0, 1, 0, 28,
+        52, 58, 72, 14,
+        118, 18, 88, 22,  0, 0, 0,
+        {256, 384, 512}, {32756, 32740, 32710}, {190, 120, 70},
+        130, 32756, 80, 104, TC_COL_EMER
+    },
+    /* 6. GLASS PLUCK — Organic harp/glass resonance + wide reverse cloud */
+    {
+        "GLASS PLUCK", 0, 0, 0, 0,
+        84, 48, 82, 0,
+        18, 108, 76, 10,  0, 1, 1,
+        {256, 512, 1019}, {32748, 32720, 32674}, {210, 152, 114},
+        3900, 32732, 86, 72, TC_COL_K1
+    },
+    /* 7. DRONE FREEZE — Slow-blooming harmonic bed for endless freeze */
+    {
+        "DRONE FREEZE", 0, 1, 0, 62,
+        46, 70, 90, 0,
+        104, 16, 92, 28,  0, 0, 0,
         {256, 384, 512}, {32760, 32760, 32760}, {220, 160, 120},
-        72, 32761, 64, 0, 18, 98, 120, TC_COL_FRZ
+        72, 32761, 96, 118, TC_COL_GOLD
     },
-    /* 6. DEEP PULSE: saturated tape sub/bass + beat-synced filter groove */
+    /* 8. DEEP PULSE — Saturated tape sub/bass + beat-synced filter groove */
     {
-        "DEEP PULSE", TC_ENG_SWARM, 0,
-        52, 42, 28, 45,  0, 0, 0,
+        "DEEP PULSE", 0, 0, 1, 118,
+        52, 42, 26, 48,
+        108, 40, 34, 8,   0, 0, 0,
         {256, 128, 256}, {32730, 32730, 32730}, {240, 220, 90},
-        1400, 32724, 116, 1, 16, 48, 52, TC_COL_K4
+        1500, 32724, 46, 52, TC_COL_K4
     },
 };
 
@@ -113,9 +139,10 @@ static const char *const TC_NOTE_NAMES[12] = {
 };
 static const char *const TC_PLAY_NAMES[TC_PLAY_COUNT] = {"CHORD", "OCT+5", "SINGLE"};
 
-/* Shared live instrument state (written by UI & MIDI CC, read by audio ISR) */
+/* Shared live instrument state */
 typedef struct {
-    volatile uint8_t world;        /* 0..5 */
+    volatile uint8_t world;        /* 0..7 */
+    volatile uint8_t view;         /* TC_VIEW_JAM / EDIT / SCENES */
     volatile uint8_t play_mode;    /* 0=CHORD, 1=OCT+5, 2=SINGLE */
     volatile uint8_t key_root;     /* 0..11 */
     volatile uint8_t key_minor;    /* 0=MAJ, 1=MIN */
@@ -124,6 +151,10 @@ typedef struct {
     volatile uint8_t alive;        /* K2 0..127 */
     volatile uint8_t cloud;        /* K3 0..127 */
     volatile uint8_t pump;         /* K4 0..127 */
+    volatile uint8_t layer;        /* EDIT K1 0..127 (Modal A <-> Bed B) */
+    volatile uint8_t mallet;       /* EDIT K2 0..127 (Felt <-> Glass) */
+    volatile uint8_t hall;         /* EDIT K3 0..127 (FDN Studio Hall) */
+    volatile uint8_t trem;         /* EDIT K4 0..127 (Motor Tremolo) */
     volatile uint8_t freeze;       /* 0/1 */
     volatile uint8_t reverse;      /* 0/1 */
     volatile uint8_t shimmer;      /* 0/1 */
@@ -131,19 +162,25 @@ typedef struct {
     volatile uint8_t midi_ch;      /* 0=OMNI, 1..16 */
     volatile uint8_t clk_force_int;/* 0=AUTO (EXT->INT), 1=INT */
     volatile uint8_t int_bpm;      /* 60..180 */
-    volatile uint8_t ui_dirty_cc;  /* bumped by MIDI CC/world changes */
-    volatile uint8_t cc_world_req; /* 0 = none, 1..6 = switch world in main loop */
+    volatile uint8_t at_curve;     /* 0=SOFT, 1=MED, 2=DEEP */
+    volatile uint8_t build_bars;   /* 2 or 4 */
+    volatile uint8_t loop_bars;    /* 0=AUTO, 2, 4, 8 */
+    volatile uint8_t last_knob;    /* 0..3 */
+    volatile uint32_t last_knob_ms;/* active highlight timer */
+    volatile uint8_t ui_dirty_cc;
+    volatile uint8_t cc_world_req; /* 0 = none, 1..8 */
     volatile int16_t at_q15;       /* combined smoothed aftertouch 0..32767 */
-    volatile int16_t key_at_q15;   /* panel aftertouch (F3..C5) */
-    volatile int16_t midi_at_q15;  /* MIDI channel pressure */
+    volatile int16_t key_at_q15;
+    volatile int16_t midi_at_q15;
+    volatile int16_t build_q15;    /* 0..32767 (M3.2 active, 0 in M3.1) */
+    volatile int16_t save_fade_q15;/* 32767 normal, 0 during flash erase */
     volatile uint32_t master_q12;  /* MASTER pot level 0..4096 */
-    volatile uint8_t held_mask_lo; /* active indicator */
-    char last_chord_str[16];       /* shown big in middle stage */
+    char last_chord_str[16];
 } tc_state_t;
 
 static tc_state_t tc;
 
-/* Lock-free main -> audio event queue for panel keys and resets */
+/* Lock-free main -> audio event queue */
 enum { TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET };
 #define TC_EV_Q 64u
 typedef struct {
@@ -167,44 +204,44 @@ static inline void tc_ev_push(uint8_t type, uint8_t key, uint8_t vel)
     tc_ev_w = next;
 }
 
-/* POD snapshot passed from Core 0 to Core 1 before each cloud render block */
+/* POD snapshot passed from Core 0 to Core 1 */
 typedef struct {
     uint8_t world;
     uint8_t color;
     uint8_t alive;
     uint8_t cloud;
     uint8_t pump;
+    uint8_t hall;
     uint8_t freeze;
     uint8_t reverse;
     uint8_t shimmer;
     uint8_t tape_stop;
     uint8_t subdiv_trig;
     uint8_t ext_playing;
-    uint8_t pad;
     int16_t at_q15;
-    int16_t pad2;
+    int16_t build_q15;
     uint32_t phase_q16;
     uint32_t beat_samples;
 } tc_c1_job_t;
 
 static tc_c1_job_t tc_c1_job;
-static int16_t tc_dry_prev[2][TC_CTL];   /* written by Core 0 prev block, read by Core 1 */
-static int16_t tc_dry_cur[2][TC_CTL];    /* written by Core 0 cur block */
-static int16_t tc_wet_out[2][TC_CTL];    /* written by Core 1, read by Core 0 after join */
+static int16_t tc_dry_prev[2][TC_CTL];
+static int16_t tc_dry_cur[2][TC_CTL];
+static int16_t tc_wet_out[2][TC_CTL];
 static volatile int16_t tc_pump_gain_q15 = 32767;
 static volatile int16_t tc_tape_speed_q12 = 4096;
 
-/* Visualizer grain snapshot (read by UI) */
+/* Visualizer grain snapshot (read by Living Sound Aura) */
 typedef struct {
-    uint8_t x;       /* 0..220 inside visualizer box */
-    uint8_t y;       /* 0..56 */
+    uint8_t x;       /* 0..220 */
+    uint8_t y;       /* 0..96 */
     uint8_t amp;     /* 0..127 */
     uint8_t tag;     /* 0=norm, 1=rev, 2=shm, 3=frz */
 } tc_gvis_t;
 static volatile tc_gvis_t tc_grain_vis[TC_NGRAINS];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433330u /* "TC30" */
+#define TC_PERSIST_MAGIC 0x54433331u /* "TC31" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -215,14 +252,12 @@ typedef struct {
     uint8_t midi_ch;
     uint8_t clk_force_int;
     uint8_t int_bpm;
-    uint8_t color;
-    uint8_t alive;
-    uint8_t cloud;
-    uint8_t pump;
-    uint8_t rsv[4];
+    uint8_t color, alive, cloud, pump;
+    uint8_t layer, mallet, hall, trem;
+    uint8_t at_curve, build_bars, loop_bars, rsv;
 } tc_persist_t;
 
-/* Forward declarations across tinycloud modules */
+/* Forward declarations */
 static void tc_synth_midi_note(uint8_t note, uint8_t vel);
 static void tc_synth_all_off(void);
 static void tc_synth_key_down(uint8_t key, uint8_t vel);

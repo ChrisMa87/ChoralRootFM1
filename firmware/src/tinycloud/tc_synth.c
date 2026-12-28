@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.0 — Core 0 Organic Fixed-Point Synth (6 voices)
- * Engine A: Modal / Felt Resonator (3 coupled-form 2-pole modes + felt exciter)
- * Engine B: Detuned Tape Swarm (3 drifting warm oscillators + sub + SVF + tape sat)
- * NO root-shifting: CHORD mode always roots chords on the exact pressed key! */
+ * TinyOS 3.1 — Core 0 Dual-Layer Organic Fixed-Point Synth (8 voices)
+ * Layer A (Body/Tactile): Modal/Felt Resonator + Vibraphone Motor Tremolo
+ * Layer B (Bed/Warmth): Detuned Tape Swarm + Sub + Optional 2-Band Formant Choir
+ * Hot 32-sample inner loop lives in .rhot.tc (RAMTEXT, zero XIP calls, zero divides). */
+
+#define TC_HOT_TC __attribute__((section(".rhot.tc"), noinline))
+#define TC_AI     static inline __attribute__((always_inline))
 
 static const int16_t TC_SIN[256] = {
     0, 804, 1608, 2410, 3212, 4011, 4808, 5602, 6393, 7179, 7962, 8739, 9512, 10278, 11039, 11793,
@@ -53,88 +56,125 @@ static const int16_t TC_MODAL_F[128] = {
     24038, 25394, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000, 26000,
 };
 
-static inline int32_t tc_sin_q15(uint32_t ph32)
+TC_AI int32_t tc_sin_q15(uint32_t ph32, const int16_t *sin_tbl)
 {
     uint32_t i = ph32 >> 24;
     uint32_t f = (ph32 >> 16) & 255u;
-    int32_t a = TC_SIN[i];
-    int32_t b = TC_SIN[(i + 1u) & 255u];
+    int32_t a = sin_tbl[i];
+    int32_t b = sin_tbl[(i + 1u) & 255u];
     return a + (((b - a) * (int32_t)f) >> 8);
 }
 
-static inline int32_t tc_softclip(int32_t x)
+/* Soft analog cubic saturation in Q15 (shift-based approximation: x - (x^3 * 21845 >> 31), ZERO divides!) */
+TC_AI int32_t tc_softclip(int32_t x)
 {
-    /* Smooth cubic soft-clip in Q15: x - x^3/3, clamped at +-32767 */
     if (x > 32767) return 32767;
     if (x < -32767) return -32767;
     int32_t t = (x * x) >> 15;
-    int32_t y = x - (((x * t) >> 15) / 3);
+    int32_t x3 = (x * t) >> 15;
+    int32_t y = x - ((x3 * 10923) >> 15); /* ~x - x^3/3 */
     return (y * 3) >> 1;
 }
 
-static inline int32_t tc_clamp16(int32_t x)
+TC_AI int32_t tc_clamp16(int32_t x)
 {
     if (x > 32767) return 32767;
     if (x < -32768) return -32768;
     return x;
 }
 
-/* Voice structure (6 voices) */
+/* Voice structure (8 voices) */
 typedef struct {
     uint8_t  active;
     uint8_t  gate;
     uint8_t  note;
-    uint8_t  owner_key;    /* 0..26 panel key, or 0xFF for MIDI note */
+    uint8_t  owner_key;    /* 0..26 panel key, or 0xFF for MIDI/loop/arp */
+    uint8_t  src;          /* TC_SRC_LIVE / LOOP / ARP / MIDI */
     uint8_t  vel;          /* 1..127 */
     uint8_t  stage;        /* 0=off, 1=attack, 2=sustain/decay, 3=release */
+    uint8_t  pad;
     uint16_t delay_samp;   /* organic strum delay */
     uint32_t age;
     int32_t  env;          /* 0..32767 */
-    uint32_t ph[3];        /* 3 oscillators / fundamental sine */
-    uint32_t ph_sub;       /* sub-octave */
+    uint32_t ph[3];        /* Layer B oscillators + Layer A fundamental */
+    uint32_t ph_sub;       /* Layer B sub-octave */
     uint32_t inc;          /* base phase inc */
     uint32_t lfo_ph[3];    /* incommensurable drift LFOs */
-    /* Engine A: Modal / Felt Resonator */
+    /* Layer A: Modal / Felt Resonator */
     int32_t  m_s1[3], m_s2[3];
     int32_t  m_f[3];
     uint16_t exc_cnt;
     int32_t  exc_lp;
-    /* Engine B: 2-pole SVF */
+    /* Layer B: 2-pole SVF + 2-band Formant Choir */
     int32_t  svf_lp, svf_bp;
+    int32_t  fm1_lp, fm1_bp;
+    int32_t  fm2_lp, fm2_bp;
     int16_t  pan_l, pan_r; /* Q15 */
 } tc_voice_t;
+
+typedef struct {
+    int32_t  color;
+    int32_t  alive;
+    int32_t  layer;        /* 0..127 (A <-> B crossfade) */
+    int32_t  mallet;       /* 0..127 (felt <-> glass) */
+    int32_t  trem;         /* 0..127 (vibraphone motor tremolo) */
+    int32_t  at_q15;       /* 0..32767 */
+    int32_t  spd_q12;      /* 0..4096 tape stop inertia */
+    int32_t  groove_mod;   /* DEEP PULSE beat-synced SVF mod */
+    int32_t  mode_decay[3];
+    int32_t  mode_gain[3];
+    int32_t  env_atk;
+    int32_t  env_rel;
+    int32_t  sub_lvl;
+    uint8_t  formant_choir;
+    uint8_t  groove;
+    uint16_t pad;
+    uint32_t rng;
+    const int16_t *sin_tbl;
+    tc_voice_t *voices;
+} tc_synth_blk_t;
 
 static tc_voice_t tc_v[TC_NVOICE];
 static uint32_t tc_voice_age;
 static uint32_t tc_synth_rng = 0x51A9F321u;
+static uint32_t tc_trem_ph;
 static uint8_t  tc_key_held_mask[27];
 
-static inline int32_t tc_noise(void)
+TC_AI int32_t tc_rng_step(uint32_t *st)
 {
-    tc_synth_rng ^= tc_synth_rng << 13;
-    tc_synth_rng ^= tc_synth_rng >> 17;
-    tc_synth_rng ^= tc_synth_rng << 5;
-    return (int32_t)(tc_synth_rng & 65535u) - 32768;
+    uint32_t r = *st;
+    r ^= r << 13;
+    r ^= r >> 17;
+    r ^= r << 5;
+    *st = r;
+    return (int32_t)(r & 65535u) - 32768;
 }
 
 static void tc_synth_init(void)
 {
     memset(tc_v, 0, sizeof tc_v);
     memset(tc_key_held_mask, 0, sizeof tc_key_held_mask);
+    tc_trem_ph = 0;
     str_cpy(tc.last_chord_str, "READY", sizeof tc.last_chord_str);
 }
 
-static void tc_synth_all_off(void)
+static void tc_synth_all_off_src(uint8_t src_mask)
 {
     uint32_t i;
     for (i = 0; i < TC_NVOICE; i++) {
-        tc_v[i].gate = 0;
-        tc_v[i].stage = tc_v[i].active ? 3u : 0u;
+        if (tc_v[i].active && ((src_mask >> tc_v[i].src) & 1u)) {
+            tc_v[i].gate = 0;
+            tc_v[i].stage = 3u;
+        }
     }
-    memset(tc_key_held_mask, 0, sizeof tc_key_held_mask);
+    if (src_mask & (1u << TC_SRC_LIVE))
+        memset(tc_key_held_mask, 0, sizeof tc_key_held_mask);
 }
 
-static tc_voice_t *tc_alloc_voice(void)
+static void tc_synth_all_off(void) { tc_synth_all_off_src(0x0Fu); }
+
+/* Musical voice stealing: protects active TC_SRC_LOOP & lowest bass foundation */
+static tc_voice_t *tc_alloc_voice(uint8_t src)
 {
     uint32_t i, best = 0;
     uint32_t best_score = 0xFFFFFFFFu;
@@ -143,7 +183,11 @@ static tc_voice_t *tc_alloc_voice(void)
             return &tc_v[i];
     }
     for (i = 0; i < TC_NVOICE; i++) {
-        uint32_t score = (tc_v[i].gate ? 100000u : 0u) + (uint32_t)(tc_v[i].env << 1) + (tc_v[i].age & 1023u);
+        uint32_t score = 0;
+        if (tc_v[i].gate) score += 200000u;
+        if (tc_v[i].src == TC_SRC_LOOP && src != TC_SRC_LOOP) score += 120000u;
+        if (tc_v[i].note < 52u && tc_v[i].gate) score += 40000u;
+        score += (uint32_t)(tc_v[i].env << 1) + (tc_v[i].age & 1023u);
         if (score < best_score) {
             best_score = score;
             best = i;
@@ -152,10 +196,11 @@ static tc_voice_t *tc_alloc_voice(void)
     return &tc_v[best];
 }
 
-static void tc_trigger_voice(uint8_t note, uint8_t vel, uint8_t owner_key, uint16_t delay_samp, uint8_t slot_idx)
+static void tc_trigger_voice_src(uint8_t note, uint8_t vel, uint8_t owner_key, uint8_t src,
+                                 uint16_t delay_samp, uint8_t slot_idx)
 {
     const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
-    tc_voice_t *v = tc_alloc_voice();
+    tc_voice_t *v = tc_alloc_voice(src);
     uint32_t n = note > 120u ? 120u : (note < 12u ? 12u : note);
     uint32_t k;
 
@@ -163,25 +208,27 @@ static void tc_trigger_voice(uint8_t note, uint8_t vel, uint8_t owner_key, uint1
     v->gate = 1;
     v->note = (uint8_t)n;
     v->owner_key = owner_key;
+    v->src = src;
     v->vel = vel ? vel : 96u;
     v->stage = 1;
     v->delay_samp = delay_samp;
     v->age = ++tc_voice_age;
     v->env = 0;
     v->inc = TC_NOTE_INC[n];
-    v->exc_cnt = (uint16_t)(280u + ((127u - v->vel) * 2u));
+    /* Shorter, crisper exciter as MALLET increases */
+    v->exc_cnt = (uint16_t)(160u + ((127u - tc.mallet) * 3u));
     v->exc_lp = 0;
     v->svf_lp = v->svf_bp = 0;
-    /* Keep oscillator phase gently offset for wide organic sound */
-    v->ph[0] = (slot_idx * 400000000u);
-    v->ph[1] = v->ph[0] + 120000000u;
+    v->fm1_lp = v->fm1_bp = 0;
+    v->fm2_lp = v->fm2_bp = 0;
+    v->ph[0] = slot_idx * 400000000u;
+    v->ph[1] = v->ph[0] + 130000000u;
     v->ph[2] = v->ph[0] + 290000000u;
     v->ph_sub = 0;
     v->lfo_ph[0] = tc_synth_rng;
     v->lfo_ph[1] = tc_synth_rng * 3u + 17u;
     v->lfo_ph[2] = tc_synth_rng * 7u + 91u;
 
-    /* Modal frequencies clamped safely below Nyquist (<= 24000) */
     uint32_t base_f = (uint32_t)TC_MODAL_F[n];
     for (k = 0; k < 3u; k++) {
         uint32_t mf = (base_f * w->mode_ratio[k]) >> 8;
@@ -192,10 +239,9 @@ static void tc_trigger_voice(uint8_t note, uint8_t vel, uint8_t owner_key, uint1
         v->m_s2[k] = 0;
     }
 
-    /* Gentle stereo spread per voice */
-    static const int16_t PAN_L[6] = {29500, 19500, 26000, 16500, 24000, 21000};
-    static const int16_t PAN_R[6] = {19500, 29500, 21000, 28500, 23000, 27000};
-    uint32_t pi = (slot_idx + v->age) % 6u;
+    static const int16_t PAN_L[8] = {29500, 18500, 26500, 16500, 24500, 20500, 28000, 19500};
+    static const int16_t PAN_R[8] = {18500, 29500, 20500, 28500, 22500, 27500, 19500, 28000};
+    uint32_t pi = (slot_idx + v->age) & 7u;
     v->pan_l = PAN_L[pi];
     v->pan_r = PAN_R[pi];
 }
@@ -219,19 +265,29 @@ static void tc_set_chord_label(uint8_t midi_note, const char *qual)
     str_cpy(tc.last_chord_str, tmp, sizeof tc.last_chord_str);
 }
 
-static void tc_synth_midi_note(uint8_t note, uint8_t vel)
+static void tc_synth_note_on_src(uint8_t note, uint8_t vel, uint8_t src)
+{
+    tc_trigger_voice_src(note, vel, 0xFFu, src, 0u, (uint8_t)(note & 7u));
+}
+
+static void tc_synth_note_off_src(uint8_t note, uint8_t src)
 {
     uint32_t i;
-    if (vel == 0u) {
-        for (i = 0; i < TC_NVOICE; i++) {
-            if (tc_v[i].active && tc_v[i].owner_key == 0xFFu && tc_v[i].note == note) {
-                tc_v[i].gate = 0;
-                tc_v[i].stage = 3;
-            }
+    for (i = 0; i < TC_NVOICE; i++) {
+        if (tc_v[i].active && tc_v[i].src == src && tc_v[i].note == note) {
+            tc_v[i].gate = 0;
+            tc_v[i].stage = 3u;
         }
+    }
+}
+
+static void tc_synth_midi_note(uint8_t note, uint8_t vel)
+{
+    if (vel == 0u) {
+        tc_synth_note_off_src(note, TC_SRC_MIDI);
         return;
     }
-    tc_trigger_voice(note, vel, 0xFFu, 0u, (uint8_t)(note % 6u));
+    tc_synth_note_on_src(note, vel, TC_SRC_MIDI);
     tc_set_chord_label(note, 0);
 }
 
@@ -243,7 +299,7 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
     if (key < 27u) tc_key_held_mask[key] = 1;
 
     if (tc.play_mode == TC_PLAY_SINGLE) {
-        tc_trigger_voice((uint8_t)root, vel, key, 0u, 0u);
+        tc_trigger_voice_src((uint8_t)root, vel, key, TC_SRC_LIVE, 0u, 0u);
         tc_set_chord_label((uint8_t)root, 0);
         return;
     }
@@ -253,7 +309,7 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         for (j = 0; j < 3u; j++) {
             int32_t mn = root + OCT5[j];
             if (mn >= 18 && mn <= 116)
-                tc_trigger_voice((uint8_t)mn, vel, key, (uint16_t)(j * 220u), (uint8_t)j);
+                tc_trigger_voice_src((uint8_t)mn, vel, key, TC_SRC_LIVE, (uint16_t)(j * 220u), (uint8_t)j);
         }
         tc_set_chord_label((uint8_t)root, "O+5");
         return;
@@ -265,39 +321,33 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
     int32_t deg = -1;
     uint32_t i;
     for (i = 0; i < 7u; i++) {
-        if (sc[i] == pc_rel) {
-            deg = (int32_t)i;
-            break;
-        }
+        if (sc[i] == pc_rel) { deg = (int32_t)i; break; }
     }
-
     static const int8_t V_MAJ9[4] = {0, 7, 14, 16};
     static const int8_t V_MIN9[4] = {0, 7, 14, 15};
     static const int8_t V_DOM9[4] = {0, 7, 10, 14};
     static const int8_t V_MIN7[4] = {0, 7, 10, 15};
     const int8_t *voic = tc.key_minor ? V_MIN9 : V_MAJ9;
-    const char *qname = tc.key_minor ? "MIN9" : "MAJ9";
-
+    const char *qname = tc.key_minor ? "m9" : "M9";
     if (deg >= 0) {
         if (!tc.key_minor) {
-            if (deg == 0 || deg == 3) { voic = V_MAJ9; qname = "MAJ9"; }
-            else if (deg == 4)        { voic = V_DOM9; qname = "DOM9"; }
-            else if (deg == 6)        { voic = V_MIN7; qname = "M7b5"; }
-            else                      { voic = V_MIN9; qname = "MIN9"; }
+            if (deg == 0 || deg == 3) { voic = V_MAJ9; qname = "M9"; }
+            else if (deg == 4)        { voic = V_DOM9; qname = "9"; }
+            else if (deg == 6)        { voic = V_MIN7; qname = "m7b5"; }
+            else                      { voic = V_MIN9; qname = "m9"; }
         } else {
-            if (deg == 0 || deg == 3 || deg == 4) { voic = V_MIN9; qname = "MIN9"; }
-            else if (deg == 1)                    { voic = V_MIN7; qname = "MIN7"; }
-            else                                  { voic = V_MAJ9; qname = "MAJ9"; }
+            if (deg == 0 || deg == 3 || deg == 4) { voic = V_MIN9; qname = "m9"; }
+            else if (deg == 1)                    { voic = V_MIN7; qname = "m7"; }
+            else                                  { voic = V_MAJ9; qname = "M9"; }
         }
     }
-
     static const uint16_t STRUM[4] = {0, 320, 680, 1100};
     for (i = 0; i < 4u; i++) {
         int32_t mn = root + voic[i];
         if (mn >= 18 && mn <= 116) {
             uint8_t vv = (uint8_t)(i == 0u ? vel : (vel * 220u) >> 8);
             if (vv < 18u) vv = 18u;
-            tc_trigger_voice((uint8_t)mn, vv, key, STRUM[i], (uint8_t)i);
+            tc_trigger_voice_src((uint8_t)mn, vv, key, TC_SRC_LIVE, STRUM[i], (uint8_t)i);
         }
     }
     tc_set_chord_label((uint8_t)root, qname);
@@ -310,7 +360,7 @@ static void tc_synth_key_up(uint8_t key)
     for (i = 0; i < TC_NVOICE; i++) {
         if (tc_v[i].active && tc_v[i].owner_key == key) {
             tc_v[i].gate = 0;
-            tc_v[i].stage = 3;
+            tc_v[i].stage = 3u;
         }
     }
 }
@@ -332,26 +382,39 @@ static void tc_synth_drain_events(void)
     }
 }
 
-/* Render one 32-sample stereo block on Core 0 */
-static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32_t phase_q16)
+/* HOT RAMTEXT DUAL-LAYER INNER LOOP: ZERO XIP calls, ZERO divides! */
+static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL],
+                                          tc_synth_blk_t *b, uint32_t *trem_ph_io)
 {
-    const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
-    int32_t color = (int32_t)tc.color;     /* 0..127 */
-    int32_t alive = (int32_t)tc.alive;     /* 0..127 */
-    int32_t at    = (int32_t)tc.at_q15;    /* 0..32767 */
-    int32_t spd   = (int32_t)tc_tape_speed_q12; /* 0..4096 */
-    int32_t i, s;
-
-    /* Color + aftertouch filter / tone target */
+    int32_t color = b->color;
+    int32_t alive = b->alive;
+    int32_t mallet = b->mallet;
+    int32_t at = b->at_q15;
+    int32_t spd = b->spd_q12;
+    int32_t mix_b = (b->layer << 8) + (at >> 3); /* aftertouch warms in Layer B */
+    if (mix_b > 32767) mix_b = 32767;
+    int32_t mix_a = 32767 - (mix_b >> 1);
     int32_t tone = (color << 8) + (at >> 2);
     if (tone > 32767) tone = 32767;
+    int32_t trem_depth = (b->trem << 7) + (at >> 4);
+    if (trem_depth > 28000) trem_depth = 28000;
+    uint32_t tph = *trem_ph_io;
+    uint32_t tinc = 480000u + (uint32_t)(b->trem * 2200);
+    int32_t i, s;
 
-    /* Groove LFO for DEEP PULSE world (synced to quarter note phase_q16) */
-    int32_t groove_mod = 0;
-    if (w->groove) {
-        uint32_t gph = (phase_q16 * 2u) & 65535u;
-        groove_mod = (int32_t)(65535u - gph) >> 3; /* 0..8191 crisp pump */
-    }
+    /* Precompute Layer A modal damping & gains */
+    int32_t at_sus = at >> 11;
+    int32_t d0 = b->mode_decay[0] + at_sus; if (d0 > 32764) d0 = 32764;
+    int32_t d1 = b->mode_decay[1] + (mallet >> 4) + at_sus; if (d1 > 32760) d1 = 32760;
+    int32_t d2 = b->mode_decay[2] + (mallet >> 3) + at_sus; if (d2 > 32750) d2 = 32750;
+    int32_t g1 = (b->mode_gain[1] * (64 + color + mallet + (at >> 8))) >> 8;
+    int32_t g2 = (b->mode_gain[2] * (20 + (mallet << 1) + (at >> 7))) >> 8;
+    int32_t lp_exc = 900 + (mallet << 6) + (color << 4);
+    if (lp_exc > 26000) lp_exc = 26000;
+
+    /* Formant filter coefficients (~520 Hz & ~1150 Hz modulated by COLOR + AT) */
+    int32_t f1_c = 2100 + (color << 3) + (at >> 5);
+    int32_t f2_c = 4900 + (color << 4) + (at >> 4);
 
     for (s = 0; s < (int32_t)TC_CTL; s++) {
         out_l[s] = 0;
@@ -359,35 +422,23 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     }
 
     for (i = 0; i < (int32_t)TC_NVOICE; i++) {
-        tc_voice_t *v = &tc_v[i];
+        tc_voice_t *v = &b->voices[i];
         if (!v->active) continue;
 
-        int32_t vel_g = (int32_t)v->vel * 256; /* ~0..32512 */
+        int32_t vel_g = (int32_t)v->vel * 256;
         uint32_t inc_eff = (uint32_t)(((uint64_t)v->inc * (uint32_t)(spd > 0 ? spd : 0)) >> 12);
-
-        /* Pre-compute modal damping scaled by COLOR & aftertouch */
-        int32_t at_sustain = at >> 11; /* 0..15 subtle bloom */
-        int32_t d0 = (int32_t)w->mode_decay[0] + at_sustain; if (d0 > 32764) d0 = 32764;
-        int32_t d1 = (int32_t)w->mode_decay[1] + (color >> 4) + at_sustain; if (d1 > 32760) d1 = 32760;
-        int32_t d2 = (int32_t)w->mode_decay[2] + (color >> 3) + at_sustain; if (d2 > 32750) d2 = 32750;
-        int32_t g1 = ((int32_t)w->mode_gain[1] * (96 + color + (at >> 8))) >> 8;
-        int32_t g2 = ((int32_t)w->mode_gain[2] * (32 + (color << 1) + (at >> 7))) >> 8;
+        uint32_t v_tph = tph + ((uint32_t)i * 60000000u);
 
         for (s = 0; s < (int32_t)TC_CTL; s++) {
             if (v->delay_samp) {
                 v->delay_samp--;
                 continue;
             }
-
-            /* Envelope */
             if (v->stage == 1u) {
-                v->env += (int32_t)w->env_atk;
-                if (v->env >= 32767) {
-                    v->env = 32767;
-                    v->stage = 2u;
-                }
+                v->env += b->env_atk;
+                if (v->env >= 32767) { v->env = 32767; v->stage = 2u; }
             } else if (v->stage == 3u) {
-                v->env = (v->env * (int32_t)w->env_rel) >> 15;
+                v->env = (v->env * b->env_rel) >> 15;
                 if (v->env < 8 && v->exc_cnt == 0u) {
                     v->active = 0;
                     v->stage = 0;
@@ -395,102 +446,144 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
                 }
             }
 
-            int32_t sig = 0;
+            /* --- Layer A: Modal / Felt / Vibraphone Body --- */
+            int32_t ex = 0;
+            if (v->exc_cnt) {
+                int32_t ns = tc_rng_step(&b->rng);
+                v->exc_lp += ((ns - v->exc_lp) * lp_exc) >> 15;
+                /* Soft wool thump (low mallet) -> crisp pluck (high mallet) */
+                int32_t thump = tc_sin_q15((uint32_t)v->exc_cnt * 12000000u, b->sin_tbl) >> 2;
+                ex = (((v->exc_lp * (24 + mallet)) >> 7) + ((thump * (140 - mallet)) >> 7));
+                ex = (ex * vel_g) >> 16;
+                v->exc_cnt--;
+            }
+            if (v->gate && at > 2048) {
+                ex += ((tc_rng_step(&b->rng) >> 7) * (at >> 11)) >> 4;
+            }
 
-            if (w->engine == TC_ENG_MODAL) {
-                /* Exciter: velocity-shaped filtered noise + soft felt half-sine */
-                int32_t ex = 0;
-                if (v->exc_cnt) {
-                    int32_t ns = tc_noise();
-                    /* 1-pole LP brightness controlled by COLOR + exc_noise */
-                    int32_t lp_k = 1200 + (color << 5) + ((int32_t)w->exc_noise << 4);
-                    if (lp_k > 24000) lp_k = 24000;
-                    v->exc_lp += ((ns - v->exc_lp) * lp_k) >> 15;
-                    ex = (((v->exc_lp * (int32_t)w->exc_noise) >> 7) + (ns >> 4));
-                    ex = (ex * vel_g) >> 16;
-                    v->exc_cnt--;
-                }
-                /* Gentle continuous aftertouch excitation for living felt/glass bloom */
-                if (v->gate && at > 2048) {
-                    int32_t breath = (tc_noise() >> 7) * (at >> 11);
-                    ex += breath >> 4;
-                }
+            int32_t mf0 = (v->m_f[0] * spd) >> 12;
+            int32_t mf1 = (v->m_f[1] * spd) >> 12;
+            int32_t mf2 = (v->m_f[2] * spd) >> 12;
 
-                /* 3 coupled-form 2-pole modal resonators */
-                int32_t mf0 = (v->m_f[0] * spd) >> 12;
-                int32_t mf1 = (v->m_f[1] * spd) >> 12;
-                int32_t mf2 = (v->m_f[2] * spd) >> 12;
+            v->m_s1[0] += (mf0 * v->m_s2[0]) >> 15;
+            v->m_s2[0] -= (mf0 * (v->m_s1[0] - ex)) >> 15;
+            v->m_s1[0] = (v->m_s1[0] * d0) >> 15;
+            v->m_s2[0] = (v->m_s2[0] * d0) >> 15;
 
-                v->m_s1[0] += (mf0 * v->m_s2[0]) >> 15;
-                v->m_s2[0] -= (mf0 * (v->m_s1[0] - ex)) >> 15;
-                v->m_s1[0] = (v->m_s1[0] * d0) >> 15;
-                v->m_s2[0] = (v->m_s2[0] * d0) >> 15;
+            v->m_s1[1] += (mf1 * v->m_s2[1]) >> 15;
+            v->m_s2[1] -= (mf1 * (v->m_s1[1] - ex)) >> 15;
+            v->m_s1[1] = (v->m_s1[1] * d1) >> 15;
+            v->m_s2[1] = (v->m_s2[1] * d1) >> 15;
 
-                v->m_s1[1] += (mf1 * v->m_s2[1]) >> 15;
-                v->m_s2[1] -= (mf1 * (v->m_s1[1] - ex)) >> 15;
-                v->m_s1[1] = (v->m_s1[1] * d1) >> 15;
-                v->m_s2[1] = (v->m_s2[1] * d1) >> 15;
+            v->m_s1[2] += (mf2 * v->m_s2[2]) >> 15;
+            v->m_s2[2] -= (mf2 * (v->m_s1[2] - ex)) >> 15;
+            v->m_s1[2] = (v->m_s1[2] * d2) >> 15;
+            v->m_s2[2] = (v->m_s2[2] * d2) >> 15;
 
-                v->m_s1[2] += (mf2 * v->m_s2[2]) >> 15;
-                v->m_s2[2] -= (mf2 * (v->m_s1[2] - ex)) >> 15;
-                v->m_s1[2] = (v->m_s1[2] * d2) >> 15;
-                v->m_s2[2] = (v->m_s2[2] * d2) >> 15;
+            /* Vibraphone motor tremolo on Layer A */
+            v_tph += tinc;
+            int32_t tr_lfo = tc_sin_q15(v_tph, b->sin_tbl);
+            int32_t tr_g = 32767 - ((trem_depth * (32767 - tr_lfo)) >> 16);
 
-                /* Warm fundamental sine body */
-                v->ph[0] += inc_eff;
-                int32_t body = (tc_sin_q15(v->ph[0]) * v->env) >> 15;
-                body = (body * vel_g) >> 16;
-
-                int32_t ms = ((v->m_s1[0] * (int32_t)w->mode_gain[0]) >> 8)
+            int32_t sig_a = 0;
+            if (mix_a > 64) {
+                int32_t ms = ((v->m_s1[0] * b->mode_gain[0]) >> 8)
                            + ((v->m_s1[1] * g1) >> 8)
                            + ((v->m_s1[2] * g2) >> 8);
-                sig = (ms + (body >> 1)) >> 1;
-            } else {
-                /* Engine B: Detuned Tape Swarm (3 drifting oscillators + sub + SVF) */
-                int32_t drift_amt = 60 + (alive << 2) + (at >> 7);
-                v->lfo_ph[0] += 6100u;
-                v->lfo_ph[1] += 8731u;
-                v->lfo_ph[2] += 11903u;
-                int32_t d_a = (tc_sin_q15(v->lfo_ph[0]) * drift_amt) >> 15;
-                int32_t d_b = (tc_sin_q15(v->lfo_ph[1]) * drift_amt) >> 15;
-                int32_t d_c = (tc_sin_q15(v->lfo_ph[2]) * drift_amt) >> 15;
+                int32_t body = (tc_sin_q15(v->ph[0], b->sin_tbl) * v->env) >> 15;
+                body = (body * vel_g) >> 16;
+                sig_a = (((ms + (body >> 1)) >> 1) * tr_g) >> 15;
+            }
 
-                uint32_t det = (inc_eff >> 11) * (uint32_t)(1 + (alive >> 3));
-                v->ph[0] += inc_eff + (uint32_t)((int32_t)(inc_eff >> 14) * d_a);
-                v->ph[1] += inc_eff + det + (uint32_t)((int32_t)(inc_eff >> 14) * d_b);
-                v->ph[2] += inc_eff - det + (uint32_t)((int32_t)(inc_eff >> 14) * d_c);
-                v->ph_sub += (inc_eff >> 1);
+            /* --- Layer B: Detuned Tape Swarm + Optional 2-Band Formant Choir --- */
+            int32_t drift_amt = 55 + (alive << 2) + (at >> 7);
+            v->lfo_ph[0] += 6100u;
+            v->lfo_ph[1] += 8731u;
+            v->lfo_ph[2] += 11903u;
+            int32_t da = (tc_sin_q15(v->lfo_ph[0], b->sin_tbl) * drift_amt) >> 15;
+            int32_t db = (tc_sin_q15(v->lfo_ph[1], b->sin_tbl) * drift_amt) >> 15;
+            int32_t dc = (tc_sin_q15(v->lfo_ph[2], b->sin_tbl) * drift_amt) >> 15;
+            uint32_t det = (inc_eff >> 11) * (uint32_t)(1 + (alive >> 3));
+            v->ph[0] += inc_eff + (uint32_t)((int32_t)(inc_eff >> 14) * da);
+            v->ph[1] += inc_eff + det + (uint32_t)((int32_t)(inc_eff >> 14) * db);
+            v->ph[2] += inc_eff - det + (uint32_t)((int32_t)(inc_eff >> 14) * dc);
+            v->ph_sub += (inc_eff >> 1);
 
-                /* Warm blend of sine + soft triangle-ish saw (minimal aliasing) */
-                int32_t o0 = tc_sin_q15(v->ph[0]);
-                int32_t o1 = (int32_t)(v->ph[1] >> 17) - 16384; /* soft saw */
+            int32_t sig_b = 0;
+            if (mix_b > 64) {
+                int32_t o0 = tc_sin_q15(v->ph[0], b->sin_tbl);
+                int32_t o1 = (int32_t)(v->ph[1] >> 17) - 16384;
                 int32_t o2 = (int32_t)(v->ph[2] >> 17) - 16384;
-                int32_t sub = (tc_sin_q15(v->ph_sub) * (int32_t)w->sub_lvl) >> 7;
-                int32_t hiss = ((tc_noise() >> 10) * (12 + (alive >> 2))) >> 4;
+                int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * b->sub_lvl) >> 7;
+                int32_t hiss = ((tc_rng_step(&b->rng) >> 10) * (10 + (alive >> 2))) >> 4;
                 int32_t raw = (o0 + (o1 >> 1) + (o2 >> 1) + sub + hiss) >> 2;
 
-                /* Chamberlin 2-pole SVF lowpass */
-                int32_t fc = 1200 + (tone >> 2) + ((v->env * (40 + color)) >> 10) + groove_mod;
+                int32_t fc = 1000 + (tone >> 2) + ((v->env * (36 + color)) >> 10) + b->groove_mod;
                 if (fc > 21000) fc = 21000;
                 if (fc < 220) fc = 220;
-                int32_t q = 22000 - (color << 5); /* warm smooth resonance */
+                int32_t q = 22000 - (color << 5);
                 if (q < 12000) q = 12000;
                 int32_t hp = raw - v->svf_lp - ((v->svf_bp * q) >> 15);
                 v->svf_bp += (fc * hp) >> 15;
                 v->svf_lp += (fc * v->svf_bp) >> 15;
-                /* Soft tape clamp inside SVF to prevent blow-up */
                 v->svf_lp = tc_clamp16(v->svf_lp);
                 v->svf_bp = tc_clamp16(v->svf_bp);
 
-                int32_t sat = tc_softclip((v->svf_lp * (16384 + (w->groove ? 10000 : 2000))) >> 14);
-                sig = (((sat * v->env) >> 15) * vel_g) >> 16;
+                int32_t bed = v->svf_lp;
+                if (b->formant_choir) {
+                    /* Parallel 2-band vocal formant resonators ("oo/ah" warmth) */
+                    int32_t h1 = raw - v->fm1_lp - ((v->fm1_bp * 6800) >> 15);
+                    v->fm1_bp += (f1_c * h1) >> 15;
+                    v->fm1_lp += (f1_c * v->fm1_bp) >> 15;
+                    int32_t h2 = raw - v->fm2_lp - ((v->fm2_bp * 7400) >> 15);
+                    v->fm2_bp += (f2_c * h2) >> 15;
+                    v->fm2_lp += (f2_c * v->fm2_bp) >> 15;
+                    v->fm1_bp = tc_clamp16(v->fm1_bp);
+                    v->fm2_bp = tc_clamp16(v->fm2_bp);
+                    bed = (bed + v->fm1_bp + (v->fm2_bp >> 1)) >> 1;
+                }
+                int32_t sat = tc_softclip((bed * (16384 + (b->groove ? 9000 : 1800))) >> 14);
+                sig_b = (((sat * v->env) >> 15) * vel_g) >> 16;
             }
 
-            /* Accumulate with voice stereo pan (scale down for 6-voice headroom) */
-            int32_t l = (int32_t)out_l[s] + ((sig * v->pan_l) >> 17);
-            int32_t r = (int32_t)out_r[s] + ((sig * v->pan_r) >> 17);
+            /* Dual-layer crossfade & calibrated headroom for 8 simultaneous voices */
+            int32_t sig = ((sig_a * mix_a) + (sig_b * mix_b)) >> 15;
+            int32_t l = (int32_t)out_l[s] + ((sig * v->pan_l) >> 18);
+            int32_t r = (int32_t)out_r[s] + ((sig * v->pan_r) >> 18);
             out_l[s] = (int16_t)tc_clamp16(l);
             out_r[s] = (int16_t)tc_clamp16(r);
         }
     }
+    *trem_ph_io = tph + (tinc << 5);
+}
+
+static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32_t phase_q16)
+{
+    const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
+    tc_synth_blk_t blk;
+    blk.color = tc.color;
+    blk.alive = tc.alive;
+    blk.layer = tc.layer;
+    blk.mallet = tc.mallet;
+    blk.trem = tc.trem;
+    blk.at_q15 = tc.at_q15;
+    blk.spd_q12 = tc_tape_speed_q12;
+    blk.groove_mod = w->groove ? (int32_t)(65535u - ((phase_q16 * 2u) & 65535u)) >> 3 : 0;
+    blk.mode_decay[0] = w->mode_decay[0];
+    blk.mode_decay[1] = w->mode_decay[1];
+    blk.mode_decay[2] = w->mode_decay[2];
+    blk.mode_gain[0] = w->mode_gain[0];
+    blk.mode_gain[1] = w->mode_gain[1];
+    blk.mode_gain[2] = w->mode_gain[2];
+    blk.env_atk = w->env_atk;
+    blk.env_rel = w->env_rel;
+    blk.sub_lvl = w->sub_lvl;
+    blk.formant_choir = w->formant_choir;
+    blk.groove = w->groove;
+    blk.rng = tc_synth_rng;
+    blk.sin_tbl = TC_SIN;
+    blk.voices = tc_v;
+
+    FM1_FAR(tc_synth_render_hot)(out_l, out_r, &blk, &tc_trem_ph);
+    tc_synth_rng = blk.rng;
 }

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.0 — Core 1 Dedicated Stereo Granular Cloud & Micro-Looper
- * 3-second stereo ring buffer @ 22.05 kHz (262,144 B in .pool) + 8 Hann grains
- * + 4-line allpass/FDN stereo diffusor (8,192 B in .pool) + MPC Beat-Pump. */
+ * TinyOS 3.1 — Core 1 Dedicated Stereo Granular Cloud + 22.05 kHz FDN Studio Hall
+ * .pool usage: 262,144 B (3s Cloud) + 2,048 B (Pre-AP) + 24,576 B (4-Line FDN) = 288,768 B
+ *              + 30,720 B (gfx canvas) = 319,488 / 344,064 B (24,576 B free!).
+ * Hot DSP inner loop lives in .rhot.tc (RAMTEXT, zero XIP calls, zero divides). */
 
 /* Exact 256-entry Q15 Hann window stored in .res (512 B) */
 static const uint16_t TC_HANN[256] AF_RES = {
@@ -25,32 +26,35 @@ static const uint16_t TC_HANN[256] AF_RES = {
 
 /* Non-empty .res2 marker so tools/build.py always packs a valid res2.bin */
 static const uint32_t TC_RES2_TAG[4] __attribute__((section(".res2.tc"), used)) = {
-    0x54433330u, 3u, 0u, 1u
+    0x54433331u, 3u, 1u, 0u
 };
 
-/* 3.0 s stereo granular buffer @ 22.05 kHz (262,144 B) + 4 allpass lines (8,192 B) */
-static int16_t tc_cloud_buf[2][TC_CLOUD_N] __attribute__((section(".pool")));
-static int16_t tc_diff_buf[4][TC_DIFF_N] __attribute__((section(".pool")));
+static int16_t tc_cloud_buf[2][TC_CLOUD_N] __attribute__((section(".pool"))); /* 262,144 B */
+static int16_t tc_preap_buf[2][TC_PREAP_N] __attribute__((section(".pool"))); /*   2,048 B */
+static int16_t tc_fdn_buf[4][TC_FDN_N]     __attribute__((section(".pool"))); /*  24,576 B */
 
-static const uint16_t TC_AP_LEN[4] = {179u, 311u, 211u, 353u};
+static const uint16_t TC_PREAP_LEN[2] = {149u, 211u};
+static const uint16_t TC_FDN_LEN[4]   = {1697u, 2027u, 2389u, 2803u};
 
 typedef struct {
     uint8_t  active;
     uint8_t  tag;        /* 0=norm, 1=rev, 2=shm, 3=frz */
-    uint8_t  pan_l;      /* 0..255 */
+    uint8_t  pan_l;
     uint8_t  pan_r;
-    uint32_t pos_q8;     /* read position in cloud_buf (Q8 samples, wrapped modulo 65536*256) */
-    int32_t  inc_q8;     /* playback rate (+256=1x, -256=rev, +512=oct, +384=fifth) */
-    uint32_t env_ph16;   /* 0..65535 grain window phase */
-    uint32_t env_inc16;  /* phase increment per 22.05 kHz sample */
+    uint32_t pos_q8;
+    int32_t  inc_q8;
+    uint32_t env_ph16;
+    uint32_t env_inc16;
     uint8_t  vis_x;
     uint8_t  vis_y;
 } tc_grain_t;
 
 static struct {
     uint32_t wr;
-    uint32_t diff_w[4];
-    int32_t  lp_l, lp_r;
+    uint32_t pre_w[2];
+    uint32_t fdn_w[4];
+    int32_t  fdn_lp[4];
+    uint32_t mod_ph;
     int32_t  fb_l, fb_r;
     int16_t  prev_up_l, prev_up_r;
     int32_t  frz_gain_q15;
@@ -68,99 +72,58 @@ static inline uint32_t tc_cl_rng(void)
     return tc_cl.rng;
 }
 
-static inline int32_t tc_hann_at(uint32_t ph16)
-{
-    if (!cr_res_ok) {
-        /* Triangle fallback if .res region unavailable */
-        uint32_t t = ph16 & 65535u;
-        return (int32_t)(t < 32768u ? t : 65535u - t);
-    }
-    uint32_t idx = (ph16 >> 8) & 255u;
-    return (int32_t)TC_HANN[idx];
-}
-
-static inline int32_t tc_cloud_read_lin(uint32_t ch, uint32_t pos_q8)
-{
-    uint32_t i0 = (pos_q8 >> 8) & TC_CLOUD_MASK;
-    uint32_t i1 = (i0 + 1u) & TC_CLOUD_MASK;
-    uint32_t f  = pos_q8 & 255u;
-    int32_t a = tc_cloud_buf[ch][i0];
-    int32_t b = tc_cloud_buf[ch][i1];
-    return a + (((b - a) * (int32_t)f) >> 8);
-}
-
-static inline int32_t tc_ap_step(uint32_t line, int32_t x, int32_t coef_q15)
-{
-    uint32_t len = TC_AP_LEN[line];
-    uint32_t rd = (tc_cl.diff_w[line] + TC_DIFF_N - len) & TC_DIFF_MASK;
-    int32_t d = tc_diff_buf[line][rd];
-    int32_t v = x + ((d * coef_q15) >> 15);
-    v = tc_clamp16(v);
-    tc_diff_buf[line][tc_cl.diff_w[line]] = (int16_t)v;
-    tc_cl.diff_w[line] = (tc_cl.diff_w[line] + 1u) & TC_DIFF_MASK;
-    return d - ((v * coef_q15) >> 15);
-}
-
 static void tc_cloud_init(void)
 {
     memset(&tc_cl, 0, sizeof tc_cl);
     tc_cl.frz_gain_q15 = 32767;
     tc_cl.spd_q12 = 4096;
-    tc_cl.rng = 0xC10D3001u;
+    tc_cl.rng = 0xC10D3100u;
 }
 
 static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int32_t beat_lock)
 {
     uint32_t k, pick = 0xFFu;
     for (k = 0; k < TC_NGRAINS; k++) {
-        if (!tc_cl.g[k].active) {
-            pick = k;
-            break;
-        }
+        if (!tc_cl.g[k].active) { pick = k; break; }
     }
     if (pick == 0xFFu)
-        pick = tc_cl_rng() % TC_NGRAINS;
+        pick = tc_cl_rng() & (TC_NGRAINS - 1u);
 
     tc_grain_t *g = &tc_cl.g[pick];
     uint32_t r = tc_cl_rng();
     uint32_t alive = j->alive;
     uint32_t cloud = j->cloud;
 
-    /* Grain duration in 22.05 kHz samples */
     uint32_t dur;
     if (beat_lock && j->beat_samples >= 8000u) {
-        /* 1/8 or 1/16 note locked to MPC clock at half-rate (22.05 kHz) */
         dur = (r & 1u) ? (j->beat_samples >> 2) : (j->beat_samples >> 3);
         if (dur < 1200u) dur = 1200u;
         if (dur > 18000u) dur = 18000u;
     } else {
-        dur = ((uint32_t)w->grain_ms * 88u) + ((cloud * 56u)) + (r & 1023u);
+        dur = ((uint32_t)w->grain_ms * 88u) + (cloud * 56u) + (r & 1023u);
         if (dur < 1400u) dur = 1400u;
         if (dur > 24000u) dur = 24000u;
     }
 
-    /* Read offset behind write head (scattered by ALIVE & CLOUD) */
     uint32_t back = beat_lock
         ? ((j->beat_samples >> 2) * (1u + (r & 3u)))
         : (1000u + (cloud * 180u) + ((r >> 4) % (8000u + alive * 220u)));
     if (back > 58000u) back = 58000u;
     uint32_t start = (tc_cl.wr + TC_CLOUD_N - back) & TC_CLOUD_MASK;
 
-    int32_t inc = 256; /* 1.0x */
+    int32_t inc = 256;
     uint8_t tag = 0;
 
-    /* Shimmer: octave (+2.0x) and fifth (+1.5x) grains, boosted by aftertouch */
-    uint32_t shm_chance = j->shimmer ? 55u : (uint32_t)(j->at_q15 >> 10);
+    /* Shimmer: octave (+2.0x) and fifth (+1.5x), boosted by aftertouch & build */
+    uint32_t shm_chance = (uint32_t)(j->shimmer ? 54 : 0) + (uint32_t)(j->at_q15 >> 10) + (uint32_t)(j->build_q15 >> 10);
     if ((r & 127u) < shm_chance) {
-        inc = ((r >> 8) & 1u) ? 512 : 384; /* +12 or +7 semitones */
+        inc = ((r >> 8) & 1u) ? 512 : 384;
         tag = 2;
     }
 
-    /* Micro-pitch organic drift from ALIVE */
     int32_t jit = (((int32_t)((r >> 12) & 255u) - 128) * (int32_t)alive) >> 10;
     inc += jit;
 
-    /* Reverse mode (or partial reverse in MICRO MOSAIC) */
     if (j->reverse || (w->mosaic && ((r >> 20) & 3u) == 0u)) {
         inc = -inc;
         if (tag == 0u) tag = 1;
@@ -175,71 +138,53 @@ static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int3
     g->env_ph16 = 0;
     g->env_inc16 = 65536u / dur;
     if (g->env_inc16 == 0u) g->env_inc16 = 1u;
-    uint32_t pan = 48u + ((r >> 16) % 160u);
+    uint32_t pan = 40u + ((r >> 16) % 176u);
     g->pan_l = (uint8_t)pan;
     g->pan_r = (uint8_t)(255u - pan);
-    g->vis_x = (uint8_t)(8u + (pan * 204u) / 255u);
-    g->vis_y = (uint8_t)(6u + ((start * 46u) >> 16));
+    g->vis_x = (uint8_t)(12u + ((pan * 196u) >> 8));
+    g->vis_y = (uint8_t)(8u + ((start * 80u) >> 16));
 }
 
-/* Dedicated Core 1 DSP job (16 stereo samples @ 22.05 kHz -> 32 @ 44.1 kHz) */
-static void tc_cloud_job(uint32_t unused)
+typedef struct {
+    int32_t fb_cloud;
+    int32_t fb_fdn;
+    int32_t hall_mix;
+    int32_t lp_coef;
+    const uint16_t *hann;   /* NULL if !cr_res_ok */
+    const uint16_t *pre_len;
+    const uint16_t *fdn_len;
+} tc_cl_blk_t;
+
+TC_AI int32_t tc_fdn_wrap_rd(uint32_t wr, uint32_t len, uint32_t max_len)
 {
-    (void)unused;
-    const tc_c1_job_t *j = &tc_c1_job;
-    const tc_world_t *w = &TC_WORLDS[j->world % TC_NWORLDS];
+    int32_t rd = (int32_t)wr - (int32_t)len;
+    if (rd < 0) rd += (int32_t)max_len;
+    if (rd >= (int32_t)max_len) rd -= (int32_t)max_len;
+    return rd;
+}
+
+/* HOT RAMTEXT CLOUD + 4-LINE HADAMARD FDN STUDIO HALL: ZERO XIP calls, ZERO divides! */
+static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
+{
     uint32_t i, k;
-
-    /* Smooth Tape Stop motor inertia */
-    int32_t spd_tgt = j->tape_stop ? 0 : 4096;
-    if (tc_cl.spd_q12 > spd_tgt) {
-        tc_cl.spd_q12 -= 10; /* ~380 ms spin-down */
-        if (tc_cl.spd_q12 < 0) tc_cl.spd_q12 = 0;
-    } else if (tc_cl.spd_q12 < spd_tgt) {
-        tc_cl.spd_q12 += 16; /* ~220 ms spin-up */
-        if (tc_cl.spd_q12 > 4096) tc_cl.spd_q12 = 4096;
-    }
-    tc_tape_speed_q12 = (int16_t)tc_cl.spd_q12;
-
-    /* Smooth Freeze write-gate */
-    int32_t frz_tgt = j->freeze ? 0 : 32767;
-    tc_cl.frz_gain_q15 += (frz_tgt - tc_cl.frz_gain_q15) >> 4;
-
-    /* Feedback gain (safe soft-limited ceiling against runaway) */
-    int32_t fb_g = ((int32_t)w->fb_base * 160) + ((int32_t)j->cloud * 64);
-    if (j->freeze) fb_g = 28000;
-    if (fb_g > 28600) fb_g = 28600;
-
-    /* Spawn interval */
-    uint32_t spawn_int = 1100u + (127u - j->cloud) * 14u;
-    if (w->mosaic && (j->subdiv_trig & 6u)) {
-        tc_cloud_spawn_grain(j, w, 1);
-    }
-
-    int32_t lp_coef = 3000 + ((int32_t)j->color * 190);
-    if (lp_coef > 27000) lp_coef = 27000;
+    int32_t fb_c = p->fb_cloud;
+    int32_t fb_h = p->fb_fdn;
+    int32_t h_mix = p->hall_mix;
+    int32_t lp_k = p->lp_coef;
 
     for (i = 0; i < (TC_CTL / 2u); i++) {
-        /* 2x downsample dry_prev -> 22.05 kHz */
         int32_t dl = ((int32_t)tc_dry_prev[0][i * 2u] + (int32_t)tc_dry_prev[0][i * 2u + 1u]) >> 1;
         int32_t dr = ((int32_t)tc_dry_prev[1][i * 2u] + (int32_t)tc_dry_prev[1][i * 2u + 1u]) >> 1;
 
-        /* Write to ring buffer (frozen smoothly when Freeze is on) */
         if (tc_cl.spd_q12 > 64) {
-            int32_t wl = ((dl + ((tc_cl.fb_l * fb_g) >> 15)) * tc_cl.frz_gain_q15) >> 15;
-            int32_t wr = ((dr + ((tc_cl.fb_r * fb_g) >> 15)) * tc_cl.frz_gain_q15) >> 15;
+            int32_t wl = ((dl + ((tc_cl.fb_l * fb_c) >> 15)) * tc_cl.frz_gain_q15) >> 15;
+            int32_t wr = ((dr + ((tc_cl.fb_r * fb_c) >> 15)) * tc_cl.frz_gain_q15) >> 15;
             tc_cloud_buf[0][tc_cl.wr] = (int16_t)tc_clamp16(wl);
             tc_cloud_buf[1][tc_cl.wr] = (int16_t)tc_clamp16(wr);
             tc_cl.wr = (tc_cl.wr + 1u) & TC_CLOUD_MASK;
         }
 
-        /* Organic grain spawn timer */
-        if (!w->mosaic && ++tc_cl.spawn_cnt >= spawn_int) {
-            tc_cl.spawn_cnt = 0;
-            tc_cloud_spawn_grain(j, w, 0);
-        }
-
-        /* Sum all active Hann-windowed stereo grains */
+        /* Sum 8 Hann-windowed stereo grains */
         int32_t gl = 0, gr = 0;
         for (k = 0; k < TC_NGRAINS; k++) {
             tc_grain_t *g = &tc_cl.g[k];
@@ -247,15 +192,25 @@ static void tc_cloud_job(uint32_t unused)
                 tc_grain_vis[k].amp = 0;
                 continue;
             }
-            int32_t env = tc_hann_at(g->env_ph16);
-            int32_t sl = tc_cloud_read_lin(0, g->pos_q8);
-            int32_t sr = tc_cloud_read_lin(1, g->pos_q8);
+            int32_t env;
+            if (p->hann) {
+                env = (int32_t)p->hann[(g->env_ph16 >> 8) & 255u];
+            } else {
+                uint32_t t = g->env_ph16 & 65535u;
+                env = (int32_t)(t < 32768u ? t : 65535u - t);
+            }
+            uint32_t i0 = (g->pos_q8 >> 8) & TC_CLOUD_MASK;
+            uint32_t i1 = (i0 + 1u) & TC_CLOUD_MASK;
+            int32_t f = (int32_t)(g->pos_q8 & 255u);
+            int32_t a0 = tc_cloud_buf[0][i0];
+            int32_t a1 = tc_cloud_buf[1][i0];
+            int32_t sl = a0 + (((tc_cloud_buf[0][i1] - a0) * f) >> 8);
+            int32_t sr = a1 + (((tc_cloud_buf[1][i1] - a1) * f) >> 8);
             sl = (sl * env) >> 15;
             sr = (sr * env) >> 15;
             gl += (sl * (int32_t)g->pan_l) >> 9;
             gr += (sr * (int32_t)g->pan_r) >> 9;
 
-            /* Advance grain read head scaled by tape stop inertia */
             int32_t step = (g->inc_q8 * tc_cl.spd_q12) >> 12;
             g->pos_q8 = (uint32_t)((int32_t)g->pos_q8 + step) & ((TC_CLOUD_N << 8) - 1u);
             g->env_ph16 += g->env_inc16;
@@ -270,27 +225,71 @@ static void tc_cloud_job(uint32_t unused)
             }
         }
 
-        /* Soft-limit grain sum before diffusion */
-        gl = tc_clamp16(gl);
-        gr = tc_clamp16(gr);
+        /* 2 input pre-diffuser allpasses (silky onset into FDN Hall) */
+        int32_t il = tc_clamp16(gl + (dl >> 2));
+        int32_t ir = tc_clamp16(gr + (dr >> 2));
+        {
+            uint32_t r0 = (tc_cl.pre_w[0] + TC_PREAP_N - p->pre_len[0]) & TC_PREAP_MASK;
+            int32_t d0 = tc_preap_buf[0][r0];
+            int32_t v0 = tc_clamp16(il + ((d0 * 18000) >> 15));
+            tc_preap_buf[0][tc_cl.pre_w[0]] = (int16_t)v0;
+            tc_cl.pre_w[0] = (tc_cl.pre_w[0] + 1u) & TC_PREAP_MASK;
+            il = d0 - ((v0 * 18000) >> 15);
 
-        /* 4-line stereo allpass diffusor (silky Clouds/Microcosm wash) */
-        int32_t dcoef = 18000 + ((int32_t)j->cloud * 50);
-        if (dcoef > 23500) dcoef = 23500;
-        int32_t wl = tc_ap_step(0, gl + ((tc_cl.fb_r * 3500) >> 15), dcoef);
-        wl = tc_ap_step(1, wl, dcoef - 1200);
-        int32_t wr = tc_ap_step(2, gr + ((tc_cl.fb_l * 3500) >> 15), dcoef);
-        wr = tc_ap_step(3, wr, dcoef - 1200);
+            uint32_t r1 = (tc_cl.pre_w[1] + TC_PREAP_N - p->pre_len[1]) & TC_PREAP_MASK;
+            int32_t d1 = tc_preap_buf[1][r1];
+            int32_t v1 = tc_clamp16(ir + ((d1 * 18000) >> 15));
+            tc_preap_buf[1][tc_cl.pre_w[1]] = (int16_t)v1;
+            tc_cl.pre_w[1] = (tc_cl.pre_w[1] + 1u) & TC_PREAP_MASK;
+            ir = d1 - ((v1 * 18000) >> 15);
+        }
 
-        /* Warm 1-pole LP damping */
-        tc_cl.lp_l += ((wl - tc_cl.lp_l) * lp_coef) >> 15;
-        tc_cl.lp_r += ((wr - tc_cl.lp_r) * lp_coef) >> 15;
-        tc_cl.fb_l = tc_softclip(tc_cl.lp_l >> 1);
-        tc_cl.fb_r = tc_softclip(tc_cl.lp_r >> 1);
+        /* Gentle triangle LFO modulation on FDN lines 2 & 3 (+/-4 samples) */
+        tc_cl.mod_ph += 19000u;
+        uint32_t tri = (tc_cl.mod_ph >> 20) & 15u;
+        int32_t mod_d = (int32_t)(tri < 8u ? tri : 15u - tri) - 4;
+
+        /* 4-Line Stereo Hadamard FDN Studio Hall @ 22.05 kHz */
+        int32_t fd[4];
+        fd[0] = tc_fdn_buf[0][tc_fdn_wrap_rd(tc_cl.fdn_w[0], p->fdn_len[0], TC_FDN_N)];
+        fd[1] = tc_fdn_buf[1][tc_fdn_wrap_rd(tc_cl.fdn_w[1], p->fdn_len[1], TC_FDN_N)];
+        fd[2] = tc_fdn_buf[2][tc_fdn_wrap_rd(tc_cl.fdn_w[2], (uint32_t)((int32_t)p->fdn_len[2] + mod_d), TC_FDN_N)];
+        fd[3] = tc_fdn_buf[3][tc_fdn_wrap_rd(tc_cl.fdn_w[3], (uint32_t)((int32_t)p->fdn_len[3] - mod_d), TC_FDN_N)];
+
+        /* 4x4 Hadamard orthogonal mixing (norm = /2) */
+        int32_t a = fd[0] + fd[1];
+        int32_t b = fd[0] - fd[1];
+        int32_t c = fd[2] + fd[3];
+        int32_t d = fd[2] - fd[3];
+        int32_t m0 = (a + c) >> 1;
+        int32_t m1 = (b + d) >> 1;
+        int32_t m2 = (a - c) >> 1;
+        int32_t m3 = (b - d) >> 1;
+
+        /* Damping + safe feedback write */
+        int32_t in_q = (il >> 1);
+        int32_t in_r = (ir >> 1);
+        int32_t raw[4];
+        raw[0] = in_q + ((m0 * fb_h) >> 15);
+        raw[1] = in_r + ((m1 * fb_h) >> 15);
+        raw[2] = in_q + ((m2 * fb_h) >> 15);
+        raw[3] = in_r + ((m3 * fb_h) >> 15);
+        for (k = 0; k < 4u; k++) {
+            tc_cl.fdn_lp[k] += ((raw[k] - tc_cl.fdn_lp[k]) * lp_k) >> 15;
+            tc_fdn_buf[k][tc_cl.fdn_w[k]] = (int16_t)tc_clamp16(tc_cl.fdn_lp[k]);
+            uint32_t nw = tc_cl.fdn_w[k] + 1u;
+            tc_cl.fdn_w[k] = nw >= TC_FDN_N ? 0u : nw;
+        }
+
+        int32_t hl = (fd[0] + fd[2]) >> 1;
+        int32_t hr = (fd[1] + fd[3]) >> 1;
+        int32_t ol = tc_clamp16(((gl * (32767 - (h_mix >> 1))) + (hl * h_mix)) >> 15);
+        int32_t or_ = tc_clamp16(((gr * (32767 - (h_mix >> 1))) + (hr * h_mix)) >> 15);
+
+        tc_cl.fb_l = tc_softclip(ol >> 1);
+        tc_cl.fb_r = tc_softclip(or_ >> 1);
 
         /* Linear 2x upsample back to 44.1 kHz */
-        int32_t ol = tc_clamp16(tc_cl.lp_l);
-        int32_t or_ = tc_clamp16(tc_cl.lp_r);
         tc_wet_out[0][i * 2u]      = (int16_t)((tc_cl.prev_up_l + ol) >> 1);
         tc_wet_out[1][i * 2u]      = (int16_t)((tc_cl.prev_up_r + or_) >> 1);
         tc_wet_out[0][i * 2u + 1u] = (int16_t)ol;
@@ -298,23 +297,78 @@ static void tc_cloud_job(uint32_t unused)
         tc_cl.prev_up_l = (int16_t)ol;
         tc_cl.prev_up_r = (int16_t)or_;
     }
+}
 
-    /* MPC Quarter-Note Sidechain Pump (K4 = PUMP) locked to tc_clock.phase_q16 */
+/* Dedicated Core 1 DSP job */
+static void tc_cloud_job(uint32_t unused)
+{
+    (void)unused;
+    const tc_c1_job_t *j = &tc_c1_job;
+    const tc_world_t *w = &TC_WORLDS[j->world % TC_NWORLDS];
+
+    /* Tape Stop motor inertia */
+    int32_t spd_tgt = j->tape_stop ? 0 : 4096;
+    if (tc_cl.spd_q12 > spd_tgt) {
+        tc_cl.spd_q12 -= 10;
+        if (tc_cl.spd_q12 < 0) tc_cl.spd_q12 = 0;
+    } else if (tc_cl.spd_q12 < spd_tgt) {
+        tc_cl.spd_q12 += 16;
+        if (tc_cl.spd_q12 > 4096) tc_cl.spd_q12 = 4096;
+    }
+    tc_tape_speed_q12 = (int16_t)tc_cl.spd_q12;
+
+    /* Smooth Freeze write-gate */
+    int32_t frz_tgt = j->freeze ? 0 : 32767;
+    tc_cl.frz_gain_q15 += (frz_tgt - tc_cl.frz_gain_q15) >> 4;
+
+    /* Spawn organic or beat-synced grains (XIP) */
+    uint32_t spawn_int = 1050u + (127u - j->cloud) * 14u;
+    if (w->mosaic && (j->subdiv_trig & 6u)) {
+        tc_cloud_spawn_grain(j, w, 1);
+    } else if (!w->mosaic) {
+        tc_cl.spawn_cnt += (TC_CTL / 2u);
+        if (tc_cl.spawn_cnt >= spawn_int) {
+            tc_cl.spawn_cnt = 0;
+            tc_cloud_spawn_grain(j, w, 0);
+        }
+    }
+
+    tc_cl_blk_t p;
+    p.fb_cloud = ((int32_t)w->fb_base * 155) + ((int32_t)j->cloud * 60);
+    if (j->freeze) p.fb_cloud = 27800;
+    if (p.fb_cloud > 28200) p.fb_cloud = 28200;
+
+    /* FDN feedback safely capped <= 28400 (plus subtle Build lift) */
+    p.fb_fdn = 15500 + ((int32_t)j->hall * 96) + (j->build_q15 >> 4);
+    if (j->freeze) p.fb_fdn += 2200;
+    if (p.fb_fdn > 28400) p.fb_fdn = 28400;
+
+    p.hall_mix = ((int32_t)j->hall * 220) + (j->build_q15 >> 3);
+    if (p.hall_mix > 29000) p.hall_mix = 29000;
+
+    p.lp_coef = 3200 + ((int32_t)j->color * 185);
+    if (p.lp_coef > 27000) p.lp_coef = 27000;
+    p.hann = cr_res_ok ? TC_HANN : 0;
+    p.pre_len = TC_PREAP_LEN;
+    p.fdn_len = TC_FDN_LEN;
+
+    FM1_FAR(tc_cloud_dsp_hot)(&p);
+
+    /* MPC Quarter-Note Sidechain Pump (K4 = PUMP) */
     if (j->pump == 0u) {
         tc_pump_gain_q15 = 32767;
     } else {
-        /* Fast 6% dip at beat start, smooth linear/quadratic recovery to 1.0 */
         uint32_t ph = j->phase_q16 & 65535u;
         uint32_t env;
         if (ph < 3072u) {
-            env = 65535u - ((ph * 65535u) / 3072u); /* rapid duck down */
+            env = 65535u - ((ph * 65535u) / 3072u);
         } else {
-            uint32_t u = (ph - 3072u) >> 8; /* 0..244 */
+            uint32_t u = (ph - 3072u) >> 8;
             if (u > 255u) u = 255u;
             uint32_t r = 255u - u;
-            env = (r * r); /* smooth convex recovery 0..65025 */
+            env = r * r;
         }
-        int32_t depth = ((int32_t)j->pump * 240); /* up to ~93% duck */
+        int32_t depth = (int32_t)j->pump * 240;
         int32_t duck = ((int32_t)(env >> 1) * depth) >> 15;
         int32_t g = 32767 - duck;
         if (g < 1800) g = 1800;
