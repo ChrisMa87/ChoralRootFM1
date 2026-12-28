@@ -8,6 +8,7 @@
 #define TC_HALF_FRAMES  128u
 #define TC_ARP_COUNT    5u
 #define TC_NWORLDS      24u
+#define TC_NGROOVES     9u
 #define TC_NVOICE       8u
 #define TC_NGRAINS      8u
 #define TC_CLOUD_N      65536u

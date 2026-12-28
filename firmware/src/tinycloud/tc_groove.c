@@ -3,7 +3,9 @@
  * 8 curated 16-step grooves locked to tc_clock 96 PPQN with MPC-style swing (50..68%).
  * Smart MPC coexistence: auto-mutes on incoming EXT MIDI clock rising edge. */
 
+#ifndef TC_NGROOVES
 #define TC_NGROOVES 9u
+#endif
 
 static const char *const TC_GRV_NAMES[TC_NGROOVES] = {
     "LOFI DUST", "UK GARAGE", "HOUSE 4x4", "TINY BRUSH",
