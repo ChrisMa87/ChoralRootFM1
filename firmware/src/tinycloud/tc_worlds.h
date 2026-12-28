@@ -16,7 +16,7 @@
 #define TC_PREAP_MASK   511u
 #define TC_FDN_N        3072u
 
-enum { TC_PLAY_CHORD = 0, TC_PLAY_OCT5 = 1, TC_PLAY_SINGLE = 2, TC_PLAY_COUNT = 3 };
+enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3, TC_PLAY_COUNT = 4 };
 enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2 };
 enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
@@ -103,11 +103,11 @@ typedef struct {
 
 static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     /* ===== KEYS (01..04) ===== */
-    /* 01 FELT PIANO — Karplus-Strong felt string + warm pad bed + key-off thump */
+    /* 01 FELT PIANO — Karplus-Strong felt string, grounded dry-ish studio default */
     {
         "FELT PIANO", TC_FAM_KEYS, TOPO_STRING_KS, WT_TAPE_STRINGS, WT_CHOIR_OOH,
         TC_AT_FILTER, 0, 28, 0, 0, 28, 1,
-        56, 42, 74, 0,   32, 22, 74, 12,   0, 0, 0,
+        58, 19, 19, 0,   20, 28, 32, 6,    0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32724, 32670, 32610}, {240, 120, 48, 24},
         2400, 32746, 310, 82, 86, TC_COL_K1
     },
@@ -245,13 +245,13 @@ static const uint8_t TC_SCALE_MIN[7] = {0, 2, 3, 5, 7, 8, 10};
 static const char *const TC_NOTE_NAMES[12] = {
     "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"
 };
-static const char *const TC_PLAY_NAMES[TC_PLAY_COUNT] = {"CHORD", "OCT+5", "SINGLE"};
+static const char *const TC_PLAY_NAMES[TC_PLAY_COUNT] = {"SINGLE", "TRIAD", "OCT+5", "WIDE"};
 
 /* Shared live instrument state */
 typedef struct {
     volatile uint8_t world;        /* 0..15 */
     volatile uint8_t view;         /* TC_VIEW_JAM / EDIT / SCENES */
-    volatile uint8_t play_mode;    /* 0=CHORD, 1=OCT+5, 2=SINGLE */
+    volatile uint8_t play_mode;    /* 0=SINGLE, 1=TRIAD, 2=OCT+5, 3=WIDE */
     volatile uint8_t key_root;     /* 0..11 */
     volatile uint8_t key_minor;    /* 0=MAJ, 1=MIN */
     volatile int8_t  octave;       /* -2..+2 */
@@ -384,20 +384,20 @@ typedef struct {
 } tc_scene_t;
 
 static const tc_scene_t TC_FACTORY_SCENES[4] = {
-    /* A · FELT PNO: 01 FELT PIANO, soft felt, lush hall, no pump */
-    {"FELT PNO", 0,  56, 42, 74, 0,   32, 22, 74, 12,  0, 0, TC_PLAY_CHORD, 0, 0, 0, 0},
+    /* A · CLN TRIAD: 01 FELT PIANO, clean dry diatonic triads, light hall, CLOUD=0% */
+    {"CLN TRIAD", 0,  60, 14, 0,  0,   18, 28, 28, 0,   0, 0, TC_PLAY_TRIAD, 0, 0, 0, 0},
     /* B · VIBRA RL: 07 VIBRA TREM + ARP ROLL + warm shimmer halo */
-    {"VIBRA RL", 6,  68, 52, 64, 18,  24, 48, 72, 82,  1, 0, TC_PLAY_CHORD, 0, 0, 1, 0},
+    {"VIBRA RL",  6,  68, 52, 64, 18,  24, 48, 72, 82,  1, 0, TC_PLAY_WIDE,  0, 0, 1, 0},
     /* C · REESE PM: 14 REESE WARM + bold MPC quarter-note pump */
-    {"REESE PM", 13, 52, 74, 42, 86,  52, 34, 40, 18,  0, 0, TC_PLAY_CHORD, 0, 0, 0, 0},
+    {"REESE PM",  13, 52, 74, 42, 86,  52, 34, 40, 18,  0, 0, TC_PLAY_WIDE,  0, 0, 0, 0},
     /* D · CHOIR MS: 10 CHOIR MIST + cloud/shimmer/freeze wash */
-    {"CHOIR MS", 9,  50, 62, 92, 12,  36, 22, 92, 24,  0, 1, TC_PLAY_CHORD, 1, 0, 1, 0},
+    {"CHOIR MS",  9,  50, 62, 92, 12,  36, 22, 92, 24,  0, 1, TC_PLAY_WIDE,  1, 0, 1, 0},
 };
 
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433335u /* "TC35" */
+#define TC_PERSIST_MAGIC 0x54433336u /* "TC36" */
 typedef struct {
     uint32_t magic;
     uint8_t world;

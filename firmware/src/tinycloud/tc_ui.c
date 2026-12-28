@@ -118,7 +118,7 @@ static void tc_scene_trigger(uint8_t idx)
     tc.world = s->world < TC_NWORLDS ? s->world : 0u;
     tc.arp_on = s->arp_on & 1u;
     tc.arp_mode = s->arp_mode & 3u;
-    tc.play_mode = s->play_mode < TC_PLAY_COUNT ? s->play_mode : TC_PLAY_CHORD;
+    tc.play_mode = s->play_mode < TC_PLAY_COUNT ? s->play_mode : TC_PLAY_SINGLE;
     tc.freeze = s->freeze & 1u;
     tc.reverse = s->reverse & 1u;
     tc.shimmer = s->shimmer & 1u;
@@ -171,12 +171,16 @@ static void tc_settings_load(void)
         tc.dust = tc.dust_tgt = p.dust <= 127u ? p.dust : 48u;
         tc.dust_q8 = (uint16_t)tc.dust << 8;
         for (i = 0; i < 4u; i++) {
-            if (p.scenes[i].world < TC_NWORLDS) tc_scenes[i] = p.scenes[i];
+            if (p.scenes[i].world < TC_NWORLDS) {
+                tc_scenes[i] = p.scenes[i];
+                if (tc_scenes[i].play_mode >= TC_PLAY_COUNT)
+                    tc_scenes[i].play_mode = TC_PLAY_SINGLE;
+            }
         }
         tc_clock_set_int_bpm(tc.int_bpm);
         return;
     }
-    tc.play_mode = TC_PLAY_CHORD;
+    tc.play_mode = TC_PLAY_SINGLE;
     tc.key_root = 0;
     tc.key_minor = 1;
     tc.octave = 0;
@@ -710,7 +714,7 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
     tc_aura_ring(cx, cy, cloud_r, r_mid, 2);
     tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, TC_COL_CARD, 1);
 
-    /* Compact Studio Family badge in top-left of Aura strip */
+    /* Compact Studio Family badge (top-left) & Play Mode badge (top-right) of Aura strip */
     {
         int32_t fy = 31 - strip_y;
         if (fy > -16 && fy < 64) {
@@ -718,6 +722,8 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
             uint16_t fc = TC_FAM_COLORS[fam];
             cv_rrect(8, fy, 42, 13, 4, fc, TC_COL_BG);
             cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], TC_COL_CREAM, fc);
+            cv_rrect(184, fy, 48, 13, 4, TC_COL_CARD, TC_COL_BG);
+            cv_text_c(208, fy + 1, &AF_S, TC_PLAY_NAMES[tc.play_mode % TC_PLAY_COUNT], TC_COL_INK, TC_COL_CARD);
         }
     }
 

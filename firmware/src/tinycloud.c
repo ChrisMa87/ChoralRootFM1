@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.5"
+#define FELUCCA_VERSION "TinyOS 3.5.1"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -201,10 +201,9 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     if (c1_posted) (void)cr_c1_wait();
     else           tc_cloud_job(0);
 
-    /* Master mix + Build-Up HPF (~30 Hz -> ~1.8 kHz) + Pump + Limiter + Save Fade */
-    int32_t wet_amt = (int32_t)tc.cloud * 235 + (tc.build_q15 >> 2);
-    if (wet_amt > 31500) wet_amt = 31500;
-    int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 105);
+    /* Master mix: CLOUD=0 & HALL=0 -> bit-exact 100% dry! CLOUD=0 & HALL>0 -> dry + optional Hall only */
+    int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.build_q15 < 256) ? 0 : 32767;
+    int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 95);
     int32_t hp_k = 140 + ((tc.build_q15 * 7400) >> 15); /* ~30 Hz .. ~1.8 kHz */
     int32_t pump_g  = (int32_t)tc_pump_gain_q15;
     int32_t mst_g   = (int32_t)tc.master_q12;
@@ -428,7 +427,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "3.5", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "3.5.1", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();

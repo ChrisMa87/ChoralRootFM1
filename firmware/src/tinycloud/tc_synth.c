@@ -452,6 +452,34 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
     if (tc.play_mode == TC_PLAY_SINGLE) {
         chord_n[0] = (uint8_t)root;
         n_notes = 1;
+    } else if (tc.play_mode == TC_PLAY_TRIAD) {
+        /* Clean diatonic 3-note triad on exact pressed root — NO 7/9/11 extensions! */
+        const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
+        uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
+        int32_t deg = -1;
+        static const uint8_t TRI_MAJ[3]  = {0, 4, 7};
+        static const uint8_t TRI_MIN[3]  = {0, 3, 7};
+        static const uint8_t TRI_SUS2[3] = {0, 2, 7};
+        const uint8_t *tri = tc.key_minor ? TRI_MIN : TRI_MAJ;
+        qname = tc.key_minor ? "m" : "M";
+        for (i = 0; i < 7u; i++) {
+            if (sc[i] == pc_rel) { deg = (int32_t)i; break; }
+        }
+        if (deg >= 0) {
+            if (!tc.key_minor) {
+                if (deg == 0 || deg == 3 || deg == 4) { tri = TRI_MAJ;  qname = "M"; }
+                else if (deg == 6)                    { tri = TRI_SUS2; qname = "sus2"; }
+                else                                  { tri = TRI_MIN;  qname = "m"; }
+            } else {
+                if (deg == 0 || deg == 3 || deg == 4) { tri = TRI_MIN;  qname = "m"; }
+                else if (deg == 1)                    { tri = TRI_SUS2; qname = "sus2"; }
+                else                                  { tri = TRI_MAJ;  qname = "M"; }
+            }
+        }
+        for (i = 0; i < 3u; i++) {
+            int32_t mn = root + (int32_t)tri[i];
+            if (mn >= 18 && mn <= 116) chord_n[n_notes++] = (uint8_t)mn;
+        }
     } else if (tc.play_mode == TC_PLAY_OCT5) {
         static const int8_t OCT5[3] = {-12, 0, 7};
         for (i = 0; i < 3u; i++) {
@@ -460,7 +488,7 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         }
         qname = "O+5";
     } else {
-        /* TC_PLAY_CHORD: ALWAYS rooted on exact pressed key — NEVER shifts root! */
+        /* TC_PLAY_WIDE: expressive voice-led chord with velocity extensions */
         const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
         uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
         int32_t deg = -1;
@@ -543,13 +571,15 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
         return;
     }
 
+    static const uint16_t STRUM_TRIAD[3] = {0, 90, 180}; /* subtle 0 / 2 ms / 4 ms */
     static const uint16_t STRUM_NORM[5] = {0, 260, 560, 900, 1260};
     static const uint16_t STRUM_WIDE[5] = {0, 400, 860, 1380, 1940};
-    const uint16_t *strum = (vel >= 100u) ? STRUM_WIDE : STRUM_NORM;
+    const uint16_t *strum = (tc.play_mode == TC_PLAY_TRIAD) ? STRUM_TRIAD
+                          : ((vel >= 100u) ? STRUM_WIDE : STRUM_NORM);
     for (i = 0; i < n_notes; i++) {
         uint8_t vv = (uint8_t)(i == 0u ? vel : (vel * 220u) >> 8);
         if (vv < 18u) vv = 18u;
-        uint16_t ds = (n_notes == 1u) ? 0u : strum[i < 5u ? i : 4u];
+        uint16_t ds = (n_notes == 1u) ? 0u : (tc.play_mode == TC_PLAY_TRIAD ? strum[i < 3u ? i : 2u] : strum[i < 5u ? i : 4u]);
         tc_trigger_voice_src(chord_n[i], vv, key, TC_SRC_LIVE, ds, (uint8_t)i);
         tc_looper_rec_note(chord_n[i], vv, 1);
     }

@@ -155,6 +155,7 @@ static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int3
 
 typedef struct {
     int32_t fb_cloud;
+    int32_t cloud_mix;
     int32_t fb_fdn;
     int32_t hall_mix;
     int32_t lp_coef;
@@ -178,6 +179,7 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
 {
     uint32_t i, k;
     int32_t fb_c = p->fb_cloud;
+    int32_t c_mix = p->cloud_mix;
     int32_t fb_h = p->fb_fdn;
     int32_t h_mix = p->hall_mix;
     int32_t lp_k = p->lp_coef;
@@ -235,9 +237,18 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
             }
         }
 
+        /* Gate/scale granular cloud strictly by cloud_mix (CLOUD=0% -> pure 0!) */
+        if (c_mix == 0) {
+            gl = 0;
+            gr = 0;
+        } else {
+            gl = (gl * c_mix) >> 15;
+            gr = (gr * c_mix) >> 15;
+        }
+
         /* 2 input pre-diffuser allpasses (silky onset into FDN Hall) */
-        int32_t il = tc_clamp16(gl + (dl >> 2));
-        int32_t ir = tc_clamp16(gr + (dr >> 2));
+        int32_t il = tc_clamp16(gl + (dl >> 1));
+        int32_t ir = tc_clamp16(gr + (dr >> 1));
         {
             uint32_t r0 = (tc_cl.pre_w[0] + TC_PREAP_N - p->pre_len[0]) & TC_PREAP_MASK;
             int32_t d0 = tc_preap_buf[0][r0];
@@ -293,8 +304,8 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
 
         int32_t hl = (fd[0] + fd[2]) >> 1;
         int32_t hr = (fd[1] + fd[3]) >> 1;
-        int32_t ol = tc_clamp16(((gl * (32767 - (h_mix >> 1))) + (hl * h_mix)) >> 15);
-        int32_t or_ = tc_clamp16(((gr * (32767 - (h_mix >> 1))) + (hr * h_mix)) >> 15);
+        int32_t ol = tc_clamp16(gl + ((hl * h_mix) >> 15));
+        int32_t or_ = tc_clamp16(gr + ((hr * h_mix) >> 15));
 
         /* Subtle stereo ensemble / chorus taps reusing existing Cloud ring (0 B extra .pool!) */
         tc_cl.ch_ph += 13500u;
@@ -402,23 +413,34 @@ static void tc_cloud_job(uint32_t unused)
     if (j->freeze) p.fb_cloud = 27800;
     if (p.fb_cloud > 28200) p.fb_cloud = 28200;
 
+    if (j->cloud == 0u && j->build_q15 < 256) {
+        p.cloud_mix = 0;
+    } else {
+        p.cloud_mix = ((int32_t)j->cloud * 175) + (j->build_q15 >> 2);
+        if (p.cloud_mix > 26000) p.cloud_mix = 26000;
+    }
+
     /* FDN feedback safely capped <= 28400 (plus subtle Build lift) */
     p.fb_fdn = 15500 + ((int32_t)j->hall * 96) + (j->build_q15 >> 4);
     if (j->freeze) p.fb_fdn += 2200;
     if (p.fb_fdn > 28400) p.fb_fdn = 28400;
 
-    p.hall_mix = ((int32_t)j->hall * 220) + (j->build_q15 >> 3);
-    if (p.hall_mix > 29000) p.hall_mix = 29000;
+    if (j->hall == 0u && j->build_q15 < 256) {
+        p.hall_mix = 0;
+    } else {
+        p.hall_mix = ((int32_t)j->hall * 140) + (j->build_q15 >> 3);
+        if (p.hall_mix > 22000) p.hall_mix = 22000;
+    }
 
     p.lp_coef = 3200 + ((int32_t)j->color * 185);
     if (p.lp_coef > 27000) p.lp_coef = 27000;
-    if (j->dust == 0u) {
+    if (j->dust == 0u || (j->cloud == 0u && j->hall == 0u && j->build_q15 < 256)) {
         p.dust_gain = 0;
     } else {
         int32_t dgn = ((int32_t)j->dust * 18) + ((int32_t)j->alive * 3);
         p.dust_gain = dgn > 2600 ? 2600 : dgn;
     }
-    if (j->chorus == 0u) {
+    if (j->chorus == 0u || (j->cloud == 0u && j->hall == 0u && j->build_q15 < 256)) {
         p.chorus_mix = 0;
     } else {
         int32_t cm = ((int32_t)j->chorus * 110) + ((int32_t)j->alive * 24);
