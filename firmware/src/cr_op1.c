@@ -414,7 +414,7 @@ static __attribute__((noinline)) void cu_op_apply_space_val(int32_t v)
     xfp[XP_DMODE] = (v > 50 || frz > 40) ? 1 : 0;
 }
 
-static void cu_op_apply_val(uint32_t k, int32_t v)
+static void cu_op_apply_val_ex(uint32_t k, int32_t v, int live_mod)
 {
     uint32_t e = trk[CR_PART_CHORD].eng_req % NENGINES;
     int32_t v127;
@@ -459,7 +459,8 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
         } else
 #endif
         if (e == ENGI_FM6) {
-            cu_op_tset(P_E2, -48 + (v * 96) / 100, -64, 63);
+            if (!live_mod)
+                cu_op_tset(P_E2, -48 + (v * 96) / 100, -64, 63);
         } else if (e == 7u) {
             cu_op_tset(P_E3, -8 + (v * 16) / 100, -8, 8);
         }
@@ -478,6 +479,10 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
     }
 
     case OP_M_MORPH: {
+#if CR_OP_DSP
+        if (e != ENGI_FM6)
+            op_dsp.morph_mod = 0;
+#endif
 #if FELUCCA_VA
         if (e == ENGI_VA) {
             cu_op_tset(P_E5, (v * 96) / 100, 0, 127);
@@ -513,8 +518,17 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
         } else
 #endif
         if (e == ENGI_FM6) {
-            cu_op_tset(P_E1, -4 + (v * 11) / 100, -7, 7);
-            cu_op_tset(P_E6, (v * 88) / 100, 0, 127);
+            if (!live_mod) {
+                cu_op_tset(P_E1, -4 + (v * 11) / 100, -7, 7);
+                cu_op_tset(P_E6, (v * 88) / 100, 0, 127);
+#if CR_OP_DSP
+                op_dsp.morph_mod = 0;
+#endif
+            } else {
+#if CR_OP_DSP
+                op_dsp.morph_mod = (int8_t)cu_op_clamp(((v - (int32_t)cu_op.m[OP_M_MORPH]) * 3) >> 2, -40, 40);
+#endif
+            }
         } else if (e == 7u) {
             cu_op_tset(P_E2, -4 + (v * 10) / 100, -8, 8);
             cu_op_tset(P_E4, (v * 6) / 100, 0, 6);
@@ -553,9 +567,14 @@ static void cu_op_apply_val(uint32_t k, int32_t v)
     }
 }
 
+static void cu_op_apply_val(uint32_t k, int32_t v)
+{
+    cu_op_apply_val_ex(k, v, 0);
+}
+
 static void cu_op_apply(uint32_t k)
 {
-    cu_op_apply_val(k, (int32_t)cu_op.m[k & 3u]);
+    cu_op_apply_val_ex(k, (int32_t)cu_op.m[k & 3u], 0);
 }
 
 static void cu_op_cc_out(uint32_t cc, uint32_t v127)
@@ -579,7 +598,11 @@ static uint8_t cu_op_env_get(uint32_t k)
     }
     if (e == ENGI_FM6 && dp && dp->get) {
         v = dp->get(t, k == 2u ? 20u : 19u, k);
-        return (uint8_t)cu_op_clamp(k == 2u ? (v * 100) / 99 : ((99 - v) * 100) / 80, 0, 100);
+        if (k == 2u)
+            return (uint8_t)cu_op_clamp(v <= 0 ? 0 : v <= 55 ? 1 : ((v - 55) * 100 + 22) / 44, 0, 100);
+        if (k == 1u)
+            return (uint8_t)cu_op_clamp(((82 - v) * 100 + 28) / 56, 0, 100);
+        return (uint8_t)cu_op_clamp(((99 - v) * 100) / (k == 3u ? 82 : 79), 0, 100);
     }
 #if FELUCCA_CZ
     if (e == ENGI_CZ && dp && dp->get) {
@@ -617,8 +640,15 @@ static void cu_op_env_set(uint32_t k, int32_t pct)
             uint32_t b = (5u - op) * FP_OP;
             if (!fm6_carrier(alg, op + 1u))
                 continue;
-            if (k == 2u) v[b + FP_L1 + 2u] = (uint8_t)((pct * 99) / 100);
-            else v[b + FP_R1 + k] = (uint8_t)(99 - (pct * (k == 3u ? 82 : 79)) / 100);
+            if (k == 2u) {
+                uint8_t lv = pct <= 0 ? 0u : (uint8_t)(55 + (pct * 44) / 100);
+                v[b + FP_L1 + 1u] = lv;
+                v[b + FP_L1 + 2u] = lv;
+            } else if (k == 1u) {
+                v[b + FP_R1 + 1u] = (uint8_t)(82 - (pct * 56) / 100);
+            } else {
+                v[b + FP_R1 + k] = (uint8_t)(99 - (pct * (k == 3u ? 82 : 79)) / 100);
+            }
         }
         fm6_put_patch(CR_PART_CHORD, v, 0);
         return;
@@ -792,6 +822,9 @@ static void cu_op_preset_load(uint32_t idx, int full_load, int jitter)
     {
         int32_t base[4] = {pr->tone, pr->morph, pr->dirt, pr->space};
         cu_op.morph_rem = 0;
+#if CR_OP_DSP
+        op_dsp.morph_mod = 0;
+#endif
         for (k = 0; k < OP_M_N; k++) {
             int32_t jit = jitter ? ((int32_t)(cu_op_rand() % 19u) - 9) : 0;
             cu_op.m[k] = (uint8_t)cu_op_clamp(base[k] + jit, 4, 98);
@@ -1853,8 +1886,13 @@ static void cu_op_lfo_sync_ui(void)
     uint32_t k, mask = 0;
     cu_op.lfo_ph = (uint16_t)(op_rt.lfo_ph24 >> 8);
     cu_op.lfo_cur = w;
-    if (!r || !dep || dst == 6u || w == cu_op.lfo_last_applied)
+    if (!r || !dep || dst == 6u || w == cu_op.lfo_last_applied) {
+#if CR_OP_DSP
+        if ((!r || !dep || dst == 6u) && !cu_op.at_smooth && !cu_op.morph_rem)
+            op_dsp.morph_mod = 0;
+#endif
         return;
+    }
     cu_op.lfo_last_applied = w;
     ofs = ((int32_t)w * (int32_t)dep * 44) >> 14;
     if (dst < 4u) {
@@ -1873,7 +1911,7 @@ static void cu_op_lfo_sync_ui(void)
     }
     for (k = 0; k < 4u; k++)
         if (mask & (1u << k))
-            cu_op_apply_val(k, (int32_t)cu_op.m[k] + d[k]);
+            cu_op_apply_val_ex(k, (int32_t)cu_op.m[k] + d[k], 1);
 }
 
 /* Additive Aftertouch bloom only (LFO itself now runs deterministically in audio ISR!) */
@@ -1885,8 +1923,8 @@ static void cu_op_lfo_tick(uint32_t dt, int at_changed)
     {
         int32_t at_tone = (int32_t)(cu_op.at_smooth * 24u / 127u);
         int32_t at_morph = (int32_t)(cu_op.at_smooth * 18u / 127u);
-        cu_op_apply_val(0u, (int32_t)cu_op.m[0] + at_tone);
-        cu_op_apply_val(1u, (int32_t)cu_op.m[1] + at_morph);
+        cu_op_apply_val_ex(0u, (int32_t)cu_op.m[0] + at_tone, 1);
+        cu_op_apply_val_ex(1u, (int32_t)cu_op.m[1] + at_morph, 1);
     }
 }
 
@@ -1915,7 +1953,7 @@ static void cu_op_tick(uint32_t now)
                 cu_op.m[k] = (uint8_t)tgt;
             else
                 cu_op.m[k] = (uint8_t)(cur + (tgt - cur) / (int32_t)(cu_op.morph_rem + 1u));
-            cu_op_apply(k);
+            cu_op_apply_val_ex(k, (int32_t)cu_op.m[k], cu_op.morph_rem > 0u);
         }
     }
 

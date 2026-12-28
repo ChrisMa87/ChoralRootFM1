@@ -1026,7 +1026,8 @@ static void fm6_sync(track_t *t, const voice_t *self)
         fm6_keyed(s, ed, fm6_note(t, v));
         if (s->down)
             for (k = 0; k < 6u; k++)
-                fm6_eg_go(&s->eg[k], &ed[k * FP_OP], s->ol[k], s->rs[k], 2);
+                if (s->eg[k].ix >= 2u)
+                    fm6_eg_go(&s->eg[k], &ed[k * FP_OP], s->ol[k], s->rs[k], 2);
     }
     P->pt.hash = h;
     P->pt.trn = ed[FP_TRNSP];

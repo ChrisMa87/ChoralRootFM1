@@ -95,5 +95,6 @@ CR_VENEER(void, p5_pool_take, (const track_t *self, track_t *vp, uint32_t k), (s
 CR_VENEER(int32_t, op_tape_sat, (int32_t x, uint32_t drv_q8), (x, drv_q8))
 CR_VENEER(int32_t, op_svf_step, (int32_t in, int32_t cut, int32_t q, int32_t *lp_p, int32_t *bp_p, uint32_t mode),
           (in, cut, q, lp_p, bp_p, mode))
+CR_VENEER(void, op_dsp_warm_block, (int32_t *ml, int32_t *mr, uint32_t n, const uint32_t *cfg), (ml, mr, n, cfg))
 #endif
 #endif

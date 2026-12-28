@@ -1,6 +1,6 @@
-# TinyOS 2.1.1 — Studio Cockpit Benutzerhandbuch (MPC Sample Master + FM-1)
+# TinyOS 2.1.2 — Studio Cockpit Benutzerhandbuch (MPC Sample Master + FM-1)
 
-> **Firmware:** `TinyOS 2.1.1` (`Warm-Studio Cockpit`, Hardware-ID `FM-1_920`)  
+> **Firmware:** `TinyOS 2.1.2` (`Warm-Studio Cockpit`, Hardware-ID `FM-1_920`)  
 > **Workflow:** **Akai MPC Sample** als MIDI-Master (3,5-mm-TRS-MIDI & Audio) + **M-VAVE FM-1** als emotionales Tiny-Desk-/Lo-Fi-Live-Instrument.  
 > **Audio/DSP/MIDI-Basis:** 100 % unveränderte `M1–M5`-Engine (`cr_mclk_t`, Low-Lat `UART1`, `RAMTEXT`-DSP, 20 verifizierte Tiny-Desk-Presets, konfliktfreie `CC 20–24`-Tabelle).
 
@@ -76,16 +76,16 @@
 
 ---
 
-## 6. Installation (`TinyOS 2.1.1`)
+## 6. Installation (`TinyOS 2.1.2`)
 
 1. **PowerShell:**
    ```powershell
    cd c:\Users\chris\Documents\Antigravity
    .\venv\Scripts\python.exe -m http.server 8000 --directory ChoralRootFM1\build\site
    ```
-2. **Chrome / Edge:** `http://localhost:8000/webapp/installer/` öffnen (`Strg + Shift + R` bei Cache-Warnung) und **„Install TinyOS 2.1.1“** klicken.
+2. **Chrome / Edge:** `http://localhost:8000/webapp/installer/` öffnen (`Strg + Shift + R` bei Cache-Warnung) und **„Install TinyOS 2.1.2“** klicken.
 3. **Oder direkt per CLI:**
    ```powershell
-   .\venv\Scripts\python.exe ChoralRootFM1\tools\fm1_install.py ChoralRootFM1\build\milestones\TinyOS_2.1.1.fwsc
+   .\venv\Scripts\python.exe ChoralRootFM1\tools\fm1_install.py ChoralRootFM1\build\milestones\TinyOS_2.1.2.fwsc
    ```
 4. **Update-Modus (Notfall):** `OCT-` beim Einschalten gedrückt halten (3× Blinken, schwarzer Bildschirm).
