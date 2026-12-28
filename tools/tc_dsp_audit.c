@@ -39,6 +39,7 @@ static void str_cpy(char *d, const char *s, uint32_t n) {
 
 static int32_t lim_g = 32767;
 static int32_t dc_l, dc_r;
+static int32_t tilt_l, tilt_r;
 
 static void reset_dsp(uint8_t widx) {
     memset(&tc, 0, sizeof tc);
@@ -51,9 +52,9 @@ static void reset_dsp(uint8_t widx) {
     tc.freeze = w->def_frz;  tc.reverse = w->def_rev; tc.shimmer = w->def_shm;
     tc.dust = tc.dust_tgt = 48; tc.dust_q8 = 48u << 8;
     tc.loop_multi = 1; tc.int_bpm = 120; tc.master_q12 = 4096;
-    tc.swing = 50; tc.groove_lvl = 78;
+    tc.swing = 50; tc.groove_lvl = 78; tc.master_tone = 1;
     tc.save_fade_q15 = 32767;
-    lim_g = 32767; dc_l = 0; dc_r = 0;
+    lim_g = 32767; dc_l = 0; dc_r = 0; tilt_l = 0; tilt_r = 0;
     tc_synth_init();
     tc_looper_init();
     tc_arp_init();
@@ -100,6 +101,15 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
         dc_r += ((mr << 8) - dc_r) >> 9;
         ml -= dc_l >> 8;
         mr -= dc_r >> 8;
+        tilt_l += ((ml - tilt_l) * 4400) >> 15;
+        tilt_r += ((mr - tilt_r) * 4400) >> 15;
+        if (tc.master_tone == 0u) {
+            ml += (tilt_l - ml) >> 2;
+            mr += (tilt_r - mr) >> 2;
+        } else if (tc.master_tone == 2u) {
+            ml += (ml - tilt_l) >> 3;
+            mr += (mr - tilt_r) >> 3;
+        }
         int32_t pk = abs(ml) > abs(mr) ? abs(ml) : abs(mr);
         if (pk > 24576) {
             int32_t tgt = (24576 * 32767) / (pk + 1);
@@ -140,7 +150,7 @@ int main(void) {
     double rms_db[TC_NWORLDS];
     double min_db = 999.0, max_db = -999.0;
 
-    printf("=== TinyOS 4.0 Host DSP Audio Audit (20 Instruments) ===\n");
+    printf("=== TinyOS 4.2 Host DSP Audio Audit (20 Instruments) ===\n");
     printf("%-3s %-14s %-7s %-7s %-8s %-7s\n", "#", "INSTRUMENT", "PEAK", "DC", "RMS_dB", "TRIM");
     for (uint8_t w = 0; w < TC_NWORLDS; w++) {
         reset_dsp(w);
@@ -281,6 +291,26 @@ int main(void) {
         double gdc = gsum / (double)(nblk * TC_CTL);
         printf("Groove %02d %-12s + Synth + Pump: peak=%d, dc=%+.1f\n", gp, TC_GRV_NAMES[gp - 1], gpk, gdc);
         if (gpk >= 32700 || fabs(gdc) >= 64.0) { printf("  FAIL groove test!\n"); fail = 1; }
+    }
+
+    /* Test 7: Master Warmth Tilt (WARM & AIR) */
+    for (int tm = 0; tm <= 2; tm += 2) {
+        reset_dsp(0);
+        tc.master_tone = (uint8_t)tm;
+        tc_synth_note_on_src(60, 96, TC_SRC_LIVE);
+        tc_synth_note_on_src(67, 96, TC_SRC_LIVE);
+        int32_t tpk = 0; double tsum = 0;
+        uint32_t nblk = (TC_FS * 1u) / TC_CTL;
+        for (uint32_t b = 0; b < nblk; b++) {
+            step_block(bl, br);
+            for (uint32_t i = 0; i < TC_CTL; i++) {
+                if (abs(bl[i]) > tpk) tpk = abs(bl[i]);
+                tsum += bl[i];
+            }
+        }
+        double tdc = tsum / (double)(nblk * TC_CTL);
+        printf("Master Tilt %-6s: peak=%d, dc=%+.1f\n", tm == 0 ? "WARM" : "AIR", tpk, tdc);
+        if (tpk >= 32700 || fabs(tdc) >= 64.0) { printf("  FAIL tilt test!\n"); fail = 1; }
     }
 
     printf("=== RESULT: %s ===\n", fail ? "FAIL" : "ALL PASS");

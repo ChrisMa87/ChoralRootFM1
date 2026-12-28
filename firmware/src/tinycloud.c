@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.1 — Sound-World Machine (M-VAVE FM-1)
- * Daylight Ceramic Studio UI + 8-Voice Dual-Layer Engine + 22.05 kHz FDN Studio Hall.
+ * TinyOS 4.2 — Sound-World Machine & Travel Studio (M-VAVE FM-1)
+ * Daylight Ceramic / Warm Dusk UI + 8-Voice Dual-Layer Engine + Pocket Groove + FDN Hall.
  * Flashing/OTA/Bootguard/FM-1_920 identity untouched. */
 
 #define TINYCLOUD        1
@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 4.1"
+#define FELUCCA_VERSION "TinyOS 4.2"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,7 +77,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 4.1 ----- */
+/* ----------------------------------------------------- TinyOS 4.2 ----- */
 #include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
@@ -99,6 +99,7 @@ static int32_t tc_lim_gain_q15 = 32767;
 static int32_t tc_build_seq_q15;
 static int32_t tc_hpf_lp_l, tc_hpf_lp_r;
 static int32_t tc_dc_l, tc_dc_r;
+static int32_t tc_tilt_l, tc_tilt_r;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -241,6 +242,17 @@ static void tc_audio_block(int32_t *out, uint32_t n)
         tc_dc_r += ((mr << 8) - tc_dc_r) >> 9;
         ml -= tc_dc_l >> 8;
         mr -= tc_dc_r >> 8;
+
+        /* Master Warmth Tilt (~1.0 kHz 1-pole shelf: 0=WARM, 1=STUDIO, 2=AIR) */
+        tc_tilt_l += ((ml - tc_tilt_l) * 4400) >> 15;
+        tc_tilt_r += ((mr - tc_tilt_r) * 4400) >> 15;
+        if (tc.master_tone == 0u) {
+            ml += (tc_tilt_l - ml) >> 2;
+            mr += (tc_tilt_r - mr) >> 2;
+        } else if (tc.master_tone == 2u) {
+            ml += (ml - tc_tilt_l) >> 3;
+            mr += (mr - tc_tilt_r) >> 3;
+        }
 
         /* Peak limiter (fast attack, smooth ~60 ms release) */
         int32_t al = ml < 0 ? -ml : ml;
@@ -400,6 +412,20 @@ static void tc_master_poll(void)
     }
 }
 
+/* Safe 1 Hz battery poll in main loop (reuses fm1_an.batt from fm1_input_tick, 0 ISR cost!) */
+static uint32_t tc_batt_ms;
+static void tc_battery_poll(int force)
+{
+    if (!force && (fm1_ms - tc_batt_ms < 1000u))
+        return;
+    tc_batt_ms = fm1_ms;
+    if (fm1_an.bvalid) {
+        int32_t b = (int32_t)fm1_an.batt;
+        if (b > 0)
+            tc.batt_raw = tc.batt_raw ? (tc.batt_raw + (b - tc.batt_raw) / 8) : b;
+    }
+}
+
 /* ----------------------------------------------------- Fault screen --- */
 static void hexs(char *b, uint32_t v)
 {
@@ -427,22 +453,23 @@ static void fm1_fault(const fm1_crash_t *c)
 /* ------------------------------------------------------ Boot splash --- */
 static void tc_splash(void)
 {
-    ux.bg = TC_COL_BG; ux.text = TC_COL_INK; ux.theme = TC_COL_K1; ux.gen++;
-    lcd_fill(0, 0, 240, 240, TC_COL_BG);
+    const tc_pal_t *pal = tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY;
+    ux.bg = pal->bg; ux.text = pal->ink; ux.theme = pal->k1; ux.gen++;
+    lcd_fill(0, 0, 240, 240, pal->bg);
     /* Calm concentric ceramic sound ring */
-    cv_begin(240, 64, TC_COL_BG);
-    tc_aura_ring(120, 46, 26, TC_COL_K1, 2);
-    tc_aura_ring(120, 46, 18, TC_COL_BDR, 1);
-    tc_aura_ring(120, 46, 8, TC_COL_K2, 1);
+    cv_begin(240, 64, pal->bg);
+    tc_aura_ring(120, 46, 26, pal->k1, 2);
+    tc_aura_ring(120, 46, 18, pal->bdr, 1);
+    tc_aura_ring(120, 46, 8, pal->k2, 1);
     cv_blit(0, 32);
-    cv_begin(240, 64, TC_COL_BG);
-    tc_aura_ring(120, -18, 26, TC_COL_K1, 2);
-    tc_aura_ring(120, -18, 18, TC_COL_BDR, 1);
-    cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
+    cv_begin(240, 64, pal->bg);
+    tc_aura_ring(120, -18, 26, pal->k1, 2);
+    tc_aura_ring(120, -18, 18, pal->bdr, 1);
+    cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
-    cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "4.1", TC_COL_STONE, TC_COL_BG);
-    if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
+    cv_begin(240, 40, pal->bg);
+    cv_text_c(120, 6, &AF_S, "4.2", pal->stone, pal->bg);
+    if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();
 }
@@ -478,6 +505,7 @@ static void fm1_main(void)
     CR_STAGE(BS_LCD);
     lcd_init();
     palette_set(UI_MONO_INDEX);
+    tc_settings_load();
     tc_splash();
 
     CR_STAGE(BS_INPUT);
@@ -491,7 +519,6 @@ static void fm1_main(void)
     tc_arp_init();
     tc_groove_init();
     tc_cloud_init();
-    tc_settings_load();
     tc_clock_init();
 
 #if CR_CPU1
@@ -516,7 +543,8 @@ static void fm1_main(void)
         fm1_delay_ms(10);
         tc_master_poll();
     }
-    lcd_fill(0, 0, 240, 240, TC_COL_BG);
+    tc_battery_poll(1);
+    lcd_fill(0, 0, 240, 240, (tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY)->bg);
     tc_ui.dirty = 1;
 
     for (;;) {
@@ -526,6 +554,7 @@ static void fm1_main(void)
         if (fm1_ms > BG_SETTLE_MS && bootguard.pending)
             bootguard_settled(&bootguard);
         tc_master_poll();
+        tc_battery_poll(0);
 
         {
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
@@ -542,9 +571,10 @@ static void fm1_main(void)
                     tc_toast(ub);
                 }
             } else if (fm1_ms - uboot_t0 > 5000u) {
+                const tc_pal_t *pal = tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY;
                 fm1_audio_stop();
-                lcd_fill(0, 0, 240, 240, TC_COL_BG);
-                draw_text_line(0, 110, 240, CR_FONT_M, "UBOOT", TC_COL_K1, TC_COL_BG, 1);
+                lcd_fill(0, 0, 240, 240, pal->bg);
+                draw_text_line(0, 110, 240, CR_FONT_M, "UBOOT", pal->k1, pal->bg, 1);
                 usb_detach();
                 fm1_delay_ms(30);
                 bootguard_intentional(&bootguard);
@@ -557,13 +587,14 @@ static void fm1_main(void)
             usb.ota_req = 0;
             tc_ev_push(TC_EV_PANIC, 0, 0);
             if (flash_ok) ota_session();
-            lcd_fill(0, 0, 240, 240, TC_COL_BG);
+            lcd_fill(0, 0, 240, 240, (tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY)->bg);
             tc_ui.dirty = 1;
         }
         if (usb.uboot_req) {
+            const tc_pal_t *pal = tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY;
             fm1_audio_stop();
-            lcd_fill(0, 0, 240, 240, TC_COL_BG);
-            draw_text_line(0, 110, 240, CR_FONT_M, "UBOOT (USB)", TC_COL_K1, TC_COL_BG, 1);
+            lcd_fill(0, 0, 240, 240, pal->bg);
+            draw_text_line(0, 110, 240, CR_FONT_M, "UBOOT (USB)", pal->k1, pal->bg, 1);
             fm1_delay_ms(20);
             usb_detach();
             fm1_delay_ms(30);

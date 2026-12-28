@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 3.1 — Daylight Ceramic Studio UI (240x240 RGB565) & Hardware Input
- * Flat 3-level architecture: JAM (Living Sound Aura) / EDIT (SCULPT) / Hold GLO (SYSTEM).
+ * TinyOS 4.2 — Daylight Ceramic / Warm Dusk UI (240x240 RGB565) & Hardware Input
+ * Flat 3-level architecture: JAM (Living Sound Aura) / EDIT (SCULPT) / GLO (GROOVE) / Hold GLO (SYSTEM).
  * 100% pure TinyOS signature aesthetic — exact physical FM-1 labels only. */
 
 static struct {
@@ -117,11 +117,22 @@ static void tc_scene_trigger(uint8_t idx)
     tc.scene_idx = idx;
     tc.world = s->world < TC_NWORLDS ? s->world : 0u;
     tc.arp_on = s->arp_on & 1u;
-    tc.arp_mode = s->arp_mode & 3u;
+    tc.arp_mode = s->arp_mode < TC_ARP_COUNT ? s->arp_mode : 0u;
     tc.play_mode = s->play_mode < TC_PLAY_COUNT ? s->play_mode : TC_PLAY_SINGLE;
     tc.freeze = s->freeze & 1u;
     tc.reverse = s->reverse & 1u;
     tc.shimmer = s->shimmer & 1u;
+    if (s->groove_bpm >= 60u && s->groove_bpm <= 145u && !tc_clk.ext_locked)
+        tc_clock_set_int_bpm(s->groove_bpm);
+    if (s->groove_pat <= TC_NGROOVES) {
+        tc.groove_pat = s->groove_pat;
+        if (s->groove_pat > 0u && !tc_clk.ext_locked) {
+            tc.groove_playing = 1;
+            tc_groove_reset_bar();
+        } else {
+            tc.groove_playing = 0;
+        }
+    }
     RING_PUBLISH();
     tc.morph_active = 1;
     tc_ui.dirty = 1;
@@ -136,6 +147,8 @@ static void tc_scene_store_cur(uint8_t idx)
     s->layer = tc.layer; s->mallet = tc.mallet; s->hall = tc.hall; s->trem = tc.trem;
     s->arp_on = tc.arp_on; s->arp_mode = tc.arp_mode; s->play_mode = tc.play_mode;
     s->freeze = tc.freeze; s->reverse = tc.reverse; s->shimmer = tc.shimmer;
+    s->groove_pat = tc.groove_pat;
+    s->groove_bpm = tc.int_bpm;
 }
 
 static void tc_settings_load(void)
@@ -172,6 +185,8 @@ static void tc_settings_load(void)
         tc.groove_pat = p.groove_pat <= TC_NGROOVES ? p.groove_pat : 0u;
         tc.groove_lvl = p.groove_lvl <= 127u ? p.groove_lvl : 78u;
         tc.swing      = (p.swing >= 50u && p.swing <= 68u) ? p.swing : 50u;
+        tc.theme_dusk = p.theme_dusk & 1u;
+        tc.master_tone = p.master_tone <= 2u ? p.master_tone : 1u;
         tc.dust = tc.dust_tgt = p.dust <= 127u ? p.dust : 48u;
         tc.dust_q8 = (uint16_t)tc.dust << 8;
         for (i = 0; i < 4u; i++) {
@@ -201,6 +216,8 @@ static void tc_settings_load(void)
     tc.groove_lvl = 78;
     tc.groove_playing = 0;
     tc.swing = 50;
+    tc.theme_dusk = 0;
+    tc.master_tone = 1;
     tc.dust = tc.dust_tgt = 48;
     tc.dust_q8 = (uint16_t)(48u << 8);
     tc_apply_world_defaults(0);
@@ -231,6 +248,8 @@ static void tc_settings_save(void)
     p.groove_pat = tc.groove_pat;
     p.groove_lvl = tc.groove_lvl;
     p.swing      = tc.swing;
+    p.theme_dusk = tc.theme_dusk & 1u;
+    p.master_tone = tc.master_tone <= 2u ? tc.master_tone : 1u;
     p.dust = tc.dust_tgt;
     for (i = 0; i < 4u; i++) p.scenes[i] = tc_scenes[i];
     /* Click-free fade out around flash erase/program */
@@ -429,8 +448,26 @@ static void tc_ui_input(void)
         uint32_t mask = 1u << panel.btn[b];
         if (pressed & mask) {
             switch (b) {
-            case B_FX:   tc.freeze  ^= 1u; tc_ui.dirty = 1; break;
-            case B_SCL:  tc.reverse ^= 1u; tc_ui.dirty = 1; break;
+            case B_FX:
+                if (tc_ui.glo_hold) {
+                    tc.theme_dusk ^= 1u;
+                    lcd_fill(0, 0, 240, 240, (tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY)->bg);
+                    tc_toast(tc.theme_dusk ? "THEME: DUSK" : "THEME: DAY");
+                } else {
+                    tc.freeze ^= 1u;
+                }
+                tc_ui.dirty = 1;
+                break;
+            case B_SCL:
+                if (tc_ui.glo_hold) {
+                    static const char *const TN[3] = {"TONE: WARM", "TONE: STUDIO", "TONE: AIR"};
+                    tc.master_tone = (uint8_t)((tc.master_tone + 1u) % 3u);
+                    tc_toast(TN[tc.master_tone]);
+                } else {
+                    tc.reverse ^= 1u;
+                }
+                tc_ui.dirty = 1;
+                break;
             case B_ENV:
                 if (tc_ui.glo_hold) {
                     tc.loop_multi ^= 1u;
@@ -516,6 +553,22 @@ static void tc_ui_input(void)
             while (w < 0) w += (int32_t)TC_NWORLDS;
             while (w >= (int32_t)TC_NWORLDS) w -= (int32_t)TC_NWORLDS;
             tc_apply_world_defaults((uint8_t)w);
+            {
+                const tc_world_t *nw = &TC_WORLDS[tc.world];
+                char wb[24];
+                str_cpy(wb, TC_FAM_NAMES[nw->family % 5u], sizeof wb);
+                tc_cat_str(wb, sizeof wb, " ");
+                {
+                    uint32_t wn = (uint32_t)tc.world + 1u;
+                    char nb[4];
+                    nb[0] = (char)('0' + (wn / 10u));
+                    nb[1] = (char)('0' + (wn % 10u));
+                    nb[2] = ' '; nb[3] = 0;
+                    tc_cat_str(wb, sizeof wb, nb);
+                }
+                tc_cat_str(wb, sizeof wb, nw->name);
+                tc_toast(wb);
+            }
         }
         if (e_alg) {
             if (cur_btns & (1u << panel.btn[B_ARP])) {
@@ -768,31 +821,32 @@ static void tc_aura_ring(int32_t cx, int32_t cy, int32_t r, uint16_t c, int32_t 
 }
 
 /* Draw one horizontal strip of the Living Sound Aura (cv_oy offsets strip coords) */
-static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
+static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pal_t *pal)
 {
     int32_t cx = 120, cy = 78 - strip_y;
     int32_t pump_in = (32767 - tc_pump_gain_q15) >> 11; /* 0..15 px contraction */
     int32_t cloud_r = 24 + (int32_t)((tc.cloud * 26u) >> 7) - (pump_in >> 1);
     int32_t at_glow = tc.at_q15 >> 12; /* 0..7 */
+    uint16_t acc = tc_world_accent(pal, w->family);
     if (cloud_r < 14) cloud_r = 14;
 
     /* 3 concentric breathing rings */
-    uint16_t r_outer = tc.freeze ? TC_COL_GOLD : TC_COL_BDR;
-    uint16_t r_mid   = tc.shimmer ? TC_COL_GOLD : w->accent;
+    uint16_t r_outer = tc.freeze ? pal->gold : pal->bdr;
+    uint16_t r_mid   = tc.shimmer ? pal->gold : acc;
     tc_aura_ring(cx, cy, cloud_r + 12 + (at_glow >> 1), r_outer, 1);
     tc_aura_ring(cx, cy, cloud_r, r_mid, 2);
-    tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, TC_COL_CARD, 1);
+    tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, pal->card, 1);
 
     /* Compact Studio Family badge (top-left) & Play Mode badge (top-right) of Aura strip */
     {
         int32_t fy = 31 - strip_y;
         if (fy > -16 && fy < 64) {
             uint8_t fam = w->family < 5u ? w->family : 0u;
-            uint16_t fc = TC_FAM_COLORS[fam];
-            cv_rrect(8, fy, 42, 13, 4, fc, TC_COL_BG);
-            cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], TC_COL_CREAM, fc);
-            cv_rrect(184, fy, 48, 13, 4, TC_COL_CARD, TC_COL_BG);
-            cv_text_c(208, fy + 1, &AF_S, TC_PLAY_NAMES[tc.play_mode % TC_PLAY_COUNT], TC_COL_INK, TC_COL_CARD);
+            uint16_t fc = tc_fam_col(pal, fam);
+            cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
+            cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], pal->cream, fc);
+            cv_rrect(184, fy, 48, 13, 4, pal->card, pal->bg);
+            cv_text_c(208, fy + 1, &AF_S, TC_PLAY_NAMES[tc.play_mode % TC_PLAY_COUNT], pal->ink, pal->card);
         }
     }
 
@@ -805,9 +859,9 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
         int32_t gy = 34 + (int32_t)tc_grain_vis[k].y - strip_y;
         if (gy < -6 || gy > 70) continue;
         uint8_t tag = tc_grain_vis[k].tag;
-        uint16_t gc = tag == 3u ? TC_COL_GOLD : (tag == 2u ? TC_COL_GOLD : (tag == 1u ? TC_COL_K2 : w->accent));
+        uint16_t gc = tag == 3u ? pal->gold : (tag == 2u ? pal->gold : (tag == 1u ? pal->k2 : acc));
         int32_t sz = amp > 85u ? 5 : 3;
-        cv_rrect(gx - sz / 2, gy - sz / 2, sz, sz, sz / 2, gc, TC_COL_BG);
+        cv_rrect(gx - sz / 2, gy - sz / 2, sz, sz, sz / 2, gc, pal->bg);
     }
 
     /* Crisp chord name & mode subtitle centered on the Aura (or Vermilion Build-Up arc!) */
@@ -815,26 +869,26 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
         int32_t bar_y = 66 - strip_y;
         int32_t bw = ((int32_t)tc.build_q15 * 176) >> 15;
         if (bar_y > -28 && bar_y < 68) {
-            cv_rrect(28, bar_y - 2, 184, 30, 8, TC_COL_CARD, TC_COL_BG);
-            cv_frame(28, bar_y - 2, 184, 30, TC_COL_VERM);
-            cv_rect(32, bar_y + 20, bw > 176 ? 176 : bw, 4, TC_COL_VERM);
+            cv_rrect(28, bar_y - 2, 184, 30, 8, pal->card, pal->bg);
+            cv_frame(28, bar_y - 2, 184, 30, pal->verm);
+            cv_rect(32, bar_y + 20, bw > 176 ? 176 : bw, 4, pal->verm);
             char bb[22];
             str_cpy(bb, "BUILD ", sizeof bb);
             char t1[4]; fmt_int(t1, 1 + (((int32_t)tc.build_q15 * (int32_t)tc.build_bars) >> 15));
             tc_cat_str(bb, sizeof bb, t1);
             tc_cat_str(bb, sizeof bb, " > DROP");
-            cv_text_c(120, bar_y + 4, &AF_S, bb, TC_COL_VERM, TC_COL_CARD);
+            cv_text_c(120, bar_y + 4, &AF_S, bb, pal->verm, pal->card);
         }
     } else if (tc_ui.toast_until && (int32_t)(tc_ui.toast_until - fm1_ms) > 0) {
         int32_t ty = 64 - strip_y;
         if (ty > -30 && ty < 68) {
-            cv_rrect(28, ty, 184, 28, 8, TC_COL_INK, TC_COL_BG);
-            cv_text_c(120, ty + 7, &AF_M, tc_ui.toast, TC_COL_CREAM, TC_COL_INK);
+            cv_rrect(22, ty, 196, 28, 8, pal->ink, pal->bg);
+            cv_text_c(120, ty + 7, &AF_S, tc_ui.toast, pal->cream, pal->ink);
         }
     } else {
         int32_t ty = 62 - strip_y;
         if (ty > -32 && ty < 68)
-            cv_text_c(120, ty, &AF_L, tc.last_chord_str, TC_COL_INK, TC_COL_BG);
+            cv_text_c(120, ty, &AF_L, tc.last_chord_str, pal->ink, pal->bg);
         int32_t sy = 96 - strip_y;
         if (sy > -20 && sy < 68) {
             char sub[32];
@@ -852,148 +906,149 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
                 fmt_int(ob, tc.octave);
                 tc_cat_str(sub, sizeof sub, ob);
             }
-            cv_text_c(120, sy, &AF_S, sub, TC_COL_STONE, TC_COL_BG);
+            cv_text_c(120, sy, &AF_S, sub, pal->stone, pal->bg);
         }
     }
 }
 
-static void tc_draw_edit_strip(int32_t strip_y)
+static void tc_draw_edit_strip(int32_t strip_y, const tc_pal_t *pal)
 {
     static const char *const SL[4] = {"LAYER", "CHAR", "HALL", "MOTION"};
-    uint16_t SC[4] = {TC_COL_K1, TC_COL_K2, TC_COL_K3, TC_COL_K4};
+    uint16_t SC[4] = {pal->k1, pal->k2, pal->k3, pal->k4};
     uint8_t  SV[4] = {tc.layer, tc.mallet, tc.hall, tc.trem};
     int32_t y0 = 32 - strip_y;
     uint32_t k;
 
-    cv_rrect(8, y0, 224, 120, 10, TC_COL_CARD, TC_COL_BG);
-    cv_frame(8, y0, 224, 120, TC_COL_BDR);
-    cv_text_on(18, y0 + 8, &AF_M, "SCULPT", TC_COL_INK, TC_COL_CARD);
-    cv_text_r(222, y0 + 10, &AF_S, "EDIT / HOME", TC_COL_STONE, TC_COL_CARD);
-    cv_rect(18, y0 + 27, 204, 1, TC_COL_BDR);
+    cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
+    cv_frame(8, y0, 224, 120, pal->bdr);
+    cv_text_on(18, y0 + 8, &AF_M, "SCULPT", pal->ink, pal->card);
+    cv_text_r(222, y0 + 10, &AF_S, "EDIT / HOME", pal->stone, pal->card);
+    cv_rect(18, y0 + 27, 204, 1, pal->bdr);
     for (k = 0; k < 4u; k++) {
         int32_t ry = y0 + 36 + (int32_t)k * 20;
         if (ry < -18 || ry > 68) continue;
-        cv_text_on(18, ry, &AF_S, SL[k], TC_COL_INK, TC_COL_CARD);
+        cv_text_on(18, ry, &AF_S, SL[k], pal->ink, pal->card);
         int32_t bw = (int32_t)((SV[k] * 116u) / 127u);
-        cv_rrect(72, ry + 3, 116, 7, 3, TC_COL_BG, TC_COL_CARD);
-        if (bw > 2) cv_rrect(72, ry + 3, bw, 7, 3, SC[k], TC_COL_BG);
+        cv_rrect(72, ry + 3, 116, 7, 3, pal->bg, pal->card);
+        if (bw > 2) cv_rrect(72, ry + 3, bw, 7, 3, SC[k], pal->bg);
         char vb[6];
         fmt_int(vb, (int32_t)((SV[k] * 100u + 63u) / 127u));
-        cv_text_r(222, ry, &AF_S, vb, TC_COL_STONE, TC_COL_CARD);
+        cv_text_r(222, ry, &AF_S, vb, pal->stone, pal->card);
     }
 }
 
-static void tc_draw_groove_strip(int32_t strip_y)
+static void tc_draw_groove_strip(int32_t strip_y, const tc_pal_t *pal)
 {
     int32_t y0 = 32 - strip_y;
     char b[28];
 
-    cv_rrect(8, y0, 224, 120, 10, TC_COL_CARD, TC_COL_BG);
-    cv_frame(8, y0, 224, 120, TC_COL_BDR);
-    cv_text_on(18, y0 + 8, &AF_M, "GROOVE", TC_COL_INK, TC_COL_CARD);
+    cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
+    cv_frame(8, y0, 224, 120, pal->bdr);
+    cv_text_on(18, y0 + 8, &AF_M, "GROOVE", pal->ink, pal->card);
     cv_text_r(222, y0 + 10, &AF_S, tc.groove_playing && tc.groove_pat ? "PLAYING" : "GLO / HOME",
-              tc.groove_playing && tc.groove_pat ? TC_COL_EMER : TC_COL_STONE, TC_COL_CARD);
-    cv_rect(18, y0 + 27, 204, 1, TC_COL_BDR);
+              tc.groove_playing && tc.groove_pat ? pal->emer : pal->stone, pal->card);
+    cv_rect(18, y0 + 27, 204, 1, pal->bdr);
 
     if (tc.groove_pat == 0u) {
-        cv_text_c(120, y0 + 48, &AF_M, "BEAT OFF", TC_COL_STONE, TC_COL_CARD);
-        cv_text_c(120, y0 + 74, &AF_S, "TURN K1 FOR 01..08", TC_COL_STONE, TC_COL_CARD);
+        cv_text_c(120, y0 + 48, &AF_M, "BEAT OFF", pal->stone, pal->card);
+        cv_text_c(120, y0 + 74, &AF_S, "TURN K1 FOR 01..08", pal->stone, pal->card);
     } else {
         b[0] = (char)('0' + (tc.groove_pat / 10u));
         b[1] = (char)('0' + (tc.groove_pat % 10u));
         b[2] = ' '; b[3] = 0;
         tc_cat_str(b, sizeof b, TC_GRV_NAMES[tc.groove_pat - 1u]);
-        cv_text_c(120, y0 + 42, &AF_M, b, TC_COL_INK, TC_COL_CARD);
+        cv_text_c(120, y0 + 42, &AF_M, b, pal->ink, pal->card);
         /* 16-step tactile dot indicator */
         uint32_t st;
         const tc_grv_pat_t *gp = &TC_GROOVES[tc.groove_pat - 1u];
         for (st = 0; st < 16u; st++) {
             int32_t dx = 18 + (int32_t)st * 13;
             int act = (tc.groove_playing && ((tc_grv.step + 15u) & 15u) == st);
-            uint16_t col = act ? TC_COL_VERM : (gp->kick[st] ? TC_COL_K1 : (gp->snare[st] ? TC_COL_K2 : TC_COL_BDR));
-            cv_rrect(dx, y0 + 74, 9, 10, 2, col, TC_COL_CARD);
+            uint16_t col = act ? pal->verm : (gp->kick[st] ? pal->k1 : (gp->snare[st] ? pal->k2 : pal->bdr));
+            cv_rrect(dx, y0 + 74, 9, 10, 2, col, pal->card);
         }
     }
-    cv_text_c(120, y0 + 98, &AF_S, "K1 BEAT / K2 BPM / K3 SWING / K4 LVL", TC_COL_STONE, TC_COL_CARD);
+    cv_text_c(120, y0 + 98, &AF_S, "K1 BEAT / K2 BPM / K3 SWING / K4 LVL", pal->stone, pal->card);
 }
 
-static void tc_draw_system_strip(int32_t strip_y)
+static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
 {
     static const char *const ATC[3] = {"SOFT", "MED", "DEEP"};
+    static const char *const TONE[3] = {"WARM", "STD", "AIR"};
     int32_t y0 = 32 - strip_y;
     char b[28];
 
-    cv_rrect(8, y0, 224, 120, 10, TC_COL_CARD, TC_COL_BG);
-    cv_frame(8, y0, 224, 120, TC_COL_INK);
-    cv_text_on(18, y0 + 8, &AF_M, "SYSTEM", TC_COL_INK, TC_COL_CARD);
-    cv_text_r(222, y0 + 10, &AF_S, "HOLD SAVE", TC_COL_VERM, TC_COL_CARD);
-    cv_rect(18, y0 + 27, 204, 1, TC_COL_BDR);
+    cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
+    cv_frame(8, y0, 224, 120, pal->ink);
+    cv_text_on(18, y0 + 8, &AF_M, "SYSTEM", pal->ink, pal->card);
+    cv_text_r(222, y0 + 10, &AF_S, "HOLD SAVE", pal->verm, pal->card);
+    cv_rect(18, y0 + 27, 204, 1, pal->bdr);
 
-    str_cpy(b, "MIDI CH: ", sizeof b);
+    str_cpy(b, "MIDI: ", sizeof b);
     if (tc.midi_ch == 0u) tc_cat_str(b, sizeof b, "OMNI");
     else { char t[6]; fmt_int(t, tc.midi_ch); tc_cat_str(b, sizeof b, t); }
-    cv_text_on(18, y0 + 34, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    cv_text_on(18, y0 + 34, &AF_S, b, pal->ink, pal->card);
 
-    str_cpy(b, "CLOCK: ", sizeof b);
+    str_cpy(b, "CLK: ", sizeof b);
     tc_cat_str(b, sizeof b, tc.clk_force_int ? "INT" : "AUTO");
-    cv_text_r(222, y0 + 34, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    cv_text_r(222, y0 + 34, &AF_S, b, pal->ink, pal->card);
 
-    str_cpy(b, "AT CURVE: ", sizeof b);
+    str_cpy(b, "AT: ", sizeof b);
     tc_cat_str(b, sizeof b, ATC[tc.at_curve % 3u]);
-    cv_text_on(18, y0 + 50, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    cv_text_on(18, y0 + 50, &AF_S, b, pal->ink, pal->card);
 
-    str_cpy(b, "BPM: ", sizeof b);
-    { char t[6]; fmt_int(t, tc.int_bpm); tc_cat_str(b, sizeof b, t); }
-    cv_text_r(222, y0 + 50, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    str_cpy(b, "TONE: ", sizeof b);
+    tc_cat_str(b, sizeof b, TONE[tc.master_tone % 3u]);
+    cv_text_r(222, y0 + 50, &AF_S, b, pal->k1, pal->card);
 
-    str_cpy(b, "BUILD: ", sizeof b);
-    { char t[6]; fmt_int(t, tc.build_bars); tc_cat_str(b, sizeof b, t); tc_cat_str(b, sizeof b, " BAR"); }
-    cv_text_on(18, y0 + 66, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    str_cpy(b, "THEME: ", sizeof b);
+    tc_cat_str(b, sizeof b, tc.theme_dusk ? "DUSK" : "DAY");
+    cv_text_on(18, y0 + 66, &AF_S, b, pal->k2, pal->card);
 
     str_cpy(b, "LOOP: ", sizeof b);
     if (tc.loop_bars == 0u) tc_cat_str(b, sizeof b, "AUTO");
     else { char t[6]; fmt_int(t, tc.loop_bars); tc_cat_str(b, sizeof b, t); tc_cat_str(b, sizeof b, "B"); }
     tc_cat_str(b, sizeof b, tc.loop_multi ? " MUL" : " FLW");
-    cv_text_r(222, y0 + 66, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    cv_text_r(222, y0 + 66, &AF_S, b, pal->ink, pal->card);
 
-    str_cpy(b, "LED GUIDE: ", sizeof b);
+    str_cpy(b, "LED: ", sizeof b);
     tc_cat_str(b, sizeof b, tc.led_guide ? "ON" : "OFF");
-    cv_text_on(18, y0 + 82, &AF_S, b, tc.led_guide ? TC_COL_EMER : TC_COL_STONE, TC_COL_CARD);
+    cv_text_on(18, y0 + 82, &AF_S, b, tc.led_guide ? pal->emer : pal->stone, pal->card);
 
     str_cpy(b, "DUST: ", sizeof b);
     { char t[6]; fmt_int(t, (int32_t)((tc.dust_tgt * 100u + 63u) / 127u)); tc_cat_str(b, sizeof b, t); tc_cat_str(b, sizeof b, "%"); }
-    cv_text_r(222, y0 + 82, &AF_S, b, TC_COL_INK, TC_COL_CARD);
+    cv_text_r(222, y0 + 82, &AF_S, b, pal->ink, pal->card);
 
-    cv_text_c(120, y0 + 102, &AF_S, "ENV MUL/FLW / PRE LED / K1-4", TC_COL_STONE, TC_COL_CARD);
+    cv_text_c(120, y0 + 102, &AF_S, "FX:THM  SEL:TONE  ENV:MUL", pal->stone, pal->card);
 }
 
-static void tc_draw_scenes_strip(int32_t strip_y)
+static void tc_draw_scenes_strip(int32_t strip_y, const tc_pal_t *pal)
 {
     static const char *const SL[4] = {"A", "B", "C", "D"};
-    uint16_t SC[4] = {TC_COL_K1, TC_COL_GOLD, TC_COL_K2, TC_COL_EMER};
+    uint16_t SC[4] = {pal->k1, pal->gold, pal->k2, pal->emer};
     int32_t y0 = 32 - strip_y;
     uint32_t k;
 
-    cv_rrect(8, y0, 224, 120, 10, TC_COL_CARD, TC_COL_BG);
-    cv_frame(8, y0, 224, 120, TC_COL_BDR);
-    cv_text_on(18, y0 + 8, &AF_M, "SCENES", TC_COL_INK, TC_COL_CARD);
-    cv_text_r(222, y0 + 10, &AF_S, "C4-F4 / HOLD SAVE", TC_COL_STONE, TC_COL_CARD);
+    cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
+    cv_frame(8, y0, 224, 120, pal->bdr);
+    cv_text_on(18, y0 + 8, &AF_M, "SCENES", pal->ink, pal->card);
+    cv_text_r(222, y0 + 10, &AF_S, "C4-F4 / HOLD SAVE", pal->stone, pal->card);
     for (k = 0; k < 4u; k++) {
         int32_t tx = 16 + (int32_t)(k & 1u) * 106;
         int32_t ty = y0 + 30 + (int32_t)(k >> 1) * 38;
         int act = (tc.scene_idx == k);
-        uint16_t bg = act ? SC[k] : TC_COL_BG;
-        uint16_t fg = act ? TC_COL_CREAM : TC_COL_INK;
+        uint16_t bg = act ? SC[k] : pal->bg;
+        uint16_t fg = act ? pal->cream : pal->ink;
         if (ty < -38 || ty > 68) continue;
-        cv_rrect(tx, ty, 100, 32, 6, bg, TC_COL_CARD);
+        cv_rrect(tx, ty, 100, 32, 6, bg, pal->card);
         cv_text_on(tx + 8, ty + 3, &AF_S, SL[k], fg, bg);
         cv_text_on(tx + 22, ty + 3, &AF_S, tc_scenes[k].name, fg, bg);
-        cv_text_on(tx + 8, ty + 17, &AF_S, TC_WORLDS[tc_scenes[k].world % TC_NWORLDS].name, act ? TC_COL_CREAM : TC_COL_STONE, bg);
+        cv_text_on(tx + 8, ty + 17, &AF_S, TC_WORLDS[tc_scenes[k].world % TC_NWORLDS].name, act ? pal->cream : pal->stone, bg);
     }
     /* Live 1-Bar Morph Progress Bar */
     int32_t my = y0 + 108;
     if (my > -12 && my < 68) {
-        cv_rect(16, my, 208, 5, TC_COL_BG);
+        cv_rect(16, my, 208, 5, pal->bg);
         if (tc.morph_active && tc.morph_len > 0u) {
             int32_t mw = (int32_t)((tc.morph_pos * 208u) / tc.morph_len);
             if (mw > 208) mw = 208;
@@ -1011,17 +1066,19 @@ static void tc_ui_draw(void)
     tc_ui.dirty = 0;
     tc.ui_dirty_cc = 0;
 
+    const tc_pal_t *pal = tc.theme_dusk ? &TC_PAL_DUSK : &TC_PAL_DAY;
     const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
+    uint16_t acc = tc_world_accent(pal, w->family);
     char b[28];
 
-    ux.bg = TC_COL_BG;
-    ux.text = TC_COL_INK;
-    ux.theme = w->accent;
+    ux.bg = pal->bg;
+    ux.text = pal->ink;
+    ux.theme = acc;
     ux.gen++;
 
     /* Strip 0: Slim Ceramic Header (y=0..27, 28 px) */
-    cv_begin(240, 28, TC_COL_BG);
-    cv_rrect(8, 10, 6, 6, 3, w->accent, TC_COL_BG);
+    cv_begin(240, 28, pal->bg);
+    cv_rrect(6, 10, 6, 6, 3, acc, pal->bg);
     {
         uint32_t wn = (uint32_t)tc.world + 1u;
         b[0] = (char)('0' + (wn / 10u));
@@ -1030,23 +1087,26 @@ static void tc_ui_draw(void)
         b[3] = 0;
     }
     tc_cat_str(b, sizeof b, w->name);
-    cv_text_on(18, 6, &AF_S, b, TC_COL_INK, TC_COL_BG);
+    /* Clip title neatly before loop pill at x=112 */
+    if (b[15] != 0) b[15] = 0;
+    cv_text_on(15, 6, &AF_S, b, pal->ink, pal->bg);
 
-    /* Compact Dual-Loop Slot pill (A/B) when active or pending switch */
+    /* Compact Dual-Loop Slot pill (A/B) at x=112..152 when active or pending switch */
     {
         const tc_loop_slot_t *ls = &tc_lp.slot[tc_lp.active_slot];
         const tc_loop_slot_t *os = &tc_lp.slot[tc_lp.active_slot ^ 1u];
         if (ls->state != TC_LP_EMPTY || tc_lp.active_slot != 0u || os->state != TC_LP_EMPTY) {
             char lp[12];
-            uint16_t lp_bg = TC_COL_CARD, lp_fg = TC_COL_INK;
+            uint16_t lp_bg = (ls->state == TC_LP_PLAY) ? pal->emer : pal->card;
+            uint16_t lp_fg = (ls->state == TC_LP_PLAY) ? pal->cream : pal->ink;
             int sw_pend = (tc_lp.pending_slot != tc_lp.active_slot);
             lp[0] = tc_lp.active_slot ? 'B' : 'A';
             lp[1] = ' ';
             lp[2] = 0;
-            if (ls->state == TC_LP_REC) { lp_bg = TC_COL_VERM; lp_fg = TC_COL_CREAM; }
-            else if (ls->state == TC_LP_OVERDUB) { lp_bg = TC_COL_K2; lp_fg = TC_COL_CREAM; }
-            else if (ls->state == TC_LP_ARM_REC) { lp_bg = TC_COL_GOLD; lp_fg = TC_COL_CREAM; tc_cat_str(lp, sizeof lp, "ARM"); }
-            if (sw_pend && ((fm1_ms >> 8) & 1u)) { lp_bg = TC_COL_GOLD; lp_fg = TC_COL_CREAM; }
+            if (ls->state == TC_LP_REC) { lp_bg = pal->verm; lp_fg = pal->cream; }
+            else if (ls->state == TC_LP_OVERDUB) { lp_bg = pal->k2; lp_fg = pal->cream; }
+            else if (ls->state == TC_LP_ARM_REC) { lp_bg = pal->gold; lp_fg = pal->cream; tc_cat_str(lp, sizeof lp, "ARM"); }
+            if (sw_pend && ((fm1_ms >> 8) & 1u)) { lp_bg = pal->gold; lp_fg = pal->cream; }
             if (ls->state == TC_LP_EMPTY) {
                 tc_cat_str(lp, sizeof lp, "--");
             } else if (ls->state != TC_LP_ARM_REC) {
@@ -1055,50 +1115,67 @@ static void tc_ui_draw(void)
                 tc_cat_str(lp, sizeof lp, "/");
                 fmt_int(t1, ls->bars ? ls->bars : (tc.loop_bars ? tc.loop_bars : 4)); tc_cat_str(lp, sizeof lp, t1);
             }
-            cv_rrect(116, 4, 42, 18, 6, lp_bg, TC_COL_BG);
-            cv_text_c(137, 7, &AF_S, lp, lp_fg, lp_bg);
+            cv_rrect(112, 4, 40, 18, 6, lp_bg, pal->bg);
+            cv_text_c(132, 7, &AF_S, lp, lp_fg, lp_bg);
         }
     }
 
-    uint16_t sp_bg = tc_clk.ext_locked ? TC_COL_EMER : TC_COL_CARD;
-    uint16_t sp_fg = tc_clk.ext_locked ? TC_COL_CREAM : TC_COL_INK;
-    cv_rrect(162, 4, 62, 18, 6, sp_bg, TC_COL_BG);
+    /* Sync pill (x=156..218) with beat/groove dot inside at x=211 */
+    uint16_t sp_bg = tc_clk.ext_locked ? pal->emer : pal->card;
+    uint16_t sp_fg = tc_clk.ext_locked ? pal->cream : pal->ink;
+    cv_rrect(156, 4, 62, 18, 6, sp_bg, pal->bg);
     fmt_int(b, (int32_t)tc_clk.bpm_display);
     tc_cat_str(b, sizeof b, tc_clk.ext_locked ? " EXT" : " INT");
-    cv_text_c(193, 7, &AF_S, b, sp_fg, sp_bg);
-    cv_rrect(228, 10, 6, 6, 3,
-             (tc.groove_playing && tc_grv.pulse_cnt > 4u) ? TC_COL_K2 : (tc_clk.beat_led_cnt > 80u ? TC_COL_EMER : TC_COL_BDR),
-             TC_COL_BG);
-    cv_rect(8, 26, 224, 1, TC_COL_BDR);
+    cv_text_c(183, 7, &AF_S, b, sp_fg, sp_bg);
+    {
+        uint16_t dot_c = (tc.groove_playing && tc_grv.pulse_cnt > 4u)
+            ? pal->k2 : (tc_clk.beat_led_cnt > 80u ? (tc_clk.ext_locked ? pal->cream : pal->emer) : pal->bdr);
+        cv_rrect(210, 10, 5, 5, 2, dot_c, sp_bg);
+    }
+
+    /* Minimal 4-bar battery icon (x=222..237, verified fm1_an.batt thresholds 591/561/531/505) */
+    {
+        int32_t br = tc.batt_raw;
+        cv_frame(222, 8, 13, 10, br > 0 && br < 505 ? pal->verm : pal->stone);
+        cv_rect(235, 11, 2, 4, br > 0 && br < 505 ? pal->verm : pal->stone);
+        if (br > 0) {
+            int bars = (br >= 591) ? 4 : (br >= 561 ? 3 : (br >= 531 ? 2 : 1));
+            uint16_t bc = (br < 505) ? pal->verm : (bars == 2 ? pal->gold : pal->emer);
+            int bi;
+            for (bi = 0; bi < bars; bi++)
+                cv_rect(224 + bi * 2 + (bi > 1 ? 1 : 0), 10, 2, 6, bc);
+        }
+    }
+    cv_rect(6, 26, 228, 1, pal->bdr);
     cv_blit(0, 0);
 
     /* Strip 1 (y=28..91, 64 px) & Strip 2 (y=92..155, 64 px) */
     int32_t sy;
     for (sy = 28; sy <= 92; sy += 64) {
-        cv_begin(240, 64, TC_COL_BG);
-        if (tc_ui.glo_hold)                 tc_draw_system_strip(sy);
-        else if (tc.view == TC_VIEW_EDIT)   tc_draw_edit_strip(sy);
-        else if (tc.view == TC_VIEW_SCENES) tc_draw_scenes_strip(sy);
-        else if (tc.view == TC_VIEW_GROOVE) tc_draw_groove_strip(sy);
-        else                                tc_draw_aura_strip(sy, w);
+        cv_begin(240, 64, pal->bg);
+        if (tc_ui.glo_hold)                 tc_draw_system_strip(sy, pal);
+        else if (tc.view == TC_VIEW_EDIT)   tc_draw_edit_strip(sy, pal);
+        else if (tc.view == TC_VIEW_SCENES) tc_draw_scenes_strip(sy, pal);
+        else if (tc.view == TC_VIEW_GROOVE) tc_draw_groove_strip(sy, pal);
+        else                                tc_draw_aura_strip(sy, w, pal);
         cv_blit(0, (uint32_t)sy);
     }
 
-    /* Strip 3: Aftertouch Bar + 4 Status Chips (y=156..175, 20 px) */
-    cv_begin(240, 20, TC_COL_BG);
-    cv_rect(10, 0, 220, 2, TC_COL_CARD);
+    /* Strip 3: Aftertouch Bar + 5 Status Chips (y=156..175, 20 px) */
+    cv_begin(240, 20, pal->bg);
+    cv_rect(10, 0, 220, 2, pal->card);
     int32_t atw = ((int32_t)tc.at_q15 * 220) >> 15;
-    if (atw > 0) cv_rect(10, 0, atw > 220 ? 220 : atw, 2, tc.shimmer ? TC_COL_GOLD : w->accent);
+    if (atw > 0) cv_rect(10, 0, atw > 220 ? 220 : atw, 2, tc.shimmer ? pal->gold : acc);
     {
         static const char *const PL[5] = {"HLD", "FRZ", "REV", "SHM", "STP"};
-        uint16_t PC[5] = {TC_COL_K1, TC_COL_GOLD, TC_COL_K2, TC_COL_GOLD, TC_COL_VERM};
+        uint16_t PC[5] = {pal->k1, pal->gold, pal->k2, pal->gold, pal->verm};
         uint8_t  PO[5] = {tc.hold_on, tc.freeze, tc.reverse, tc.shimmer, tc.tape_stop};
         uint32_t k;
         for (k = 0; k < 5u; k++) {
             int32_t px = 6 + (int32_t)k * 46;
-            uint16_t bg = PO[k] ? PC[k] : TC_COL_CARD;
-            uint16_t fg = PO[k] ? TC_COL_CREAM : TC_COL_STONE;
-            cv_rrect(px, 4, 43, 14, 4, bg, TC_COL_BG);
+            uint16_t bg = PO[k] ? PC[k] : pal->card;
+            uint16_t fg = PO[k] ? pal->cream : pal->stone;
+            cv_rrect(px, 4, 43, 14, 4, bg, pal->bg);
             cv_text_c(px + 21, 5, &AF_S, PL[k], fg, bg);
         }
     }
@@ -1112,7 +1189,7 @@ static void tc_ui_draw(void)
         static const char *const KL_ED[4]   = {"LAYER", "CHAR", "HALL", "MOTION"};
         static const char *const KL_GR[4]   = {"BEAT", "BPM", "SWING", "LEVEL"};
         const char *const *KL = is_gr ? KL_GR : (is_ed ? KL_ED : KL_JAM);
-        uint16_t KC[4] = {TC_COL_K1, TC_COL_K2, TC_COL_K3, TC_COL_K4};
+        uint16_t KC[4] = {pal->k1, pal->k2, pal->k3, pal->k4};
         uint8_t  KV[4] = {
             is_gr ? (uint8_t)((tc.groove_pat * 127u) / TC_NGROOVES) : (is_ed ? tc.layer  : tc.color),
             is_gr ? (uint8_t)(((tc.int_bpm - 60u) * 127u) / 85u)     : (is_ed ? tc.mallet : tc.alive),
@@ -1122,15 +1199,15 @@ static void tc_ui_draw(void)
         uint32_t k, seg;
         int32_t hi_on = (fm1_ms - tc.last_knob_ms < 600u);
 
-        cv_begin(240, 64, TC_COL_BG);
+        cv_begin(240, 64, pal->bg);
         for (k = 0; k < 4u; k++) {
             int32_t x = 4 + (int32_t)k * 58;
             int32_t wcard = 55;
-            cv_rrect(x, 4, wcard, 56, 7, TC_COL_CARD, TC_COL_BG);
+            cv_rrect(x, 4, wcard, 56, 7, pal->card, pal->bg);
             if (hi_on && tc.last_knob == k)
                 cv_frame(x, 4, wcard, 56, KC[k]);
-            cv_rrect(x + 6, 10, 6, 6, 3, KC[k], TC_COL_CARD);
-            cv_text_on(x + 15, 7, &AF_S, KL[k], TC_COL_STONE, TC_COL_CARD);
+            cv_rrect(x + 6, 10, 6, 6, 3, KC[k], pal->card);
+            cv_text_on(x + 15, 7, &AF_S, KL[k], pal->stone, pal->card);
             char vb[8];
             if (is_gr && k == 0u) {
                 if (tc.groove_pat == 0u) str_cpy(vb, "OFF", sizeof vb);
@@ -1142,10 +1219,10 @@ static void tc_ui_draw(void)
             } else {
                 fmt_int(vb, (int32_t)((KV[k] * 100u + 63u) / 127u));
             }
-            cv_text_c(x + wcard / 2, 23, &AF_M, vb, TC_COL_INK, TC_COL_CARD);
+            cv_text_c(x + wcard / 2, 23, &AF_M, vb, pal->ink, pal->card);
             uint32_t lit = (KV[k] * 8u + 63u) / 127u;
             for (seg = 0; seg < 8u; seg++) {
-                uint16_t sc = seg < lit ? KC[k] : TC_COL_BDR;
+                uint16_t sc = seg < lit ? KC[k] : pal->bdr;
                 cv_rect(x + 6 + (int32_t)seg * 5 + (int32_t)(seg >> 2), 48, 4, 5, sc);
             }
         }

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 4.0 — Sound-World Machine (M-VAVE FM-1)
+ * TinyOS 4.2 — Sound-World Machine & Travel Studio (M-VAVE FM-1)
  * 20 Curated Boutique Instruments (4 Families x 5) across 5 Fixed-Point Topologies. */
 #pragma once
 
@@ -45,25 +45,82 @@ enum {
     TC_AT_VIBRATO = 2
 };
 
-/* TinyOS Signature Palette: Daylight Ceramic Studio (RGB565) */
-#define TC_COL_BG       RGB(244, 240, 232) /* #F4F0E8 Warm Studio Paper / Ceramic */
-#define TC_COL_CARD     RGB(230, 223, 211) /* #E6DFD3 Soft Sand Card */
-#define TC_COL_WELL     RGB(236, 230, 219) /* Subtle Aura Well */
-#define TC_COL_BDR      RGB(209, 200, 184) /* #D1C8B8 Fine Hairline */
-#define TC_COL_INK      RGB(28, 31, 36)    /* #1C1F24 Graphite Ink */
-#define TC_COL_STONE    RGB(110, 105, 96)  /* #6E6960 Warm Stone Gray */
-#define TC_COL_MUTED    RGB(156, 148, 136) /* Soft Track / Inactive */
-#define TC_COL_K1       RGB(45, 106, 159)  /* #2D6A9F Steel Blue  (K1) */
-#define TC_COL_K2       RGB(212, 101, 47)  /* #D4652F Terracotta  (K2) */
-#define TC_COL_K3       RGB(59, 62, 69)    /* #3B3E45 Charcoal    (K3) */
-#define TC_COL_K4       RGB(47, 133, 90)   /* #2F855A Sage Green  (K4) */
-#define TC_COL_VERM     RGB(200, 75, 49)   /* #C84B31 Signal Vermilion (REC/BUILD/STOP) */
-#define TC_COL_EMER     RGB(31, 122, 90)   /* #1F7A5A Deep Emerald ([EXT]) */
-#define TC_COL_GOLD     RGB(198, 139, 44)  /* #C68B2C Soft Gold (FREEZE/SHIMMER) */
-#define TC_COL_CREAM    RGB(250, 247, 240) /* Text on saturated chip */
+/* TinyOS Dual Studio Palette: Daylight Ceramic (Default) & Warm Dusk (Night) */
+typedef struct {
+    uint16_t bg, card, well, bdr, ink, stone, muted;
+    uint16_t k1, k2, k3, k4;
+    uint16_t verm, emer, gold, cream;
+} tc_pal_t;
+
+static const tc_pal_t TC_PAL_DAY = {
+    RGB(244, 240, 232), /* bg    #F4F0E8 Warm Studio Paper / Ceramic */
+    RGB(230, 223, 211), /* card  #E6DFD3 Soft Sand Card */
+    RGB(236, 230, 219), /* well  Subtle Aura Well */
+    RGB(209, 200, 184), /* bdr   #D1C8B8 Fine Hairline */
+    RGB(28,  31,  36),  /* ink   #1C1F24 Graphite Ink */
+    RGB(110, 105, 96),  /* stone #6E6960 Warm Stone Gray */
+    RGB(156, 148, 136), /* muted Soft Track / Inactive */
+    RGB(45,  106, 159), /* k1    #2D6A9F Steel Blue  (K1) */
+    RGB(212, 101, 47),  /* k2    #D4652F Terracotta  (K2) */
+    RGB(59,  62,  69),  /* k3    #3B3E45 Charcoal    (K3) */
+    RGB(47,  133, 90),  /* k4    #2F855A Sage Green  (K4) */
+    RGB(200, 75,  49),  /* verm  #C84B31 Signal Vermilion (REC/BUILD/STOP) */
+    RGB(31,  122, 90),  /* emer  #1F7A5A Deep Emerald ([EXT]) */
+    RGB(198, 139, 44),  /* gold  #C68B2C Soft Gold (FREEZE/SHIMMER) */
+    RGB(250, 247, 240)  /* cream Text on saturated chip */
+};
+
+static const tc_pal_t TC_PAL_DUSK = {
+    RGB(24,  26,  31),  /* bg    #181A1F Calm Warm Dark Studio */
+    RGB(36,  39,  46),  /* card  #24272E Soft Slate Card */
+    RGB(30,  33,  39),  /* well  Subtle Aura Well */
+    RGB(62,  66,  74),  /* bdr   #3E424A Fine Hairline */
+    RGB(234, 228, 216), /* ink   #EAE4D8 Warm Sand/Cream Ink */
+    RGB(152, 146, 136), /* stone #989288 Muted Stone */
+    RGB(96,  94,  90),  /* muted Inactive Track */
+    RGB(92,  148, 194), /* k1    Muted Steel Blue */
+    RGB(218, 132, 86),  /* k2    Warm Terracotta */
+    RGB(198, 192, 180), /* k3    Warm Parchment */
+    RGB(86,  166, 124), /* k4    Muted Sage Green */
+    RGB(214, 96,  72),  /* verm  Warm Vermilion */
+    RGB(64,  158, 122), /* emer  Muted Emerald */
+    RGB(212, 162, 74),  /* gold  Warm Amber Gold */
+    RGB(24,  26,  31)   /* cream Dark text on light/saturated chip */
+};
+
+/* Legacy alias macros (used in static descriptor tables; runtime UI reads pal->*) */
+#define TC_COL_BG       RGB(244, 240, 232)
+#define TC_COL_CARD     RGB(230, 223, 211)
+#define TC_COL_WELL     RGB(236, 230, 219)
+#define TC_COL_BDR      RGB(209, 200, 184)
+#define TC_COL_INK      RGB(28, 31, 36)
+#define TC_COL_STONE    RGB(110, 105, 96)
+#define TC_COL_MUTED    RGB(156, 148, 136)
+#define TC_COL_K1       RGB(45, 106, 159)
+#define TC_COL_K2       RGB(212, 101, 47)
+#define TC_COL_K3       RGB(59, 62, 69)
+#define TC_COL_K4       RGB(47, 133, 90)
+#define TC_COL_VERM     RGB(200, 75, 49)
+#define TC_COL_EMER     RGB(31, 122, 90)
+#define TC_COL_GOLD     RGB(198, 139, 44)
+#define TC_COL_CREAM    RGB(250, 247, 240)
 
 static const char *const TC_FAM_NAMES[5] = {"KEYS", "PLUCK", "ATMOS", "BASS", "LEAD"};
 static const uint16_t TC_FAM_COLORS[5] = {TC_COL_K1, TC_COL_K2, TC_COL_EMER, TC_COL_K4, TC_COL_GOLD};
+static inline uint16_t tc_fam_col(const tc_pal_t *p, uint8_t fam)
+{
+    switch (fam) {
+    case TC_FAM_KEYS:  return p->k1;
+    case TC_FAM_PLUCK: return p->k2;
+    case TC_FAM_ATMOS: return p->emer;
+    case TC_FAM_BASS:  return p->k4;
+    default:           return p->gold;
+    }
+}
+static inline uint16_t tc_world_accent(const tc_pal_t *p, uint8_t fam)
+{
+    return tc_fam_col(p, fam);
+}
 
 /* Curated Studio Instrument Descriptor (20 Boutique Instruments) */
 typedef struct {
@@ -310,6 +367,9 @@ typedef struct {
     volatile uint8_t groove_lvl;   /* 0..127 drum mix level */
     volatile uint8_t groove_playing; /* 0/1 active groove transport */
     volatile uint8_t swing;        /* 50..68% MPC-style swing (Groove + Arp) */
+    volatile uint8_t theme_dusk;   /* 0=DAYLIGHT, 1=DUSK */
+    volatile uint8_t master_tone;  /* 0=WARM, 1=STUDIO, 2=AIR */
+    volatile int32_t batt_raw;     /* slow IIR battery ADC reading (0 = unknown) */
     volatile uint8_t arp_on;       /* 0/1 */
     volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT, 4=EUCLID */
     volatile uint8_t hold_on;      /* 0/1 Smart Chord-Hold (OCT- + OCT+) */
@@ -417,24 +477,25 @@ typedef struct {
     uint8_t layer, mallet, hall, trem;
     uint8_t arp_on, arp_mode, play_mode;
     uint8_t freeze, reverse, shimmer;
-    uint8_t rsv;
+    uint8_t groove_pat;   /* 0=OFF, 1..8 */
+    uint8_t groove_bpm;   /* 0=keep, 60..145 */
 } tc_scene_t;
 
 static const tc_scene_t TC_FACTORY_SCENES[4] = {
-    /* A · CLN TRIAD: 01 FELT PIANO, clean dry diatonic triads, light hall, CLOUD=0% */
-    {"CLN TRIAD", 0,  60, 14, 0,  0,   18, 28, 28, 0,   0, 0, TC_PLAY_TRIAD, 0, 0, 0, 0},
-    /* B · VIBRA RL: 09 VIBRA TREM + ARP ROLL + warm shimmer halo */
-    {"VIBRA RL",  8,  68, 52, 58, 18,  24, 48, 66, 82,  1, 0, TC_PLAY_WIDE,  0, 0, 1, 0},
-    /* C · REESE PM: 17 REESE WARM + bold MPC quarter-note pump */
-    {"REESE PM",  16, 52, 74, 42, 86,  52, 34, 40, 18,  0, 0, TC_PLAY_WIDE,  0, 0, 0, 0},
-    /* D · CHOIR MS: 12 CHOIR MIST + cloud/shimmer/freeze wash */
-    {"CHOIR MS",  11, 50, 62, 88, 12,  36, 22, 88, 24,  0, 1, TC_PLAY_WIDE,  1, 0, 1, 0},
+    /* A · CLN TRIAD: 01 FELT PIANO, clean dry diatonic triads, Beat OFF */
+    {"CLN TRIAD", 0,  60, 14, 0,  0,   18, 28, 28, 0,   0, 0, TC_PLAY_TRIAD,  0, 0, 0, 0, 0},
+    /* B · TINY GRV: 09 VIBRA TREM + ARP ROLL + Beat 04 TINY BRUSH @ 92 BPM */
+    {"TINY GRV",  8,  68, 52, 54, 14,  24, 48, 62, 80,  1, 0, TC_PLAY_SINGLE, 0, 0, 1, 4, 92},
+    /* C · GRG DROP: 11 TAPE SWARM + PUMP 65% + Beat 02 UK GARAGE @ 128 BPM */
+    {"GRG DROP",  10, 56, 72, 48, 83,  48, 30, 56, 22,  0, 0, TC_PLAY_WIDE,   0, 0, 0, 2, 128},
+    /* D · NGHT MST: 12 CHOIR MIST + lush Cloud & Hall wash, Beat OFF */
+    {"NGHT MST",  11, 50, 62, 88, 12,  36, 22, 88, 24,  0, 1, TC_PLAY_WIDE,   1, 0, 1, 0, 0},
 };
 
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433431u /* "TC41" */
+#define TC_PERSIST_MAGIC 0x54433432u /* "TC42" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -450,6 +511,7 @@ typedef struct {
     uint8_t at_curve, build_bars, loop_bars, scene_idx;
     uint8_t led_guide, dust, loop_multi;
     uint8_t groove_pat, groove_lvl, swing;
+    uint8_t theme_dusk, master_tone;
     tc_scene_t scenes[4];
 } tc_persist_t;
 
