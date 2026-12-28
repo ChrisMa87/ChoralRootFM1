@@ -46,7 +46,6 @@
 #define RES_PRESET_SMK
 #define RES2_FM6
 #define FM1_FAR(fn) fn
-#define RING_PUBLISH() do {} while (0)
 #define RGB(r, g, b) (uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
 
 static volatile uint32_t mi_r, mi_w, midi_in_overflow, usb_midi_lost;

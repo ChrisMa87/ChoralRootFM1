@@ -134,8 +134,8 @@ static int tc_dx7_audition(const uint8_t *vmem128)
     for (i = 0; i < 8u; i++) { trk[0].p[P_E0 + i] = 0; tc_base_e[i] = 0; }
     memcpy(fm6_fn[0], FM6_FNDEF, FM6_NFN);
     fm6_put_patch(0, v, 1);
-    tc_trim_tgt_q8 = 320;
-    tc_trim_cur_q8 = 320;
+    tc_trim_tgt_q8 = 128;
+    tc_trim_cur_q8 = 128;
     tc_active_world = 0xFFu;
 #ifndef TC_HOST_AUDIT
     irq_restore(f);
