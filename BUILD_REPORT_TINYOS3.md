@@ -1,4 +1,4 @@
-# TinyOS 3.5 — Build- & Meilenstein-Report (`feat/tinyos-3-cloud`)
+# TinyOS 3.5.1 — Build- & Meilenstein-Report (`feat/tinyos-3-cloud`)
 
 > **Ziel-Hardware:** M-VAVE FM-1 (AC791N / WL82, `pi32v2` Dual-Core, reine Fixed-Point-DSP ohne FPU) · **Identity:** `FM-1_920` · **Design:** Daylight Ceramic Studio (`#F4F0E8`).
 
@@ -14,12 +14,13 @@
 | **M3.3** (`3.3`) | `ec62e94` | `52310926310` (PASS, 40 s) | `TinyOS_3.3_Studio.fwsc`<br>`c960e472314300b9d92f823c4d1012a45e18d6334fc560e8b5fc2d2fcb177330` | `TinyOS_3.3_Studio-1core.fwsc`<br>`64f48a308405d172a0022f62c0cca453f0219cd780a3d4d8b5638605d9451360` |
 | **M3.4** (`3.4`) | `322dc8c` | `52321190699` (PASS, 53 s) | `TinyOS_3.4_Flow.fwsc`<br>`92f44cf47a33180ded5fec3d1dba8459ed613e3bade6d261f7bae7b311164976` | `TinyOS_3.4_Flow-1core.fwsc`<br>`fd17fd374006d1cadba9142db9b754d1ba23c4df0b345e3fba82ce3eb542295f` |
 | **M3.5** (`3.5`) | `ec6eada` | `52322558532` (PASS, 70 s) | `TinyOS_3.5_Instruments.fwsc`<br>`322a96aba1f66e78035e59c8bc0a8228d1e2e175140c7e87f8bff320fc5a847c` | `TinyOS_3.5_Instruments-1core.fwsc`<br>`a6e86d6aa18cbacafb470ed870aca25ac44affdd773b2fb8e1d8dafdf8fcde45` |
+| **M3.5.1** (`3.5.1`) | `b6c2615` | `52323380107` (PASS, 53 s) | `TinyOS_3.5.1_Playable.fwsc`<br>`191d1cc82101c1c5f33fdef9b8534da79bdabf7cb8ebdf8f2645024be0b11576` | `TinyOS_3.5.1_Playable-1core.fwsc`<br>`da9ab158fcf132fc8500ed372f28e63500ace30eb998abb9061bc224c33c57c6` |
 
-**Unveränderte Safety-/Flashing-Komponenten (alle 6 Runs):**
+**Unveränderte Safety-/Flashing-Komponenten (alle 7 Runs):**
 - Boot-Stub (`stub.lock`): `2,268 B / 3,808 B (59.6%)`, Version `3`, SHA-256 `baee55ed142fe1cc`
 - Update-Loader (`ota.bin`): `7,707 B`, Identity `FM-1_920`
 - Register-Isolation: `ok register access: hal/ only (src/, loader/ clean)`
-- `.ram_text`: `1,103 insns, no calls` · `.rhot` (M3.5): `1,904 insns from 0x1c00da4, 0 calls through a register, none direct out of RAMTEXT`
+- `.ram_text`: `1,103 insns, no calls` · `.rhot` (M3.5.1): `1,916 insns from 0x1c00da4, 0 calls through a register, none direct out of RAMTEXT`
 
 ---
 
@@ -35,7 +36,8 @@
 | **RES** | `49,088 B` | `7,104 B` | `7,104 B` | `7,104 B` | `7,104 B` | `7,104 B` | **`13,248 B`** (27.0%) | **`35,840 B`** *(+6,144 B WT)* |
 | **RES2** | `16,320 B` | `1,640 B` | `1,640 B` | `1,640 B` | `1,640 B` | `1,640 B` | **`1,640 B`** (10.0%) | `14,680 B` |
 
-**1-Core M3.5:** XIP `72,312 B` (12.6%), RAM `35,512 B` (36.1%), POOL `319,488 B` (92.9%), RAMTEXT `9,044 B` (36.8%), RES `13,248 B` (27.0%).
+**1-Core M3.5.1:** XIP `72,840 B` (12.7%), RAM `35,512 B` (36.1%), POOL `319,488 B` (92.9%), RAMTEXT `9,040 B` (36.8%), RES `13,248 B` (27.0%).
+**Dual-Core M3.5.1:** XIP `73,760 B` (12.9%), RAM `38,012 B` (38.7%), POOL `319,488 B` (92.9%), RAMTEXT `9,040 B` (36.8%), RES `13,248 B` (27.0%), NOINIT `228 B` (1.5%), RES2 `1,640 B` (10.0%).
 
 ---
 
@@ -49,7 +51,10 @@
   5. **`TOPO_MODAL_MALLET`** — 4 präzise gestimmte Moden (inkl. Handpan `1 : 2 : 3 : 4.2`) + Vibraphon-Motor-Tremolo.
 - **Auto-Gain (`trim_q8`) & Core 1 Stereo-Chorus (`tc_cloud.c`):** Ausgeglichene Nominalpegel über alle 16 Instrumente; 2 modulierte Kurz-Taps (~12–22 ms) direkt aus `tc_cloud_buf` (**0 B extra `.pool`**!).
 - **16 Instrumente in 4 Familien (`KEYS` / `PLUCK` / `ATMOS` / `BASS` & `LEAD`):** Header zeigt `01..16`, farbiges Familien-Badge in der Aura, `SCULPT` (`LAYER · CHAR · HALL · MOTION`), `CC 20` (`val >> 3`) & `TC_PERSIST_MAGIC 0x54433335`.
-- **Lokaler Web-Installer:** Aktualisiert unter `build/site/webapp/installer/index.html` mit `build/site/firmware/tinyos-3.5.fwsc` (`FM-1_920`).
+- **Neu in `TinyOS 3.5.1` (Clean Playability):**
+  - 4 klare `ALGORITHM`-Modi: **`SINGLE`** (neuer Boot-Default, 27 Tasten polyphon), **`TRIAD`** (saubere diatonische 3-Klänge ohne 7/9/11, verminderte Stufe als offenes `sus2`, max. 2–4 ms Humanize), **`OCT+5`**, **`WIDE`** (bisherige Maj7/Min9/11-Akkorde + Voice-Leading + Velocity-Extensions).
+  - Trockener, direkter Boot auf `01 FELT PIANO` (`CLOUD≈15%`, `ALIVE≈15%`, `PUMP=0%`, `HALL≈25%`), Factory-Scene **`A · CLN TRIAD`** (`CLOUD=0%`, `TRIAD`), **echtes 100 % Dry-Signal** bei `CLOUD=0%` (+ optional nur `HALL` aus `EDIT`), `TC_PERSIST_MAGIC 0x54433336`, Modus-Badge oben rechts in der Aura.
+- **Lokaler Web-Installer:** Aktualisiert unter `build/site/webapp/installer/index.html` mit `build/site/firmware/tinyos-3.5.1.fwsc` (`FM-1_920`).
 
 ---
 

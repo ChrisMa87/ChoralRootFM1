@@ -1,11 +1,11 @@
-# TinyOS 3.5 — Boutique Sound-World Machine (1-Seiten-Bedienkarte)
+# TinyOS 3.5.1 — Boutique Sound-World Machine (1-Seiten-Bedienkarte)
 
 > **Design:** Daylight Ceramic Studio (`#F4F0E8`) · **Hardware:** M-VAVE FM-1 · **Setup:** Akai MPC Sample (MIDI-Clock-Master über 3,5 mm TRS) → FM-1.
 
 ---
 
 ## 1. Flache 3-Ebenen-Architektur (Null Menü-Labyrinth!)
-1. **Ebene 1 — `JAM` (Default & `HOME`):** Statusleiste (`01..16` + Name + Dual-Loop-Pille `A/B` + `EXT/INT` Sync-Pille), **Living Sound Aura** (Familien-Badge `KEYS / PLUCK / ATMOS / BASS / LEAD`, 3 atmende Ringe mit `CLOUD`/`ALIVE`/`PUMP`/Aftertouch, Akkordname, **5 Status-Chips `HLD · FRZ · REV · SHM · STP`**, Vermilion-Bogen bei `SEQ`/`BUILD`) + 4 taktile Keramik-Regler **`K1` COLOR · `K2` ALIVE · `K3` CLOUD · `K4` PUMP**.
+1. **Ebene 1 — `JAM` (Default & `HOME`):** Statusleiste (`01..16` + Name + Dual-Loop-Pille `A/B` + `EXT/INT` Sync-Pille), **Living Sound Aura** (links Familien-Badge `KEYS / PLUCK / ATMOS / BASS / LEAD`, rechts Modus-Badge **`SINGLE / TRIAD / OCT+5 / WIDE`**, 3 atmende Ringe, Akkordname, **5 Status-Chips `HLD · FRZ · REV · SHM · STP`**, Vermilion-Bogen bei `SEQ`/`BUILD`) + 4 taktile Keramik-Regler **`K1` COLOR · `K2` ALIVE · `K3` CLOUD · `K4` PUMP** (`CLOUD=0%` = komplett ohne Granular-Wolke; mit `HALL=0%` 100 % trocken!).
 2. **Ebene 2a — `EDIT` (`SCULPT` / `Hold EDIT = MUTATE`):** `K1` **`LAYER`** (Layer/Bed) · `K2` **`CHAR`** (Filz↔Glas / Tine / PWM / Mallet) · `K3` **`HALL`** (22-kHz FDN Studio-Hall) · `K4` **`MOTION`** (Tremolo / Autopan / Vibrato). 2. Tap `EDIT` oder `HOME` schließt. **`Hold EDIT` (~400 ms)** würfelt sicher neu (`MUTATED`).
 3. **Ebene 2b — `SAVE` (`SCENES A–D`):** 2×2-Kacheln mit **1-Takt-MPC-Smooth-Morph** (Auswahl via `SELECT`, `K1..K4` oder **`C4 / D4 / E4 / F4`**). `Hold SAVE` (~500 ms) sichert klickfrei in Flash.
 4. **Ebene 3 — `Hold GLO` (~400 ms, `SYSTEM`):** `PRESETS` = **`LED GUIDE` (`ON/OFF`)** · `SELECT` = MIDI-Kanal (`OMNI / 1..16`) · `ALGORITHM` = Clock (`AUTO / INT`) · `K1` = BPM (`60..180`) · `K2` = AT-Kurve (`SOFT/MED/DEEP`) · `K3` = Build (`2/4 BAR`) · `K4` = Loop (`AUTO/2/4/8B`) · Anzeige `DUST %` (`CC 34`).
@@ -33,13 +33,13 @@
 | **LEAD** | 16 | **BOWED CELLO** | `WAVETABLE` — `BOWED_CELLO ↔ WARM_SAW` + Bogen-Druck & Glide |
 
 ## 3. Die 4 Factory-Scenes (`SAVE` → `A–D`)
-- **`A · FELT PNO`** (`01 FELT PIANO`, weich, ohne Pump) · **`B · VIBRA RL`** (`07 VIBRA TREM` + `ARP ROLL` + Shimmer)
+- **`A · CLN TRIAD`** (`01 FELT PIANO`, **`TRIAD`**, `CLOUD=0%`, `HALL=22%`, `PUMP=0%`) · **`B · VIBRA RL`** (`07 VIBRA TREM` + `ARP ROLL` + Shimmer)
 - **`C · REESE PM`** (`14 REESE WARM`, starker MPC-Pump) · **`D · CHOIR MS`** (`10 CHOIR MIST`, Cloud + Shimmer + Freeze)
 
 ---
 
 ## 4. Alle echten FM-1-Tasten, Combos & 27-LED-Guide
-- **Regler:** `PRESETS` (Instrument 01–16) · `ALGORITHM` (`CHORD` mit **Pianist-Voice-Leading + Velocity-Bloom** ohne Root-Shifting / `OCT+5` / `SINGLE` mit **Glide**) · `SELECT` (Tonart C–B Maj/Min) · `K1–K4` (Blau/Terracotta/Charcoal/Sage) · `MASTER` (Poti).
+- **Regler:** `PRESETS` (Instrument 01–16; Boot: `01 FELT PIANO` trocken & direkt mit `CLOUD≈15%`, `ALIVE≈15%`, `PUMP=0%`, `HALL≈25%`) · `ALGORITHM` (4 Modi: **`SINGLE`** *Boot-Default, 27 Tasten polyphon* / **`TRIAD`** *saubere diatonische 3-Klänge, verminderte Stufe = `sus2`, kein 7/9/11, max. 2–4 ms Humanize* / **`OCT+5`** / **`WIDE`** *Maj7/Min9/11 + Voice-Leading + Velocity-Extensions*) · `SELECT` (Tonart C–B Maj/Min) · `K1–K4` (Blau/Terracotta/Charcoal/Sage) · `MASTER` (Poti).
 - **Performance:** `FX` (**Freeze**) · `SEL` (**Reverse**) · `ENV` (**Shimmer**) · `LFO` (Hold = **Tape Stop**) · `SEQ` (Hold = **Build-Up-Riser** 2/4 Takte → 16-ms-Drop!).
 - **Live-Flow & Dual-Loop (`A ↔ B`):**
   - `ARP`: Tap = Toggle; Hold / +`ALGORITHM` = **`ROLL` / `BROKEN` / `PULSE` / `DRIFT` / `EUCLID`** (3/16 + punktierte 8tel).
@@ -59,4 +59,4 @@
 | **25** | **Build-Up-Riser** (0–127 kontinuierlich) | **32 / 33** | **Smart Chord-Hold** / **Loop Slot `A ↔ B`** (Rising-Edge) |
 | **64 / 123** | Sustain / All Notes Off | **34 / 35** | **`DUST`-Intensität** (0–127) / **Musical `MUTATE`** (Rising-Edge) |
 
-**Web-Installer:** `build/site/webapp/installer/index.html` (Chrome/Edge, USB, Paket `build/milestones/TinyOS_3.5_Instruments.fwsc`, Identity `FM-1_920`).
+**Web-Installer:** `build/site/webapp/installer/index.html` (Chrome/Edge, USB, Paket `build/milestones/TinyOS_3.5.1_Playable.fwsc`, Identity `FM-1_920`).
