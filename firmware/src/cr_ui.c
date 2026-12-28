@@ -1562,7 +1562,7 @@ static void opt_set(uint32_t o, int32_t v)
 #if CR_BLE
     case O_BLE:                                   /* (not in cs: the Bluetooth record keeps it, cr_ble.c) */
         if (!cr_ble_set((int)v))
-            cu_message(cr_res_ok ? "Bluetooth: no radio" : "install ChoralRoot again", CR_COL_WHITE);
+            cu_message(cr_res_ok ? "Bluetooth: no radio" : "install TinyOS again", CR_COL_WHITE);
         else if (v && !cr_ble_running())          /* (the radio starts only at power-on: cr_ble.c, 3y238) */
             cu_message("Bluetooth: switch off and on", CR_COL_WHITE);
         break;
@@ -1626,7 +1626,7 @@ static void cr_unit_id_set(const uint8_t *u)
  * alone: the INFO reply over SysEx, the backups, the splash keep CR_VERSION whole */
 static void cu_version_text(char *d, const char *v, uint32_t n)
 {
-    static const char PFX[] = "ChoralRoot ";
+    static const char PFX[] = "TinyOS ";
     uint32_t len = 0;
     while (v[len])
         len++;
@@ -8702,7 +8702,7 @@ static void cu_stripes(cr_screen_t *s)
     s->n_bands = 4;
     s->band = 15;
     s->gap = 6;
-    cu_cpy(s->title, "choralroot op-1", sizeof s->title);
+    cu_cpy(s->title, "TinyOS", sizeof s->title);
     s->title_px = 30;
     s->title_col = CR_COL_WHITE;
     s->period_ms = cr_anim_bar_ms(cs.bpm);

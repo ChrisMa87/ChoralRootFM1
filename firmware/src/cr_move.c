@@ -3761,7 +3761,7 @@ static void cmv_init(void)                         /* emu_fw.c emu_fw_init, afte
     cmv.step = -1;
     if (cmv.layout == CMV_SCALE || cmv.layout >= CMV_NLAYOUT)
         cmv.layout = CMV_KEYS;
-    rfm1_tk_register("ChoralRoot", RFM1_TK_ALL & ~(RFM1_TK_TRACKS | RFM1_TK_VOLUME), &CMV_OPS);
+    rfm1_tk_register("TinyOS", RFM1_TK_ALL & ~(RFM1_TK_TRACKS | RFM1_TK_VOLUME), &CMV_OPS);
     cmv_pads_sync();
     cmv_px = rfm1_tk_screen();
     if (cmv_px) {

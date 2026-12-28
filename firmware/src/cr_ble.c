@@ -478,10 +478,10 @@ static void cr_ble_status(char *d, uint32_t n)    /* the line under Options > Bl
     if (!n)
         return;
     d[0] = 0;
-    if (!cr_res_ok) { cu_cpy(d, "install ChoralRoot again", n); return; }
+    if (!cr_res_ok) { cu_cpy(d, "install TinyOS again", n); return; }
     if (!crbl.on) { cu_cpy(d, "MIDI over Bluetooth: off", n); return; }
     if (!crbl.started) { cu_cpy(d, "on at the next power-on", n); return; }
-    if (ble_host_key_refused()) { cu_cpy(d, "forget ChoralRoot on the peer", n); return; }
+    if (ble_host_key_refused()) { cu_cpy(d, "forget TinyOS on the peer", n); return; }
     if (crbl.ready) { cu_cpy(d, "connected", n); return; }
     k = ble_gap_name(&p);                         /* the advertised name: ChoralRoot and 4 digits */
     for (i = 0; i < k && i + 1u < n; i++)

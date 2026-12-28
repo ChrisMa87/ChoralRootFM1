@@ -107,7 +107,7 @@
 #endif
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "ChoralRoot 0.46-OP1" /* OP-1 Playground custom build; --release X.Y sets it */
+#define FELUCCA_VERSION "TinyOS 2.0" /* TinyOS custom build; --release X.Y sets it */
 #endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"

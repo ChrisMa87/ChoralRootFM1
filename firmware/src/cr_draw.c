@@ -4066,7 +4066,7 @@ static void cr_op_lab_stage(const cr_screen_t *s)
 
     cv_rrect(144, 75, 80, 37, 5, T_SURF, T_BG);
     cr_tx(150, 88, "PRESET", CR_TX(9, 0, CR_L), T_MID, T_SURF);
-    cr_txf(150, 105, s->sub[0] ? s->sub : "Dilla Rhodes", CR_TX(12, 1, CR_L), CR_WHITE, T_SURF, 70);
+    cr_txf(150, 105, s->sub[0] ? s->sub : "Tiny Felt EP", CR_TX(12, 1, CR_L), CR_WHITE, T_SURF, 70);
 
     /* Giant Interactive DICE / SPARK / UNDO Studio Bar + Zero-Combo Hints */
     {

@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>ChoralRoot 0.46-OP1 — OP-1 Studio OS v5.0 &amp; Akai MPC Controller</title>
+<title>TinyOS 2.0 — Studio OS &amp; Akai MPC Controller</title>
 <style>
   :root {
     --bg: #111114; --panel: #1b1b20; --line: #2d2d36; --text: #f4f1e8; --mid: #8e8e98;
@@ -52,7 +52,7 @@
 </style>
 </head>
 <body>
-<h1>ChoralRoot 0.46-OP1 · Studio OS v5.0</h1>
+<h1>TinyOS 2.0 · OP-1 Studio</h1>
 <div class="sub">1:1 Live-Simulation &amp; USB-MIDI Desktop Controller für deinen M-VAVE FM-1 · 8 OP-1 FX Engines, 20 Signature Presets, Smart Chord-Dice, Endless Chord-Sequencer &amp; MPC Kit-Exporter.</div>
 
 <div class="shell">
@@ -452,7 +452,7 @@ function syncKnobUI() {
       txt: [LRATE_TXT[st.lfo[0]], st.lfo[1]+"%", LSHAPE_TXT[st.lfo[2]], LDEST_TXT[st.lfo[3]]] },
     { t: "4 OP-1 Knobs — 6 · LAB (Scenes · Toys · Presets · Dice/Undo)", l: ["SCENE","TOY","PRST",st.undoSnap?"UNDO":"DICE"], max: [3,7,19,10], v: [st.scene, st.toy, st.vibe, 5],
       txt: [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/20", st.undoSnap?"UNDO":"ROLL"] },
-    { t: "4 OP-1 Knobs — 7 · PLAY (ChoralRoot Performance)", l: ["VOIC","BASS","PERF","FX"], max: [12,2,1,100], v: [st.play[0]+6, st.play[1]+1, st.arp?1:0, st.play[3]],
+    { t: "4 OP-1 Knobs — 7 · PLAY (TinyOS Performance)", l: ["VOIC","BASS","PERF","FX"], max: [12,2,1,100], v: [st.play[0]+6, st.play[1]+1, st.arp?1:0, st.play[3]],
       txt: [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"] },
     { t: "4 OP-1 Knobs — FX RACK (" + fxNames[st.fxTab] + " — klick 🎛 FX RACK für nächsten FX!)", l: ["PAR 1","PAR 2","PAR 3","SEND"], max: [100,100,100,100], v: st.fx,
       txt: st.fx.map(x => x+"%") },

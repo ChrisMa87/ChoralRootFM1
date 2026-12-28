@@ -76,7 +76,7 @@ UNIT = "choralroot"                 # firmware/src/UNIT.c; outputs build/UNIT.{b
 PRODUCT = "FM-1_920"                # package identity (ChoralRoot: constant, releases too)
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
 BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}       # the FM-1 build gets no new flag (byte-identical)
-BOARD_STEM = {"fm1": UNIT, "smk37": f"{UNIT}-smk37"}        # package name: STEM.fwsc, STEM-X.Y.fwsc
+BOARD_STEM = {"fm1": "tinyos", "smk37": "tinyos-smk37"}        # package name: STEM.fwsc, STEM-X.Y.fwsc
 BOARD_LOCK = {"fm1": "stub.lock", "smk37": "stub_smk37.lock"}   # the boot stub that ships, per board (and model)
 # smk37: the keyboard's model name (MODEL env or --model); one hardware, three names. pro adds no flag
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}
@@ -645,11 +645,11 @@ def main():
             raise SystemExit(f"--release {a.release}: an FM-1 release never names the SMK (BOARD=smk37 for that)")
         if not m:
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z or X.Y-suffix")
-        VERSION = "ChoralRoot " + a.release.lower()      # e.g. ChoralRoot 1.0, ChoralRoot 1.1-rc1
+        VERSION = "TinyOS " + a.release.lower()          # e.g. TinyOS 2.0, TinyOS 2.1-rc1
         name = f"{stem}-{a.release}.fwsc"
         name1 = f"{stem}-{a.release}-1core.fwsc"     # the single-core package (docs/DUALCORE.md "Two packages")
-        if BOARD != "fm1":          # choralroot-X.Y-smk37[-elite|-mke][-1core].fwsc
-            tag = f"{UNIT}-{a.release}" + stem[len(BOARD_STEM[BOARD]):]
+        if BOARD != "fm1":          # tinyos-X.Y-smk37[-elite|-mke][-1core].fwsc
+            tag = f"tinyos-{a.release}" + stem[len(BOARD_STEM[BOARD]):]
             name, name1 = f"{tag}.fwsc", f"{tag}-1core.fwsc"
     fm1pkg_make.SDK = a.sdk
     for rel, sha in SDK_SHA256.items():          # fail early without the SDK
@@ -700,7 +700,7 @@ def main():
     if a.release and BOARD != "fm1":   # the SMK test build: the three models in one folder (above)
         rel = OUT / f"release-{BOARD}"
         rel.mkdir(parents=True, exist_ok=True)
-        mine = re.compile(re.escape(f"{UNIT}-{a.release}") + r"(-elite|-mke)?(-1core)?(\.fwsc|-app\.bin)")
+        mine = re.compile(re.escape(f"tinyos-{a.release}") + r"(-elite|-mke)?(-1core)?(\.fwsc|-app\.bin)")
         for f in rel.iterdir():         # another version's packages and apps go (this one's other models stay; the
             if f.is_file() and f.name.endswith((".fwsc", "-app.bin")) and not mine.fullmatch(f.name):   # .N respin's too)
                 f.unlink()

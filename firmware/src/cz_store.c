@@ -17,7 +17,7 @@
  * them). Included after cr_ui.c. */
 #if CR_RES
 /* a factory CZ-1 tone asked for while the resource region is refused (eng_cz.c cz_factory_gone, cr_res.h) */
-static void cz_gone_message(void) { cu_message("install ChoralRoot again", CR_COL_WHITE); }
+static void cz_gone_message(void) { cu_message("install TinyOS again", CR_COL_WHITE); }
 #endif
 #if FELUCCA_CZ
 #ifndef CZ_SEND

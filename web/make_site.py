@@ -165,7 +165,7 @@ LAYOUT_LINK = ('<p class="note">Every page of the sound editor, drawn by the fir
 # the landing page's SMK-37 cell ({{SMK}}): only when webapp/smk37/ is written (an SMK-37 build offered)
 SMK_LINK = ('<div class="cell cell-wide">\n'
             '        <a class="btn b-cream" href="webapp/smk37/">Got an M-Vave SMK-37?</a>\n'
-            '        <p class="note">ChoralRoot runs on the SMK-37 Pro, SMK-37 Elite and MKE-P37 (and the Starrykey 37 Play) too: '
+            '        <p class="note">TinyOS runs on the SMK-37 Pro, SMK-37 Elite and MKE-P37 (and the Starrykey 37 Play) too: '
             'velocity keys, the chord block on the pads, the faders and wheels. Its own installer, packages and browser '
             'emulator; genkigenki\'s port, tested by SMK-37 owners. '
             '<a href="https://github.com/Quixotic7/ChoralRootFM1/blob/main/SMK37.md">SMK-37 notes</a>.</p>\n'
@@ -176,7 +176,7 @@ def check_package(path, raw):
     """the identity of a package the site may publish: FM-1_9xx and Felucca's loader, or the build stops"""
     product = product_of(raw)
     if not re.fullmatch(r"FM-1_9\d\d", product):
-        raise SystemExit(f"{path}: identity {product!r} is not a Felucca / ChoralRoot package (FM-1_9xx)")
+        raise SystemExit(f"{path}: identity {product!r} is not a Felucca / TinyOS package (FM-1_9xx)")
     if b"FELUCCA-LOADER-1" not in raw:              # Felucca loader marker: never publish a package with vendor files
         raise SystemExit(f"{path}: no Felucca loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")
@@ -184,12 +184,12 @@ def check_package(path, raw):
 
 
 def pkg_name(version):
-    return f"choralroot-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
+    return f"tinyos-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
 
 
 def pkg_name_1core(version):
     """the single-core package (docs/DUALCORE.md "Two packages"): tools/build.py --release X.Y writes it beside the other"""
-    return f"choralroot-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}-1core.fwsc"
+    return f"tinyos-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}-1core.fwsc"
 
 
 def date_text(iso):
@@ -325,7 +325,7 @@ def firmware_index(data, offered, product, one=None):
                        f'single core (for an FM-1 that crashes or freezes with the standard package)'
                        f'<br><code>sha256 {esc(r["sha256_1core"])}</code>' if v in one else "") + '</li>')
     return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            '<title>ChoralRoot FM-1 firmware files</title><h1>ChoralRoot FM-1: firmware files</h1>'
+            '<title>TinyOS FM-1 firmware files</title><h1>TinyOS FM-1: firmware files</h1>'
             '<p>The packages the <a href="../webapp/installer/">web installer</a> installs, for the command-line tool '
             '(<code>python3 tools/fm1_install.py FILE</code>). <a href="SHA256SUMS">SHA256SUMS</a> lists the same '
             'checksums.</p><ul>' + "".join(rows) + '</ul>'
@@ -338,14 +338,14 @@ def firmware_index(data, offered, product, one=None):
 
 
 def smk_name(version, key, one=False):
-    return f"choralroot-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}{SMK_MODELS[key][1]}{'-1core' if one else ''}.fwsc"
+    return f"tinyos-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}{SMK_MODELS[key][1]}{'-1core' if one else ''}.fwsc"
 
 
 def check_smk_package(path, raw, key):
     """an SMK-37 test package: its model's identity (_9xx) and Felucca's loader, or the build stops"""
     product = product_of(raw)
     if not re.fullmatch(re.escape(SMK_MODELS[key][0]) + r"_9\d\d", product):
-        raise SystemExit(f"{path}: identity {product!r} is not ChoralRoot's {SMK_MODELS[key][0]} package ({SMK_MODELS[key][0]}_9xx)")
+        raise SystemExit(f"{path}: identity {product!r} is not TinyOS's {SMK_MODELS[key][0]} package ({SMK_MODELS[key][0]}_9xx)")
     if b"FELUCCA-LOADER-1" not in raw:
         raise SystemExit(f"{path}: no Felucca loader in it; the site ships only fm1pkg_make.py packages")
     return product
@@ -496,7 +496,7 @@ def main(pkg, version, out, packages=None, require_all=False, smk_packages=None)
     inst, fw = out / "webapp" / "installer", out / "firmware"
     for d in (inst, fw):
         d.mkdir(parents=True, exist_ok=True)
-    for old in [*fw.glob("choralroot-*.fwsc"), *fw.glob("felucca-*.fwsc")]:   # only the versions offered now (and
+    for old in [*fw.glob("tinyos-*.fwsc"), *fw.glob("choralroot-*.fwsc"), *fw.glob("felucca-*.fwsc")]:   # only the versions offered now (and
                                                                                 # their single-core packages)
         old.unlink()
     (inst / "index.html").write_text(html, encoding="utf-8")
@@ -521,7 +521,7 @@ def main(pkg, version, out, packages=None, require_all=False, smk_packages=None)
     for n in names:
         shutil.copy(lic / n, fw / "LICENSES" / n)
     (fw / "LICENSES" / "index.html").write_text(    # the pages link this folder: Pages lists no folders
-        '<!doctype html><meta charset="utf-8"><title>ChoralRoot FM-1 licences</title><h1>Licence texts</h1><ul>'
+        '<!doctype html><meta charset="utf-8"><title>TinyOS FM-1 licences</title><h1>Licence texts</h1><ul>'
         + "".join(f'<li><a href="{n}">{n}</a></li>' for n in names)
         + '</ul><p><a href="../LICENSING.md">LICENSING.md</a> · <a href="../LICENSE">LICENSE (GPL-3.0)</a> · '
           '<a href="../">the packages they cover, each with its source</a></p>\n',

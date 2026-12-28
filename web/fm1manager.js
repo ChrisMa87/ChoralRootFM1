@@ -124,11 +124,11 @@ export function managerNotesSummary(notes, firmware = "", many = true) {
     const k = MG_DOWN.find(([re]) => re.test(n));
     if (k) counts.set(k[1], (counts.get(k[1]) || 0) + 1); else other++;
   }
-  const v6 = !other, fw = /ChoralRoot\s+\d+\.\d+/i.exec(String(firmware || ""));
+  const v6 = !other, fw = /(?:TinyOS|ChoralRoot)\s+\d+\.\d+/i.exec(String(firmware || ""));
   const what = [...counts].map(([k, c]) => (many ? `${k} (${c})` : k));
   if (other) what.push(many ? `other changes (${other})` : "other changes");
-  return ` Your FM-1 runs ${fw ? fw[0] : "an older ChoralRoot"}, so ${many ? "these were written without" : "it was written without"} ` +
-    `what it cannot play: ${what.join(", ")}. Install ${v6 ? "0.29 or later" : "the newest ChoralRoot"} and place again for the whole sound.`;
+  return ` Your FM-1 runs ${fw ? fw[0] : "an older TinyOS"}, so ${many ? "these were written without" : "it was written without"} ` +
+    `what it cannot play: ${what.join(", ")}. Install ${v6 ? "2.0 or later" : "the newest TinyOS"} and place again for the whole sound.`;
 }
 // several sounds (a pack): each as a new sound (added, or back over its factory position when the file names one); stops at the last free slot (-> placed, skipped counts)
 export function managerPlaceAll(objs, sounds, opts = {}) {
@@ -418,7 +418,7 @@ export function makePack(files, { name = "My sounds", author = "", created = new
   return { format: PACK_FORMAT, version: 1, name, author, created, licence: null, sounds };
 }
 export const packFileName = (name, created = new Date()) =>
-  `choralroot-pack-${String(name).replace(/[^A-Za-z0-9-]/g, "_")}-${created.toISOString().slice(0, 10).replace(/-/g, "")}.json`;
+  `tinyos-pack-${String(name).replace(/[^A-Za-z0-9-]/g, "_")}-${created.toISOString().slice(0, 10).replace(/-/g, "")}.json`;
 // every user record on the device as one pack (pool order: engine by engine)
 export function userSoundsPack(objs, opts = {}) {
   const pools = managerPools(objs, { empty: false }), files = [];
@@ -452,7 +452,7 @@ export function keepLoop(objs, slot, { firmware = null, created } = {}) {
 export const loopFileName = (slot, created = new Date()) => `${LOOP_FORMAT}-${slot}-${created.toISOString().slice(0, 10).replace(/-/g, "")}.json`;
 export function readLoopFile(file) {
   if (typeof file === "string") { try { file = JSON.parse(file); } catch (_) { throw new Error("Not a loop file (not JSON)"); } }
-  if (!file || file.format !== LOOP_FORMAT) throw new Error("Not a ChoralRoot loop file");
+  if (!file || file.format !== LOOP_FORMAT) throw new Error("Not a TinyOS loop file");
   if (file.version !== 1 || typeof file.data !== "string") throw new Error("Unsupported loop file");
   const bytes = mgUnB64(file.data), h = loopHeader(bytes);
   if (!h || !h.valid || bytes.length > 3664) throw new Error("The loop file's record is not a valid loop");
@@ -549,7 +549,7 @@ function lmTrack(evs) {                            // evs [{t, o (order at the s
 // sections [{name, bytes (a slot record), times}] -> Uint8Array (SMF type 1, LOOP_PPQN ticks per quarter note)
 // progs: the unit's progressions (fm1prog.js progDecode) for the progression chords a loop holds; without them those
 // chords are left out and counted in stats.progMissing
-export function loopsToMidi(sections, { bpm = 120, title = "ChoralRoot loops", progs = null, stats = {} } = {}) {
+export function loopsToMidi(sections, { bpm = 120, title = "TinyOS loops", progs = null, stats = {} } = {}) {
   stats.progMissing = 0;
   if (!sections.length) throw new Error("No loops to save");
   if (!(bpm >= 20 && bpm <= 300)) throw new Error("Tempo: 20..300 BPM");
@@ -586,14 +586,14 @@ export function loopOrderSummary(order, lens, bpm) {
     (bpm >= 20 && bpm <= 300 ? ` · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} at ${+bpm.toFixed(2)} BPM` : "");
 }
 export const loopMidiFileName = (order, created = new Date()) =>
-  `choralroot-loops-${order.map((x) => x.times > 1 ? `${x.key}x${x.times}` : x.key).join("-").slice(0, 60)}-${created.toISOString().slice(0, 10).replace(/-/g, "")}.mid`;
+  `tinyos-loops-${order.map((x) => x.times > 1 ? `${x.key}x${x.times}` : x.key).join("-").slice(0, 60)}-${created.toISOString().slice(0, 10).replace(/-/g, "")}.mid`;
 
 // ---- the FM-1: read the manager's objects (what LIST names of them), write the changed ones
 export async function readManagerObjects(request, onProgress = () => {}) {
   const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 3000, retries: 0 }));
   const listed = new Map(manifest.map((o) => [o.id, o]));
   const pool = POOL_IDS.some((id) => listed.has(id));   // (0.22: the sound pool; the legacy objects are not listed then)
-  if (!pool && [6, 7, 9, 10, 11, 12, 13].some((id) => !listed.has(id))) throw new Error("This firmware does not hold ChoralRoot's user sounds (ChoralRoot needed)");
+  if (!pool && [6, 7, 9, 10, 11, 12, 13].some((id) => !listed.has(id))) throw new Error("This firmware does not hold TinyOS's user sounds (TinyOS needed)");
   const want = MANAGER_IDS.filter((id) => (pool ? !SOUND_IDS.includes(id) : !POOL_IDS.includes(id)));
   const ids = want.filter((id) => listed.has(id)), objs = new Map(want.map((id) => [id, mgEmpty()]));
   const total = ids.reduce((n, id) => n + listed.get(id).size, 0); let done = 0;
@@ -714,7 +714,7 @@ export function libraryItemsFromDnSyx(name, bytes) {
 export const isDnsndName = (name) => /\.(dnsnd|dn2pst|dn2snd)$/i.test(name);
 export function readPack(pack) {
   if (typeof pack === "string") pack = JSON.parse(pack);
-  if (!pack || pack.format !== PACK_FORMAT || pack.version !== 1 || !Array.isArray(pack.sounds)) throw new Error("Not a ChoralRoot pack");
+  if (!pack || pack.format !== PACK_FORMAT || pack.version !== 1 || !Array.isArray(pack.sounds)) throw new Error("Not a TinyOS pack");
   for (const s of pack.sounds) readSoundFile(s);
   return pack.sounds;
 }
@@ -858,7 +858,7 @@ export function simObjects(count = 6, pool = false) {   // (pool: the 0.22 sound
 // name macOS keeps for a USB device it saw first with another firmware ("FM-1": CoreMIDI remembers a device's name by its
 // location, so a unit updated from the stock firmware, or swapped for another FM-1 on the same port, keeps it); the
 // page then asks the INFO it needs and refuses anything that does not answer as ChoralRoot (deviceInfo)
-export const MANAGER_PORT_RE = /choralroot|fm-1|felucca|sloop|melodee/i;
+export const MANAGER_PORT_RE = /tinyos|choralroot|fm-1|felucca|sloop|melodee/i;
 export function managerPorts(access, port) {
   const hit = (n) => (port instanceof RegExp ? port.test(n) : n.includes(port));
   const live = (m) => [...m.values()].filter((p) => p.name && hit(p.name) && p.state !== "disconnected");
@@ -877,7 +877,7 @@ export function pickUnit(units, { remembered = null, ask = () => null } = {}) {
   const known = remembered && units.find((u) => u.unitId === remembered);
   if (known) return known;
   if (units.length === 1 && !remembered) return units[0];
-  const lines = units.map((u, k) => `${k + 1}   ${u.unitId ? "unit ID " + u.unitId : "no unit ID"}   ${u.version || "no answer (not ChoralRoot?)"}`);
+  const lines = units.map((u, k) => `${k + 1}   ${u.unitId ? "unit ID " + u.unitId : "no unit ID"}   ${u.version || "no answer (not TinyOS?)"}`);
   const head = remembered && !units.some((u) => u.unitId === remembered)
     ? `The FM-1 with unit ID ${remembered} is not connected. ` : "";
   const a = ask(`${head}${units.length === 1 ? "One FM-1 is" : `${units.length} FM-1s are`} connected. Which one should the device ` +

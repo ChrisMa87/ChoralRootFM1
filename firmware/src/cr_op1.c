@@ -96,28 +96,28 @@ typedef struct {
 #define OP_ST_TOY(st, ty) ((uint8_t)(((st) & 15u) | (((ty) & 15u) << 4)))
 #define OP_LFO_RS(rt, sh) ((uint8_t)(((rt) & 15u) | (((sh) & 15u) << 4)))
 
-/* 20 Full-Stack OP-1 x MPC Signature Presets across all 7 Synth Engines & 8 OP-1 FX Engines (in .res) */
+/* 20 Curated Tiny-Desk x OP-1 Signature Presets (strictly in-place, verified 1-based polyphonic ROM indices) */
 static const op_preset_t OP_PRESETS[OP_NPRESETS] AF_RES = {
-    {"Dilla Rhodes", 12u,  9u, 46, 34, 58, 48,  2, 48, 56, 54,  0, OP_FX_PUNCH,  66, 44, 62, 82, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 1u),  0,  7},
-    {"BoC Cassette", 13u, 22u, 38, 64, 78, 68, 16, 64, 80, 74, 14, OP_FX_PHONE,  58, 18, 36, 46, OP_ST_TOY(0u, 0u), OP_LFO_RS(2u, 1u), 44,  8},
-    {"CWO Dub Cow",  15u,  1u, 64, 56, 42, 62,  0, 38, 48, 36,  0, OP_FX_CWO,    42, 48, 68, 64, OP_ST_TOY(0u, 3u), OP_LFO_RS(0u, 0u),  0,  6},
-    {"Acid Nitro",   13u, 18u, 76, 86, 52, 34,  0, 34, 42, 24, 24, OP_FX_NITRO,  46, 76, 84, 15, OP_ST_TOY(0u, 7u), OP_LFO_RS(6u, 0u), 32,  3},
-    {"Surf Spring",  16u,  3u, 74, 54, 24, 58,  2, 42, 64, 44,  0, OP_FX_SPRING, 54, 74, 44, 62, OP_ST_TOY(0u, 2u), OP_LFO_RS(0u, 0u),  0,  6},
-    {"Cosmic Phase", 12u,  1u, 68, 72, 20, 82, 10, 62, 74, 76, 10, OP_FX_PHASE,  28, 84, 64, 68, OP_ST_TOY(0u, 1u), OP_LFO_RS(3u, 0u), 36,  8},
-    {"SP-303 Soul",  13u,  2u, 42, 44, 76, 42,  6, 54, 72, 46,  8, OP_FX_PUNCH,  54, 62, 76, 86, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 1u),  0,  6},
-    {"Glass Cloud",   8u,  2u, 88, 78, 14, 92, 28, 70, 86, 90, 12, OP_FX_SPRING, 38, 78, 22, 52, OP_ST_TOY(9u, 4u), OP_LFO_RS(2u, 3u), 42,  9},
-    {"Cyber Phone",  15u,  6u, 72, 68, 56, 46,  4, 44, 68, 42,  0, OP_FX_PHONE,  64, 42, 68, 76, OP_ST_TOY(0u, 6u), OP_LFO_RS(5u, 2u), 38,  5},
-    {"Neo-Soul Gld", 13u,  8u, 54, 62, 32, 76, 18, 60, 74, 78, 38, OP_FX_PHASE,  24, 68, 48, 54, OP_ST_TOY(0u, 1u), OP_LFO_RS(2u, 0u), 34,  8},
-    {"HalfTime Sub", 16u,  1u, 40, 48, 62, 36,  0, 46, 78, 38, 18, OP_FX_NITRO,  56, 58, 68, 12, OP_ST_TOY(7u, 5u), OP_LFO_RS(0u, 0u),  0,  7},
-    {"Dub Organ",     7u,  2u, 62, 52, 46, 70,  0, 40, 88, 32,  0, OP_FX_SPRING, 46, 68, 32, 56, OP_ST_TOY(11u,2u), OP_LFO_RS(4u, 0u), 28,  6},
-    {"CZ-1 Dream",   14u,  1u, 74, 82, 22, 86, 22, 66, 82, 84,  8, OP_FX_CWO,    22, 68, 56, 44, OP_ST_TOY(0u, 4u), OP_LFO_RS(2u, 3u), 40,  8},
-    {"Glitch Toy",    8u,  8u, 86, 92, 48, 48,  0, 24,  0, 22,  0, OP_FX_CWO,    68, 28, 74, 66, OP_ST_TOY(2u, 3u), OP_LFO_RS(7u, 2u), 56,  2},
-    {"Velvet Swell", 13u, 24u, 56, 88, 24, 94, 68, 74, 92, 92, 22, OP_FX_PHASE,  18, 88, 58, 64, OP_ST_TOY(0u, 6u), OP_LFO_RS(1u, 3u), 48, 10},
-    {"MPC PumpStab", 15u,  5u, 78, 66, 44, 52,  0, 36, 48, 22,  0, OP_FX_PUNCH,  86, 52, 68, 92, OP_ST_TOY(5u, 7u), OP_LFO_RS(0u, 4u),  0,  4},
-    {"Talkbox Vowl", 12u,  4u, 62, 74, 38, 48,  2, 46, 72, 42,  0, OP_FX_FORMNT, 36, 52, 72, 88, OP_ST_TOY(0u, 3u), OP_LFO_RS(4u, 0u), 36,  6},
-    {"BBD Ensemble", 13u, 11u, 66, 78, 22, 82, 16, 64, 80, 74, 10, OP_FX_ENSEMB, 34, 68, 84, 66, OP_ST_TOY(0u, 1u), OP_LFO_RS(2u, 0u), 28,  8},
-    {"Robot Choir",  14u,  3u, 70, 68, 30, 72, 12, 58, 78, 64,  6, OP_FX_FORMNT, 62, 46, 76, 84, OP_ST_TOY(0u, 6u), OP_LFO_RS(5u, 3u), 48,  7},
-    {"Wide JunoPad", 12u,  6u, 58, 84, 28, 88, 32, 70, 88, 82, 14, OP_FX_ENSEMB, 42, 76, 92, 72, OP_ST_TOY(0u, 2u), OP_LFO_RS(3u, 1u), 32,  9},
+    {"Tiny Felt EP", 16u, 16u, 48, 34, 46, 52,  2, 50, 56, 56,  0, OP_FX_PUNCH,  56, 40, 54, 78, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 1u),  0,  7},
+    {"Reed Rhodes",  16u, 12u, 54, 38, 38, 60,  3, 52, 60, 62,  0, OP_FX_PHASE,  24, 62, 42, 48, OP_ST_TOY(0u, 0u), OP_LFO_RS(2u, 1u), 24,  7},
+    {"Tiny Marimba", 12u,  6u, 68, 42, 18, 54,  0, 34, 16, 38,  0, OP_FX_SPRING, 44, 60, 26, 46, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 0u),  0,  6},
+    {"DX Vibraphon", 12u, 13u, 64, 48, 16, 68,  1, 48, 34, 64,  0, OP_FX_ENSEMB, 30, 56, 72, 54, OP_ST_TOY(0u, 0u), OP_LFO_RS(3u, 0u), 22,  7},
+    {"Fred Tine EP", 12u,  1u, 52, 36, 42, 56,  1, 48, 52, 58,  0, OP_FX_PUNCH,  52, 36, 58, 76, OP_ST_TOY(0u, 1u), OP_LFO_RS(0u, 1u),  0,  7},
+    {"Toy Celesta",  16u, 25u, 74, 44, 22, 64,  0, 36, 20, 48,  0, OP_FX_SPRING, 48, 68, 28, 52, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 0u),  0,  6},
+    {"Kalimba Rain", 12u, 20u, 72, 46, 18, 72,  0, 32, 14, 52,  0, OP_FX_CWO,    26, 54, 48, 38, OP_ST_TOY(0u, 0u), OP_LFO_RS(4u, 1u), 18,  6},
+    {"Perc Wurly",   16u, 24u, 60, 44, 48, 44,  0, 42, 46, 42,  0, OP_FX_PUNCH,  66, 42, 62, 82, OP_ST_TOY(0u, 1u), OP_LFO_RS(0u, 0u),  0,  6},
+    {"Dusty Piano",  12u, 25u, 46, 38, 64, 54,  2, 48, 42, 56,  0, OP_FX_PHONE,  54, 14, 28, 36, OP_ST_TOY(0u, 1u), OP_LFO_RS(2u, 1u), 28,  8},
+    {"Vinyl Keys",   13u, 22u, 40, 56, 74, 62,  8, 58, 72, 66, 10, OP_FX_PHONE,  58, 16, 32, 42, OP_ST_TOY(0u, 1u), OP_LFO_RS(2u, 1u), 38,  8},
+    {"Forever Keys", 16u,  2u, 56, 52, 34, 66,  6, 56, 68, 64,  8, OP_FX_ENSEMB, 34, 62, 78, 58, OP_ST_TOY(0u, 0u), OP_LFO_RS(2u, 0u), 24,  8},
+    {"Quad Marimba", 15u, 13u, 70, 50, 18, 58,  0, 36, 18, 40,  0, OP_FX_SPRING, 42, 64, 24, 48, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 0u),  0,  6},
+    {"Quad Felt EP", 15u,  1u, 50, 42, 36, 62,  2, 52, 56, 58,  0, OP_FX_PHASE,  22, 58, 44, 46, OP_ST_TOY(0u, 0u), OP_LFO_RS(2u, 1u), 22,  7},
+    {"Tiny Harp",    12u, 19u, 66, 40, 14, 70,  0, 46, 22, 60,  0, OP_FX_SPRING, 38, 70, 22, 56, OP_ST_TOY(0u, 0u), OP_LFO_RS(0u, 0u),  0,  7},
+    {"Elec Piano I", 16u, 26u, 54, 46, 32, 58,  2, 50, 58, 54,  0, OP_FX_PHASE,  26, 60, 40, 44, OP_ST_TOY(0u, 0u), OP_LFO_RS(3u, 0u), 24,  7},
+    {"Drift Cloud",  13u, 24u, 48, 74, 34, 86, 34, 70, 86, 86, 16, OP_FX_ENSEMB, 28, 72, 86, 68, OP_ST_TOY(0u, 0u), OP_LFO_RS(1u, 3u), 38,  9},
+    {"Soft Swell",   16u, 20u, 52, 66, 28, 84, 52, 72, 88, 84, 18, OP_FX_PHASE,  18, 78, 52, 56, OP_ST_TOY(0u, 0u), OP_LFO_RS(1u, 3u), 42,  9},
+    {"Grain Shimmr",  8u,  2u, 78, 72, 18, 90, 24, 68, 82, 88, 10, OP_FX_SPRING, 36, 78, 20, 56, OP_ST_TOY(0u, 1u), OP_LFO_RS(2u, 3u), 36,  9},
+    {"Glass Pad",    15u,  6u, 70, 68, 16, 86, 22, 64, 80, 82,  8, OP_FX_ENSEMB, 32, 68, 84, 66, OP_ST_TOY(0u, 0u), OP_LFO_RS(2u, 0u), 30,  8},
+    {"Breath Choir",  8u,  3u, 58, 76, 22, 88, 42, 70, 86, 88, 14, OP_FX_CWO,    20, 66, 52, 42, OP_ST_TOY(0u, 0u), OP_LFO_RS(1u, 3u), 40,  9},
 };
 
 /* 8 Smart Chord-Dice Genre Templates (C3 base, 8 voice-led chords each, stored in .res) */
@@ -127,8 +127,8 @@ static const op_genre_t OP_GENRES[OP_NGENRES] AF_RES = {
     {"HOUSE",  {{5,45,52,55,60,64},{5,41,53,57,60,64},{5,38,53,57,60,65},{5,43,53,57,62,67},{5,40,55,59,62,67},{5,41,55,57,60,64},{5,36,52,55,59,62},{5,43,55,59,60,67}}},
     {"JAZZ",   {{5,38,53,57,60,64},{5,43,53,59,64,69},{5,36,52,55,59,62},{5,45,55,58,61,64},{5,38,53,60,64,69},{5,43,53,56,59,62},{5,36,52,55,59,64},{5,36,52,57,62,67}}},
     {"GOSPEL", {{5,36,52,55,60,64},{5,40,55,58,60,64},{5,41,53,57,60,65},{5,42,57,60,63,66},{5,43,55,60,64,67},{5,45,55,61,64,69},{5,38,53,57,60,65},{5,43,53,59,62,67}}},
-    {"LO-FI",  {{5,36,52,55,59,64},{5,40,55,59,62,64},{5,45,52,57,59,64},{5,41,53,57,60,64},{5,38,53,57,60,64},{5,43,55,57,59,62},{5,41,53,55,60,64},{5,43,55,58,60,65}}},
-    {"DRIFT",  {{5,36,55,59,62,64},{5,41,57,60,64,67},{5,38,55,60,62,69},{5,43,57,59,62,67},{5,45,57,60,64,67},{5,41,55,57,60,67},{5,36,55,59,62,67},{5,43,57,60,64,67}}},
+    {"LO-FI",  {{5,41,52,55,57,60},{5,38,52,53,57,60},{5,43,50,55,57,62},{5,36,50,52,55,59},{5,45,52,55,59,60},{5,38,53,55,57,60},{5,43,53,55,57,62},{5,36,52,55,59,64}}},
+    {"TINY-D", {{5,36,52,55,59,62},{5,40,55,57,59,62},{5,41,52,55,57,64},{5,45,55,57,60,62},{5,41,53,55,57,60},{5,36,50,55,60,62},{5,38,53,57,60,64},{5,43,55,57,59,62}}},
     {"UKG",    {{5,36,55,58,62,67},{5,39,55,58,63,67},{5,41,56,60,63,68},{5,43,55,58,62,65},{5,44,56,60,63,67},{5,46,56,60,62,67},{5,38,53,58,62,65},{5,43,53,58,62,67}}},
 };
 

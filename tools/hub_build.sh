@@ -71,9 +71,9 @@ if board == "fm1":
                      "(BUILDING.md \"Releasing\")")
         print(f"::notice::{v} is not in web/releases.json: the installer will not offer it")
         sys.exit(0)
-    want = {f"choralroot-{v}.fwsc": entry["sha256"]}
+    want = {f"tinyos-{v}.fwsc": entry["sha256"]}
     if entry.get("sha256_1core"):
-        want[f"choralroot-{v}-1core.fwsc"] = entry["sha256_1core"]
+        want[f"tinyos-{v}-1core.fwsc"] = entry["sha256_1core"]
     listed = "web/releases.json"
 else:
     f = Path("web/releases-smk37.json")
@@ -81,7 +81,7 @@ else:
     if entry is None:
         print(f"::notice::{v} is not in web/releases-smk37.json: the SMK-37 test installer will not offer it")
         sys.exit(0)
-    want = {f"choralroot-{v}{sfx}{one}.fwsc": entry["packages"][key][field]
+    want = {f"tinyos-{v}{sfx}{one}.fwsc": entry["packages"][key][field]
             for key, sfx in (("pro", ""), ("elite", "-elite"), ("mke", "-mke"))
             for one, field in (("", "sha256"), ("-1core", "sha256_1core"))}
     listed = "web/releases-smk37.json"
@@ -135,12 +135,12 @@ if [ "$board" = smk37 ]; then
     done
     names=()
     for sfx in "" -elite -mke; do
-        for one in "" -1core; do names+=("choralroot-$v$sfx$one.fwsc" "choralroot-$v$sfx$one-app.bin"); done
+        for one in "" -1core; do names+=("tinyos-$v$sfx$one.fwsc" "tinyos-$v$sfx$one-app.bin"); done
     done
     docs=(SHA256SUMS LICENSE LICENSING.md SMK37.md)
 else
     PYTHON="$PY" ./build.sh --release "$v"
-    names=("choralroot-$v.fwsc" "choralroot-$v-app.bin" "choralroot-$v-1core.fwsc" "choralroot-$v-1core-app.bin")
+    names=("tinyos-$v.fwsc" "tinyos-$v-app.bin" "tinyos-$v-1core.fwsc" "tinyos-$v-1core-app.bin")
     docs=(SHA256SUMS LICENSE LICENSING.md)
 fi
 for f in "${names[@]}" "${docs[@]}"; do
@@ -161,7 +161,7 @@ check "$rel"
 # what the shared workflow signs and releases (its "packages": choralroot-*), in the root so that its SHA256SUMS
 # names them as ours does; on GitHub's runner only (on the Mac $rel/ has them)
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    rm -f choralroot-*
+    rm -f tinyos-*
     for f in "${names[@]}"; do cp "$rel/$f" .; done
-    ls -l choralroot-*
+    ls -l tinyos-*
 fi
