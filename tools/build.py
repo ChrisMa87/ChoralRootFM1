@@ -73,6 +73,7 @@ SDK_SHA256 = {
 }
 
 UNIT = "choralroot"                 # firmware/src/UNIT.c; outputs build/UNIT.{bin,elf,dis,fwsc}
+TINYCLOUD = False                   # TINYCLOUD=1 (or --tinycloud): build firmware/src/tinycloud.c
 PRODUCT = "FM-1_920"                # package identity (ChoralRoot: constant, releases too)
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
 BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}       # the FM-1 build gets no new flag (byte-identical)
@@ -342,10 +343,11 @@ def build_app(stub, single=False):
     # Code in RAM (docs/FX.md "Code in RAM"). P5_RAM: the P5 engine's sample loop in .ram_text, 1 in a device build
     # since 3y41 (the unit: the chord part 2084 -> 1533 us; P5_RAM=0 for the flash build to measure against). The
     # host and the emulator never see these flags: there the source's default (0) holds
-    flags.append("-DP5_RAM=" + ("0" if os.environ.get("P5_RAM") == "0" else "1"))
-    for flag in RAM_SWITCHES:       # each 1 moves one stage's functions to RAMTEXT (firmware/src/cr_ram.h); unset: 0
-        if ram_on(flag):            # (but RAM_DEFAULT_ON's: 1; CR_RAM_VA=0 is the all-flash VA to measure against)
-            flags.append(f"-D{flag}=1")
+    if not TINYCLOUD:
+        flags.append("-DP5_RAM=" + ("0" if os.environ.get("P5_RAM") == "0" else "1"))
+        for flag in RAM_SWITCHES:       # each 1 moves one stage's functions to RAMTEXT (firmware/src/cr_ram.h); unset: 0
+            if ram_on(flag):            # (but RAM_DEFAULT_ON's: 1; CR_RAM_VA=0 is the all-flash VA to measure against)
+                flags.append(f"-D{flag}=1")
     if os.environ.get("CR_RAM_TABLES_P5") == "1":   # the four tables the P5 engine reads every sample in RAM .data,
         flags.append("-DCR_RAM_TABLES_P5=1")        # 6.7 KB (build/gen/felucca_tables.h P5_TABLE)
     # the delay's and the reverb's rate (1 full, 2 half) and their loops in RAM (docs/FX.md "Half rate or full"): for
@@ -375,7 +377,7 @@ def build_app(stub, single=False):
         flags.append(f'-DFELUCCA_VERSION="{VERSION}"')
     # the unit goes to LLVM IR without the optimizer, the main-loop functions (UI, screens, stores) are
     # marked minsize (tools/size_fns.py), then the IR is compiled at -Os. FELUCCA_SIZE=0: -Os everywhere
-    size = os.environ.get("FELUCCA_SIZE") != "0"
+    size = (not TINYCLOUD) and (os.environ.get("FELUCCA_SIZE") != "0")
     unit = FW / "src" / f"{UNIT}.c"
     cmain = (("cc", *flags, "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
               unit, "-o", OUT / f"{UNIT}.ll") if size else
@@ -394,7 +396,7 @@ def build_app(stub, single=False):
     # their sections renamed in the object, .text.NAME -> .rhot.NAME, and app.ld links .rhot.* at RAMTEXT; the
     # direct calls across are pointed at the veneers the switch compiled in (cr_ram.c). Nothing else is compiled
     # differently. No switch: the object is not touched
-    hot = [n for names in ram_code.marks([f for f in RAM_SWITCHES if ram_on(f)]).values() for n in names]
+    hot = [] if TINYCLOUD else [n for names in ram_code.marks([f for f in RAM_SWITCHES if ram_on(f)]).values() for n in names]
     if hot:
         sizes, calls = ram_code.place(OUT / f"{UNIT}.o", hot)
         print(f"ram: {len(sizes)} functions, {sum(sizes.values())} B, to RAMTEXT ("
@@ -596,7 +598,8 @@ def mmio_check():
             break
         regs |= more
     errors = []
-    for f in sorted([*(FW / "src").glob("*.[ch]"), *(FW / "loader").glob("*.c")]):
+    tc_files = list((FW / "src" / "tinycloud").glob("*.[ch]")) if (FW / "src" / "tinycloud").is_dir() else []
+    for f in sorted([*(FW / "src").glob("*.[ch]"), *tc_files, *(FW / "loader").glob("*.c")]):
         for no, ln in enumerate(strip(f.read_text()).splitlines(), 1):
             where = f"{f.relative_to(FW)}:{no}"
             for rx, what in ((MMIO_LIT, "register/window address"), (MMIO_CAST, "volatile pointer cast"),
@@ -611,8 +614,9 @@ def mmio_check():
 
 
 def main():
-    global VERSION, BOARD, PRODUCT
+    global VERSION, BOARD, PRODUCT, UNIT, TINYCLOUD
     ap = argparse.ArgumentParser()
+    ap.add_argument("--tinycloud", action="store_true", help="build TinyOS 3.0 Sound-World firmware (tinycloud.c)")
     ap.add_argument("--release", metavar="X.Y", help=f"release build: identity {PRODUCT}, version string ChoralRoot X.Y")
     ap.add_argument("--board", choices=sorted(BOARD_DEFS), default=None,
                     help="target board: fm1 (default) or smk37 (default: $BOARD, else fm1)")
@@ -620,6 +624,9 @@ def main():
                     help="smk37: the model name, pro (default), elite or mke (default: $MODEL, else pro)")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     a = ap.parse_args()
+    TINYCLOUD = a.tinycloud or os.environ.get("TINYCLOUD") == "1"
+    if TINYCLOUD:
+        UNIT = "tinycloud"
     BOARD = (a.board or os.environ.get("BOARD") or "fm1").lower().replace("-", "")
     if BOARD not in BOARD_DEFS:
         raise SystemExit(f"BOARD={BOARD}: use fm1 or smk37")

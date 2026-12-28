@@ -17,6 +17,7 @@
 # v0.25.1 rebuilt so on ubuntu 24.04 (HISTORY 3y190); the newest Pillow / fontTools (13.0 / 4.67) do not.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export TINYCLOUD="${TINYCLOUD:-1}"
 
 PILLOW_VERSION=11.1.0           # the reference builds' (the UI fonts and icons: another version draws them otherwise)
 FONTTOOLS_VERSION=4.66.1
