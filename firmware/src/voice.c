@@ -983,7 +983,7 @@ static uint8_t part_side_on;
  * and the buffers it is given, and reads the part's block (engine_t.block: before the voices, on core 0) and its
  * parameters: no word is both cores' (P5: eng_prophet_test.c p5_render, docs/PROPHET.md "What a voice's render
  * touches"; the VA: eng_va.c va_render, docs/VA.md "Two cores"). (The names are 3y46's, when P5 alone was split.) */
-#if FELUCCA_PROPHET && CR_CPU1
+#if FELUCCA_PROPHET && CR_CPU1 && !TINYCLOUD
 #define P5_SPLIT 1
 typedef struct { voice_t *v; vmod_t m; uint8_t c1; } p5x_item_t;   /* c1: core 1 renders it */
 static struct {

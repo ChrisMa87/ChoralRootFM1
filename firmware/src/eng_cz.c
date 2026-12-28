@@ -19,7 +19,10 @@
  * editor pages hold values, not actions (docs/CZ1.md). */
 #include "cz_patch.h"
 #include "cr_res.h"                 /* the resource region: Casio's tones live there on the FM-1 (cz_factory_bank) */
-static cz_patch_t cz_patch[NTRK] __attribute__((section(".pool")));
+#ifndef ENG_POOL_AUX
+#define ENG_POOL_AUX __attribute__((section(".pool")))
+#endif
+static cz_patch_t cz_patch[NTRK] ENG_POOL_AUX;
 /* +1 after each write of cz_patch[t] (as eng_fm6.c's fm6_pgen; never 0 once cz_init ran): what the renderer built from
  * the tone (cz_native.c: the envelopes' definitions of a part, a voice's key-followed DCA rates) is rebuilt when it
  * moved. Every writer bumps it: cz_init, cz_tone_put (the loads, the blob), cz_dset (the editor), cz_bank.c's
@@ -173,7 +176,7 @@ static int cz_factory_tone(uint32_t k, uint8_t *raw)
     }
     return 0;
 }
-#if CR_RES
+#if CR_RES && !TINYCLOUD
 static void cz_gone_message(void);                  /* (cz_store.c, after cr_ui.c's message box) */
 #endif
 /* a factory tone that is not there (the resource region refused, cr_res.h): the part keeps the tone it has, and the
@@ -181,7 +184,7 @@ static void cz_gone_message(void);                  /* (cz_store.c, after cr_ui.
 static int cz_factory_gone(uint32_t k, uint8_t *raw)
 {
     if (!cz_factory_tone(k, raw)) return 0;
-#if CR_RES
+#if CR_RES && !TINYCLOUD
     cz_gone_message();
 #endif
     return 1;
@@ -396,6 +399,10 @@ static const engine_t ENG_CZ = {
     .deep = &CZ_DEEP,
 };
 
+#ifndef CZ_RX_EN
+#define CZ_RX_EN 1
+#endif
+#if CZ_RX_EN
 /* USB interrupt only collects bytes; the main loop validates and publishes (cz_store.c cz_service). */
 #define CZ_RX 296u
 static uint8_t cz_rx[CZ_RX] __attribute__((section(".pool")));
@@ -414,3 +421,6 @@ static void cz_sx_byte(uint8_t b)
     if(cz_rx_n==9&&(cz_rx[5]==0x10||cz_rx[5]==0x11)&&cz_rx[7]==cz_rx[4]&&b==0x31){RING_PUBLISH();cz_rx_go=1;}
     if(b==0xf7){cz_rx_on=0;RING_PUBLISH();cz_rx_ready=1;}
 }
+#else
+static void cz_sx_byte(uint8_t b) { (void)b; }
+#endif

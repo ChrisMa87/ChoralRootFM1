@@ -1,11 +1,11 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- TinyOS 5.2 Studio Companion — 100% offline single-file WebMIDI app -->
+<!-- TinyOS 6.5 Studio Companion — 100% offline single-file WebMIDI app -->
 <html lang="en" data-theme="day">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TinyOS 5.2 — Studio Companion</title>
+<title>TinyOS 6.5 — Studio Companion</title>
 <style>
 :root {
   --bg: #F4F0E8;
@@ -154,6 +154,47 @@ select.dev {
 .wbtn.sel { color: var(--on-acc); border-color: transparent; }
 .wbtn.sel .idx { color: inherit; opacity: .78; }
 
+
+.ebadge {
+  font-size: 9px; font-weight: 800; letter-spacing: .04em;
+  padding: 1px 4px; border-radius: 4px; margin-left: auto; flex: none;
+  background: var(--card); color: var(--stone); border: 1px solid var(--bdr);
+}
+.wbtn.sel .ebadge { background: rgba(255,255,255,.22); color: inherit; border-color: transparent; }
+.eb-FM6 { color: var(--k1); border-color: var(--k1); }
+.eb-P5  { color: var(--k2); border-color: var(--k2); }
+.eb-FMT { color: var(--gold); border-color: var(--gold); }
+.eb-VA  { color: var(--emer); border-color: var(--emer); }
+.eb-WHL { color: var(--k4); border-color: var(--k4); }
+.eb-CZ1 { color: var(--k3); border-color: var(--k3); }
+.eb-DX7 { color: var(--verm); border-color: var(--verm); }
+.dx7-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.dx7-drop {
+  border: 2px dashed var(--bdr); border-radius: 10px; padding: 10px 14px;
+  text-align: center; font-size: 12px; font-weight: 700; color: var(--stone);
+  background: var(--well); cursor: pointer; transition: border-color .12s, color .12s;
+  flex: 1 1 260px;
+}
+.dx7-drop.over, .dx7-drop:hover { border-color: var(--k1); color: var(--k1); }
+.dx7-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
+@media (max-width: 1080px) { .dx7-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 560px) { .dx7-grid { grid-template-columns: repeat(2, 1fr); } }
+.dx7-tile {
+  padding: 6px 7px; border-radius: 7px; border: 1px solid var(--bdr); background: var(--well);
+  cursor: pointer; text-align: left; font-size: 11px; font-weight: 700;
+  transition: border-color .08s, background .08s, color .08s;
+}
+.dx7-tile:hover { border-color: var(--k1); }
+.dx7-tile.sel { background: var(--verm); border-color: var(--verm); color: var(--on-acc); }
+.dx7-tile small { display: block; font-size: 9px; opacity: .72; font-weight: 600; margin-top: 1px; }
+.dx7-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+@media (max-width: 720px) { .dx7-slots { grid-template-columns: repeat(2, 1fr); } }
+.dx7-slot {
+  padding: 6px 8px; border-radius: 7px; border: 1px solid var(--bdr); background: var(--card);
+  font-size: 11px; font-weight: 700; display: flex; justify-content: space-between; align-items: center;
+}
+.dx7-slot span { color: var(--stone); font-size: 10px; }
+
 /* XY Pad */
 .xy-layout { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
 @media (max-width: 640px) { .xy-layout { grid-template-columns: 1fr; } }
@@ -275,7 +316,7 @@ input[type="range"]::-moz-range-thumb {
     <div class="brand">
       <div class="ring" aria-hidden="true"></div>
       <div>
-        <h1>TinyOS 5.2</h1>
+        <h1>TinyOS 6.5</h1>
         <small>Studio Companion · Offline WebMIDI</small>
       </div>
     </div>
@@ -296,13 +337,32 @@ input[type="range"]::-moz-range-thumb {
 <main class="wrap">
   <div class="grid">
 
-    <!-- 24-Instrument Sound Wall -->
+    <!-- 40-Preset Pro Engine Sound Wall -->
     <section class="card span-12">
       <div class="hd">
-        <h2>24-Instrument Sound Wall</h2>
-        <span class="sub" id="worldNow">01 FELT PIANO · KEYS (CC 20)</span>
+        <h2>40-Preset Pro Engine Sound Wall</h2>
+        <span class="sub" id="worldNow">01 TINE EP · FM6 · KEYS (CC 20)</span>
       </div>
       <div class="fams" id="soundWall"></div>
+    </section>
+
+    <!-- DX7 Library & .syx Importer -->
+    <section class="card span-12" id="dx7Card">
+      <div class="hd">
+        <h2>DX7 Library &amp; .syx Importer</h2>
+        <span class="sub" id="dx7Status">100% offline · Click any voice to live-audition (0 flash writes) · Drop VMEM (4104 B) or VCED (163 B) .syx</span>
+      </div>
+      <div class="dx7-top">
+        <select id="dx7BankSel" class="dev" aria-label="DX7 starter bank"></select>
+        <div class="dx7-drop" id="dx7Drop">Drop DX7 .syx file here or click to load (32-voice VMEM / single VCED)</div>
+        <input type="file" id="dx7File" accept=".syx,.SYX" hidden>
+        <select id="dx7SlotSel" class="dev" aria-label="Target user slot 33..40"></select>
+        <button class="btn pri" id="dx7SaveBtn">Save to Slot</button>
+        <button class="btn" id="dx7RefreshBtn">Refresh Slots</button>
+        <button class="btn" id="dx7ExportBtn">Export 33–40 (.syx)</button>
+      </div>
+      <div class="dx7-grid" id="dx7Grid"></div>
+      <div class="dx7-slots" id="dx7Slots"></div>
     </section>
 
     <!-- XY Morph Pad + Macros + Sculpt -->
@@ -425,7 +485,7 @@ input[type="range"]::-moz-range-thumb {
   </div>
 
   <footer class="foot">
-    <span>TinyOS 5.2 Studio Companion · 100% offline single-file WebMIDI tool · GPL-3.0</span>
+    <span>TinyOS 6.5 Studio Companion · 100% offline single-file WebMIDI tool · GPL-3.0</span>
     <span><a href="../../">TinyOS Home</a> · <a href="../installer/">Web Installer</a></span>
   </footer>
 </main>
@@ -435,20 +495,26 @@ input[type="range"]::-moz-range-thumb {
   'use strict';
 
   const WORLDS = [
-    ["FELT PIANO",0],["REED RHODES",0],["WARM WURLI",0],["MELLO FLUTE",0],["PUMP ORGAN",0],
-    ["NYLON HARP",1],["KALIMBA BOX",1],["MICRO MOSAIC",1],["VIBRA TREM",1],["HANG DRUM",1],
-    ["TAPE SWARM",2],["CHOIR MIST",2],["TAPE STRINGS",2],["VINYL ORGAN",2],["DRONE GLASS",2],
-    ["DEEP PULSE",3],["REESE WARM",3],["LOFI LEAD",4],["FLUTE LEAD",4],["BOWED CELLO",4],
-    ["ACTUAL VOX",5],["BREATH CHOP",5],["BURIAL HUM",5],["SKY FORMANT",5]
+    ["TINE EP",0,"FM6"],["PIANO",0,"FM6"],["REED EP",0,"P5"],["VINT WURLI",0,"P5"],
+    ["FMT EP",0,"FMT"],["FOREVR KEYS",0,"P5"],["JAZZ PERC",0,"WHL"],["GOSPEL",0,"WHL"],
+    ["MARIMBA",1,"FM6"],["HARP",1,"FM6"],["KALIMBA",1,"FM6"],["BELLS",1,"FM6"],
+    ["FMT PLUCK",1,"FMT"],["STICKY PLK",1,"P5"],
+    ["ITS PROPHET",2,"P5"],["REEDY STRPD",2,"P5"],["VOCAL PAD",2,"P5"],["SOFT SWELL",2,"P5"],
+    ["REVRB STRGS",2,"P5"],["CLOUD PAD",2,"VA"],["LUSH PAD",2,"VA"],["GLASS PAD",2,"FM6"],
+    ["FAT POLYBS",3,"P5"],["BASS FACE",3,"P5"],["SOLID BASS",3,"FM6"],["DEEP SUB",3,"VA"],["PUNCH BASS",3,"VA"],
+    ["ICONC BRASS",4,"P5"],["SOFT LEAD",4,"VA"],["FLUTE",4,"FM6"],["CZ VOICE 1",4,"CZ1"],["FMT DRONE",4,"FMT"],
+    ["DX7 SLOT 1",5,"DX7"],["DX7 SLOT 2",5,"DX7"],["DX7 SLOT 3",5,"DX7"],["DX7 SLOT 4",5,"DX7"],
+    ["DX7 SLOT 5",5,"DX7"],["DX7 SLOT 6",5,"DX7"],["DX7 SLOT 7",5,"DX7"],["DX7 SLOT 8",5,"DX7"]
   ];
   const FAMS = [
     {id:0, name:"KEYS",  col:"var(--k1)"},
     {id:1, name:"PLUCK", col:"var(--k2)"},
-    {id:2, name:"ATMOS", col:"var(--emer)"},
+    {id:2, name:"PADS",  col:"var(--emer)"},
     {id:3, name:"BASS",  col:"var(--k4)"},
-    {id:4, name:"LEAD",  col:"var(--gold)"},
-    {id:5, name:"VOX",   col:"var(--verm)"}
+    {id:4, name:"LEADS", col:"var(--gold)"},
+    {id:5, name:"DX7 SLOTS", col:"var(--verm)"}
   ];
+  const DX7_EMBED_BANKS = [{"id": "classics", "name": "DX7 Factory Classics (32)", "b64": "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"}, {"id": "studio", "name": "DX7 Studio Keys & Atmos (32)", "b64": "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"}];
   const MACROS = [
     {key:"color", cc:12, label:"COLOR", col:"var(--k1)", def:58},
     {key:"alive", cc:13, label:"ALIVE", col:"var(--k2)", def:19},
@@ -456,10 +522,10 @@ input[type="range"]::-moz-range-thumb {
     {key:"pump",  cc:15, label:"PUMP",  col:"var(--k4)", def:0}
   ];
   const SCULPT = [
-    {key:"layer",  cc:28, label:"LAYER",  col:"var(--k1)", def:20},
-    {key:"mallet", cc:29, label:"CHAR",   col:"var(--k2)", def:28},
-    {key:"hall",   cc:30, label:"HALL",   col:"var(--k3)", def:32},
-    {key:"trem",   cc:31, label:"MOTION", col:"var(--k4)", def:6},
+    {key:"layer",  cc:28, label:"ENV",    col:"var(--k1)", def:64},
+    {key:"mallet", cc:29, label:"RES",    col:"var(--k2)", def:64},
+    {key:"hall",   cc:30, label:"HALL",   col:"var(--k3)", def:24},
+    {key:"trem",   cc:31, label:"MOTN",   col:"var(--k4)", def:0},
     {key:"dust",   cc:34, label:"DUST",   col:"var(--stone)", def:18},
     {key:"build",  cc:25, label:"BUILD",  col:"var(--verm)", def:0},
     {key:"grvLvl", cc:37, label:"GROOVE LVL", col:"var(--emer)", def:90},
@@ -720,14 +786,14 @@ input[type="range"]::-moz-range-thumb {
         const b = document.createElement("button");
         b.className = "wbtn";
         b.dataset.world = idx;
-        b.innerHTML = `<span class="idx">${String(idx+1).padStart(2,"0")}</span><span>${w[0]}</span>`;
+        b.innerHTML = `<span class="idx">${String(idx+1).padStart(2,"0")}</span><span>${w[0]}</span><span class="ebadge eb-${w[2]}">${w[2]}</span>`;
         b.onclick = () => {
           state.world = idx;
           renderWorld();
-          // Exact inverse of firmware (val * 24) >> 7
-          const ccVal = Math.min(127, Math.ceil((idx * 128) / 24));
+          // Exact inverse of firmware (val * 40) >> 7
+          const ccVal = Math.min(127, Math.ceil((idx * 128) / 40));
           sendCC(20, ccVal);
-          log(`Instrument → ${String(idx+1).padStart(2,"0")} ${w[0]} (CC 20 = ${ccVal})`);
+          log(`Preset → ${String(idx+1).padStart(2,"0")} ${w[0]} [${w[2]}] (CC 20 = ${ccVal})`);
         };
         box.appendChild(b);
       });
@@ -744,7 +810,7 @@ input[type="range"]::-moz-range-thumb {
       b.style.background = sel ? fam.col : "";
     });
     const w = WORLDS[state.world];
-    $("worldNow").textContent = `${String(state.world+1).padStart(2,"0")} ${w[0]} · ${FAMS[w[1]].name} (CC 20)`;
+    $("worldNow").textContent = `${String(state.world+1).padStart(2,"0")} ${w[0]} · ${w[2]} · ${FAMS[w[1]].name} (CC 20)`;
   }
 
   function makeSlider(parent, cfg) {
@@ -1150,6 +1216,234 @@ input[type="range"]::-moz-range-thumb {
     }
   }
 
+
+  // ================= DX7 Library & .syx Importer =================
+  const dx7 = {
+    banks: [],
+    curBank: 0,
+    curVoice: -1,
+    auditionBytes: null,
+    slotNames: ["DX TINE","TINE EP","FM BASS","DX MARIMBA","STRINGS","BELLS","FLUTE","FM PLUCK"],
+    slotMask: 0
+  };
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+  function dx7Name(v) {
+    let s = "";
+    for (let i = 0; i < 10; i++) {
+      const c = v[118 + i] & 0x7F;
+      s += (c >= 32 && c <= 126) ? String.fromCharCode(c) : " ";
+    }
+    return s.trim() || "DX7";
+  }
+  function dx7VcedToVmem(d) {
+    const b = new Uint8Array(128);
+    for (let k = 0; k < 6; k++) {
+      const o = k * 21, q = k * 17;
+      for (let i = 0; i < 11; i++) b[q + i] = d[o + i] & 0x7F;
+      b[q + 11] = (d[o + 11] & 3) | ((d[o + 12] & 3) << 2);
+      b[q + 12] = (d[o + 13] & 7) | ((d[o + 20] & 15) << 3);
+      b[q + 13] = (d[o + 14] & 3) | ((d[o + 15] & 7) << 2);
+      b[q + 14] = d[o + 16] & 0x7F;
+      b[q + 15] = (d[o + 17] & 1) | ((d[o + 18] & 31) << 1);
+      b[q + 16] = d[o + 19] & 0x7F;
+    }
+    for (let i = 0; i < 9; i++) b[102 + i] = d[126 + i] & 0x7F;
+    b[110] &= 31;
+    b[111] = (d[135] & 7) | ((d[136] & 1) << 3);
+    for (let i = 0; i < 4; i++) b[112 + i] = d[137 + i] & 0x7F;
+    b[116] = (d[141] & 1) | ((d[142] & 7) << 1) | ((d[143] & 7) << 4);
+    b[117] = d[144] & 0x7F;
+    for (let i = 0; i < 10; i++) b[118 + i] = d[145 + i] & 0x7F;
+    return b;
+  }
+  function dx7ParseSyx(u8, fileName) {
+    const voices = [];
+    if (u8.length >= 4104 && u8[0] === 0xF0 && u8[1] === 0x43 && u8[3] === 0x09) {
+      const data = u8.slice(6, 4102);
+      for (let i = 0; i < 32; i++) voices.push(data.slice(i * 128, (i + 1) * 128).map(x => x & 0x7F));
+      return { name: `${fileName} (32 VMEM)`, voices };
+    }
+    if (u8.length === 4096) {
+      for (let i = 0; i < 32; i++) voices.push(u8.slice(i * 128, (i + 1) * 128).map(x => x & 0x7F));
+      return { name: `${fileName} (32 raw)`, voices };
+    }
+    if (u8.length >= 163 && u8[0] === 0xF0 && u8[1] === 0x43 && u8[3] === 0x00) {
+      voices.push(dx7VcedToVmem(u8.slice(6, 161)));
+      return { name: `${fileName} (1 VCED)`, voices };
+    }
+    throw new Error(`Unsupported .syx length/format (${u8.length} B). Expected 4104 B VMEM or 163 B VCED.`);
+  }
+  function dx7LoadEmbedded() {
+    dx7.banks = DX7_EMBED_BANKS.map(b => {
+      const raw = b64ToBytes(b.b64);
+      const voices = [];
+      for (let i = 0; i < 32; i++) voices.push(raw.slice(i * 128, (i + 1) * 128));
+      return { name: b.name, voices };
+    });
+  }
+  function dx7RenderBankSel() {
+    const sel = $("dx7BankSel");
+    sel.innerHTML = "";
+    dx7.banks.forEach((b, i) => {
+      const o = document.createElement("option");
+      o.value = i; o.textContent = b.name;
+      sel.appendChild(o);
+    });
+    sel.value = dx7.curBank;
+    const ss = $("dx7SlotSel");
+    ss.innerHTML = "";
+    for (let i = 0; i < 8; i++) {
+      const o = document.createElement("option");
+      o.value = i; o.textContent = `Slot ${33 + i}: ${dx7.slotNames[i]}`;
+      ss.appendChild(o);
+    }
+  }
+  function dx7RenderGrid() {
+    const g = $("dx7Grid");
+    g.innerHTML = "";
+    const bank = dx7.banks[dx7.curBank];
+    if (!bank) return;
+    bank.voices.forEach((v, idx) => {
+      const b = document.createElement("button");
+      b.className = "dx7-tile" + (idx === dx7.curVoice ? " sel" : "");
+      const nm = dx7Name(v);
+      const alg = (v[110] & 31) + 1;
+      b.innerHTML = `<div>${String(idx + 1).padStart(2, "0")} ${nm}</div><small>ALG ${alg}</small>`;
+      b.onclick = () => dx7Audition(idx, v);
+      g.appendChild(b);
+    });
+  }
+  function dx7RenderSlots() {
+    const el = $("dx7Slots");
+    el.innerHTML = "";
+    for (let i = 0; i < 8; i++) {
+      const d = document.createElement("div");
+      d.className = "dx7-slot";
+      const star = (dx7.slotMask & (1 << i)) ? "●" : "○";
+      d.innerHTML = `<b>${33 + i} ${dx7.slotNames[i]}</b><span>${star}</span>`;
+      el.appendChild(d);
+      WORLDS[32 + i][0] = dx7.slotNames[i];
+    }
+    buildSoundWall();
+  }
+  async function dx7Audition(idx, vmem) {
+    dx7.curVoice = idx;
+    dx7.auditionBytes = new Uint8Array(vmem);
+    dx7RenderGrid();
+    const nm = dx7Name(vmem);
+    $("dx7Status").textContent = `Auditioning: ${nm} (ALG ${(vmem[110] & 31) + 1}) · Live RAM (0 flash writes)`;
+    if (state.demo || !state.midiOut) {
+      log(`DX7 AUDITION (local preview): ${nm}`);
+      return;
+    }
+    try {
+      const payload = Array.from(vmem).map(x => x & 0x7F);
+      const r = await sendSysexWait(0x09, payload, 0x49, 1500);
+      log(r && r[0] === 0 ? `DX7 LIVE → ${nm} (0 flash writes)` : `DX7 audition err`);
+    } catch (e) { log("DX7 audition failed: " + e.message); }
+  }
+  async function dx7RefreshSlots() {
+    if (state.demo || !state.midiOut) { dx7RenderSlots(); return; }
+    try {
+      const r = await sendSysexWait(0x0B, [], 0x4B, 1500);
+      if (r && r.length >= 82) {
+        for (let i = 0; i < 8; i++) {
+          let s = "";
+          for (let j = 0; j < 10; j++) s += String.fromCharCode(r[i * 10 + j]);
+          dx7.slotNames[i] = s.trim() || `SLOT ${i+1}`;
+        }
+        dx7.slotMask = (r[80] & 0x7F) | ((r[81] & 1) << 7);
+        dx7RenderBankSel();
+        dx7RenderSlots();
+        log("DX7 slots 33–40 refreshed from device.");
+      }
+    } catch (e) { log("DX7 slot refresh failed: " + e.message); }
+  }
+  async function dx7SaveSelected() {
+    const slot = +$("dx7SlotSel").value;
+    if (!dx7.auditionBytes) { log("Select/audition a DX7 voice first."); return; }
+    const nm = dx7Name(dx7.auditionBytes);
+    if (state.demo || !state.midiOut) {
+      dx7.slotNames[slot] = nm; dx7.slotMask |= (1 << slot);
+      dx7RenderBankSel(); dx7RenderSlots();
+      log(`DX7 Save (demo): Slot ${33 + slot} → ${nm}`);
+      return;
+    }
+    try {
+      const payload = [slot, ...Array.from(dx7.auditionBytes).map(x => x & 0x7F)];
+      const r = await sendSysexWait(0x0A, payload, 0x4A, 2500);
+      if (r && r[1] === 0) {
+        dx7.slotNames[slot] = nm; dx7.slotMask |= (1 << slot);
+        dx7RenderBankSel(); dx7RenderSlots();
+        log(`DX7 SAVED → Slot ${33 + slot} (${nm}) [CRC32 verified]`);
+      } else {
+        log(`DX7 Save error on slot ${33 + slot}`);
+      }
+    } catch (e) { log("DX7 Save failed: " + e.message); }
+  }
+  async function dx7ExportSlots() {
+    const buf = new Uint8Array(4104);
+    buf[0] = 0xF0; buf[1] = 0x43; buf[2] = 0x00; buf[3] = 0x09; buf[4] = 0x20; buf[5] = 0x00;
+    const defBank = dx7.banks[0] ? dx7.banks[0].voices : [];
+    for (let i = 0; i < 32; i++) {
+      let v = null;
+      if (i < 8 && !state.demo && state.midiOut) {
+        try {
+          const r = await sendSysexWait(0x0B, [i], 0x4C, 1500);
+          if (r && r.length >= 129) v = r.slice(1, 129);
+        } catch (e) {}
+      }
+      if (!v) v = defBank[i] || new Uint8Array(128);
+      for (let j = 0; j < 128; j++) buf[6 + i * 128 + j] = v[j] & 0x7F;
+    }
+    let sum = 0;
+    for (let j = 0; j < 4096; j++) sum += buf[6 + j];
+    buf[4102] = (-sum) & 0x7F;
+    buf[4103] = 0xF7;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buf], {type: "application/octet-stream"}));
+    a.download = "TinyOS_6.5_DX7_Slots_33-40.syx";
+    a.click();
+    log("Exported 32-voice DX7 cartridge (.syx, 4104 B, valid checksum).");
+  }
+  function dx7HandleFile(file) {
+    if (!file) return;
+    file.arrayBuffer().then(ab => {
+      const parsed = dx7ParseSyx(new Uint8Array(ab), file.name);
+      dx7.banks.push(parsed);
+      dx7.curBank = dx7.banks.length - 1;
+      dx7.curVoice = -1;
+      dx7RenderBankSel();
+      dx7RenderGrid();
+      $("dx7Status").textContent = `Loaded ${parsed.name} — click any voice to live-audition`;
+      log(`Loaded .syx: ${parsed.name}`);
+      if (parsed.voices.length === 1) dx7Audition(0, parsed.voices[0]);
+    }).catch(e => {
+      $("dx7Status").textContent = "Error: " + e.message;
+      log("DX7 .syx error: " + e.message);
+    });
+  }
+  function dx7Init() {
+    dx7LoadEmbedded();
+    dx7RenderBankSel();
+    dx7RenderGrid();
+    dx7RenderSlots();
+    $("dx7BankSel").onchange = e => { dx7.curBank = +e.target.value; dx7.curVoice = -1; dx7RenderGrid(); };
+    $("dx7Drop").onclick = () => $("dx7File").click();
+    $("dx7File").onchange = e => dx7HandleFile(e.target.files[0]);
+    $("dx7Drop").ondragover = e => { e.preventDefault(); $("dx7Drop").classList.add("over"); };
+    $("dx7Drop").ondragleave = () => $("dx7Drop").classList.remove("over");
+    $("dx7Drop").ondrop = e => { e.preventDefault(); $("dx7Drop").classList.remove("over"); dx7HandleFile(e.dataTransfer.files[0]); };
+    $("dx7SaveBtn").onclick = dx7SaveSelected;
+    $("dx7RefreshBtn").onclick = dx7RefreshSlots;
+    $("dx7ExportBtn").onclick = dx7ExportSlots;
+  }
+
   // Header Controls
   $("btnRefresh").onclick = () => { if (state.midiAccess) refreshDevices(); else initMidi(); };
   $("btnSync").onclick = syncAll;
@@ -1158,7 +1452,7 @@ input[type="range"]::-moz-range-thumb {
     state.demo = !state.demo;
     $("btnDemo").classList.toggle("active", state.demo);
     if (state.demo) {
-      $("fwPill").textContent = "FW 5.2";
+      $("fwPill").textContent = "FW 6.5";
       $("bpmPill").textContent = "BPM 112 INT";
       $("battPill").textContent = "BAT 92%";
       state.songs[0] = {valid:1, world:0, bpm:92, barsA:4, barsB:2};
@@ -1187,6 +1481,7 @@ input[type="range"]::-moz-range-thumb {
   bindSeqControls();
   buildSongs();
   renderSwitches();
+  dx7Init();
   initMidi();
 })();
 </script>

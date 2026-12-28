@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 5.0 — Sound-World Machine & Travel Studio (M-VAVE FM-1)
- * 24 Curated Boutique Instruments (6 Families) across 6 Fixed-Point Topologies. */
+ * TinyOS 6.5 — Sound-World Machine (M-VAVE FM-1)
+ * 40 Curated Presets: 32 Authentic Factory Patches (FM6, P5, FMT, VA, WHL, CZ1)
+ *                   + 8 Persistent Pre-Filled User DX7 Slots (33..40). */
 #pragma once
 
 #define TC_FS           44118u
 #define TC_CTL          32u
 #define TC_HALF_FRAMES  128u
 #define TC_ARP_COUNT    5u
-#define TC_NWORLDS      24u
+#define TC_NWORLDS      40u
 #define TC_NGROOVES     9u
 #define TC_PROG_COUNT   8u
 #define TC_NVOICE       8u
@@ -17,22 +18,14 @@
 #define TC_PREAP_N      512u
 #define TC_PREAP_MASK   511u
 #define TC_FDN_N        3072u
+#define TC_DX7_NSLOTS   8u
+#define TC_DX7_SLOT0    32u
 
 enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3, TC_PLAY_PROG = 4, TC_PLAY_COUNT = 5 };
 enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2, TC_VIEW_GROOVE = 3, TC_VIEW_PERF = 4 };
 enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
-/* 6 Fixed-Point DSP Topologies */
-enum {
-    TOPO_STRING_KS    = 0,
-    TOPO_TINE_EP      = 1,
-    TOPO_WAVETABLE    = 2,
-    TOPO_ANALOG_BLEP  = 3,
-    TOPO_MODAL_MALLET = 4,
-    TOPO_VOCAL_CHOP   = 5
-};
-
-/* Studio Instrument Families (6 header badges) */
+/* Studio Preset Families (5 curated categories) */
 enum {
     TC_FAM_KEYS  = 0,
     TC_FAM_PLUCK = 1,
@@ -42,16 +35,25 @@ enum {
     TC_FAM_VOX   = 5
 };
 
+/* Real Engine Badges shown in Header & Studio Sound Wall */
+enum {
+    TC_ENG_FM6 = 0,
+    TC_ENG_P5  = 1,
+    TC_ENG_FMT = 2,
+    TC_ENG_VA  = 3,
+    TC_ENG_WHL = 4,
+    TC_ENG_CZ1 = 5,
+    TC_ENG_DX7 = 6,
+    TC_ENG_COUNT = 7
+};
+
+static const char *const TC_ENG_BADGES[TC_ENG_COUNT] = {
+    "FM6", "P5", "FMT", "VA", "WHL", "CZ1", "DX7"
+};
+
 /* Tempo-Synced Stereo Delay Modes (0 B extra .pool) */
 enum { TC_DLY_OFF = 0, TC_DLY_DOT8 = 1, TC_DLY_QTR = 2, TC_DLY_PING = 3, TC_DLY_COUNT = 4 };
 static const char *const TC_DLY_NAMES[TC_DLY_COUNT] = {"OFF", "DOT 1/8", "1/4", "PING"};
-
-/* Expressive Aftertouch Role per Instrument */
-enum {
-    TC_AT_FILTER  = 0,
-    TC_AT_BELLOWS = 1,
-    TC_AT_VIBRATO = 2
-};
 
 /* TinyOS Dual Studio Palette: Daylight Ceramic (Default) & Warm Dusk (Night) */
 typedef struct {
@@ -72,7 +74,7 @@ static const tc_pal_t TC_PAL_DAY = {
     RGB(212, 101, 47),  /* k2    #D4652F Terracotta  (K2) */
     RGB(59,  62,  69),  /* k3    #3B3E45 Charcoal    (K3) */
     RGB(47,  133, 90),  /* k4    #2F855A Sage Green  (K4) */
-    RGB(200, 75,  49),  /* verm  #C84B31 Signal Vermilion (REC/BUILD/STOP) */
+    RGB(200, 75,  49),  /* verm  #C84B31 Signal Vermilion */
     RGB(31,  122, 90),  /* emer  #1F7A5A Deep Emerald ([EXT]) */
     RGB(198, 139, 44),  /* gold  #C68B2C Soft Gold (FREEZE/SHIMMER) */
     RGB(250, 247, 240)  /* cream Text on saturated chip */
@@ -96,7 +98,6 @@ static const tc_pal_t TC_PAL_DUSK = {
     RGB(24,  26,  31)   /* cream Dark text on light/saturated chip */
 };
 
-/* Legacy alias macros (used in static descriptor tables; runtime UI reads pal->*) */
 #define TC_COL_BG       RGB(244, 240, 232)
 #define TC_COL_CARD     RGB(230, 223, 211)
 #define TC_COL_WELL     RGB(236, 230, 219)
@@ -113,8 +114,7 @@ static const tc_pal_t TC_PAL_DUSK = {
 #define TC_COL_GOLD     RGB(198, 139, 44)
 #define TC_COL_CREAM    RGB(250, 247, 240)
 
-static const char *const TC_FAM_NAMES[6] = {"KEYS", "PLUCK", "ATMOS", "BASS", "LEAD", "VOX"};
-static const uint16_t TC_FAM_COLORS[6] = {TC_COL_K1, TC_COL_K2, TC_COL_EMER, TC_COL_K4, TC_COL_GOLD, TC_COL_VERM};
+static const char *const TC_FAM_NAMES[6] = {"KEYS", "PLUCK", "PAD", "BASS", "LEAD", "DX7"};
 static inline uint16_t tc_fam_col(const tc_pal_t *p, uint8_t fam)
 {
     switch (fam) {
@@ -126,250 +126,102 @@ static inline uint16_t tc_fam_col(const tc_pal_t *p, uint8_t fam)
     default:           return p->verm;
     }
 }
+static inline uint16_t tc_eng_col(const tc_pal_t *p, uint8_t badge)
+{
+    switch (badge) {
+    case TC_ENG_FM6: return p->k1;
+    case TC_ENG_P5:  return p->k2;
+    case TC_ENG_FMT: return p->gold;
+    case TC_ENG_VA:  return p->emer;
+    case TC_ENG_WHL: return p->k4;
+    case TC_ENG_CZ1: return p->k3;
+    default:         return p->verm; /* DX7 */
+    }
+}
 static inline uint16_t tc_world_accent(const tc_pal_t *p, uint8_t fam)
 {
     return tc_fam_col(p, fam);
 }
 
-/* Curated Studio Instrument Descriptor (20 Boutique Instruments) */
+/* Engine numeric IDs from core.h (already included before tc_worlds.h) */
 typedef struct {
     const char *name;
     uint8_t family;           /* TC_FAM_* */
-    uint8_t topo;             /* TOPO_* */
-    uint8_t wt_a;             /* Primary wavetable (0..15) */
-    uint8_t wt_b;             /* Morph target wavetable (0..15) */
-    uint8_t at_role;          /* TC_AT_* */
-    uint8_t glide;            /* 0..127 SINGLE-mode portamento */
+    uint8_t eng_badge;        /* TC_ENG_* */
+    uint8_t eng_id;           /* ENGI_* (engine index in ENGINES[]) */
+    uint8_t eng_preset;       /* index into engine's factory preset list, or 0..7 for DX7 slot */
     uint8_t chorus;           /* 0..127 Core 1 stereo ensemble spread */
     uint8_t mosaic;           /* 1 = beat-synced micro-loop mosaic */
-    uint8_t groove;           /* 1 = beat-synced filter pulse */
-    uint8_t sub_lvl;          /* Sub-octave level 0..127 */
-    uint8_t keyoff_thump;     /* 1 = tactile felt/wood key-off damper thump */
     uint8_t def_color;        /* K1 COLOR 0..127 */
     uint8_t def_alive;        /* K2 ALIVE 0..127 */
     uint8_t def_cloud;        /* K3 CLOUD 0..127 */
     uint8_t def_pump;         /* K4 PUMP  0..127 */
-    uint8_t def_layer;        /* EDIT K1 LAYER  0..127 */
-    uint8_t def_mallet;       /* EDIT K2 CHAR   0..127 */
-    uint8_t def_hall;         /* EDIT K3 HALL   0..127 */
-    uint8_t def_trem;         /* EDIT K4 MOTION 0..127 */
+    uint8_t def_layer;        /* EDIT K1 ENV  0..127 */
+    uint8_t def_mallet;       /* EDIT K2 RES  0..127 */
+    uint8_t def_hall;         /* EDIT K3 HALL 0..127 */
+    uint8_t def_trem;         /* EDIT K4 MOTN 0..127 */
     uint8_t def_frz;          /* default Freeze switch */
     uint8_t def_rev;          /* default Reverse switch */
     uint8_t def_shm;          /* default Shimmer switch */
     uint8_t def_delay;        /* default Stereo Delay mode (TC_DLY_*) */
-    uint16_t mode_ratio[4];   /* 4 Modal ratios in Q8 (256 = 1.0x) */
-    uint16_t mode_decay[4];   /* 4 Modal decays Q15 (32500..32762) */
-    uint16_t mode_gain[4];    /* 4 Modal relative mix Q8 */
-    uint16_t env_atk;         /* Attack rate Q15 per sample */
-    uint16_t env_rel;         /* Release coeff Q15 */
     uint16_t trim_q8;         /* Auto-gain calibration (256 = 1.0x) */
     uint8_t fb_base;          /* Cloud feedback base 0..127 */
     uint8_t grain_ms;         /* Base grain duration (x 4 ms) */
-    uint16_t accent;          /* RGB565 accent color */
 } tc_world_t;
 
 static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
-    /* ===== KEYS (01..05) ===== */
-    /* 01 FELT PIANO — Karplus-Strong felt string, grounded dry studio default */
-    {
-        "FELT PIANO", TC_FAM_KEYS, TOPO_STRING_KS, WT_TAPE_STRINGS, WT_CHOIR_OOH,
-        TC_AT_FILTER, 0, 28, 0, 0, 28, 1,
-        58, 19, 19, 0,   20, 28, 32, 6,    0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32752, 32724, 32670, 32610}, {240, 120, 48, 24},
-        2400, 32746, 362, 82, 86, TC_COL_K1
-    },
-    /* 02 REED RHODES — Boutique tine EP with velocity tube bark & stereo autopan */
-    {
-        "REED RHODES", TC_FAM_KEYS, TOPO_TINE_EP, WT_TINE_BELL, WT_WARM_SAW,
-        TC_AT_FILTER, 0, 64, 0, 0, 24, 0,
-        66, 48, 42, 0,   20, 48, 52, 56,   0, 0, 0, 0,
-        {256, 706, 1802, 512}, {32754, 32710, 32620, 32730}, {240, 110, 60, 40},
-        3200, 32744, 157, 72, 74, TC_COL_K1
-    },
-    /* 03 WARM WURLI — Wurlitzer 200A reed EP with pronounced warm bark */
-    {
-        "WARM WURLI", TC_FAM_KEYS, TOPO_TINE_EP, WT_WURLI_REED, WT_WARM_SAW,
-        TC_AT_FILTER, 0, 44, 0, 0, 20, 0,
-        68, 44, 34, 0,   18, 66, 46, 62,   0, 0, 0, 0,
-        {256, 768, 1536, 512}, {32750, 32700, 32610, 32720}, {240, 120, 60, 40},
-        3600, 32740, 174, 68, 70, TC_COL_K1
-    },
-    /* 04 MELLO FLUTE — Breath-morphing tape flute wavetable + aftertouch vibrato */
-    {
-        "MELLO FLUTE", TC_FAM_KEYS, TOPO_WAVETABLE, WT_MELLO_FLUTE, WT_HOLLOW_WOOD,
-        TC_AT_VIBRATO, 0, 34, 0, 0, 16, 0,
-        54, 52, 60, 0,   18, 44, 62, 30,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32752, 32720, 32680, 32620}, {240, 90, 40, 20},
-        340, 32748, 225, 78, 88, TC_COL_K1
-    },
-    /* 05 PUMP ORGAN — Harmonium reed wavetable + bellows aftertouch swell */
-    {
-        "PUMP ORGAN", TC_FAM_KEYS, TOPO_WAVETABLE, WT_PUMP_ORGAN, WT_SOFT_BRASS,
-        TC_AT_BELLOWS, 0, 40, 0, 0, 36, 0,
-        60, 46, 54, 12,  26, 38, 62, 24,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32752, 32730, 32690, 32640}, {230, 120, 70, 40},
-        480, 32742, 263, 74, 82, TC_COL_K1
-    },
+    /* ===== KEYS & E-PIANO (01..08) ===== */
+    /* 01 TINE EP — clean dry studio default */
+    {"TINE EP",      TC_FAM_KEYS,  TC_ENG_FM6, ENGI_FM6,     0,   32, 0,  64, 16,  0,  0,  64, 64, 24,  0,  0,0,0,0,  320, 74, 80},
+    {"PIANO",        TC_FAM_KEYS,  TC_ENG_FM6, ENGI_FM6,     24,  24, 0,  64, 12,  0,  0,  64, 64, 28,  0,  0,0,0,0,  320, 72, 78},
+    {"REED EP",      TC_FAM_KEYS,  TC_ENG_P5,  ENGI_PROPHET, 12,  36, 0,  64, 20,  0,  0,  64, 64, 30, 18,  0,0,0,0,  280, 74, 80},
+    {"VINT WURLI",   TC_FAM_KEYS,  TC_ENG_P5,  ENGI_PROPHET, 16,  32, 0,  64, 22,  0,  0,  64, 64, 26, 20,  0,0,0,0,  280, 72, 76},
+    {"FMT EP",       TC_FAM_KEYS,  TC_ENG_FMT, ENGI_QUAD,    0,   28, 0,  64, 24,  0,  0,  64, 64, 28, 12,  0,0,0,0,  280, 74, 78},
+    {"FOREVR KEYS",  TC_FAM_KEYS,  TC_ENG_P5,  ENGI_PROPHET, 2,   48, 0,  64, 26, 22,  0,  64, 64, 42, 16,  0,0,0,0,  280, 76, 84},
+    {"JAZZ PERC",    TC_FAM_KEYS,  TC_ENG_WHL, 7u,           1,   20, 0,  64, 20,  0,  0,  64, 64, 24, 32,  0,0,0,0,  240, 68, 70},
+    {"GOSPEL",       TC_FAM_KEYS,  TC_ENG_WHL, 7u,           2,   30, 0,  64, 30,  0,  0,  64, 64, 34, 48,  0,0,0,0,  240, 70, 74},
 
-    /* ===== PLUCK (06..10) ===== */
-    /* 06 NYLON HARP — Bright plucked Karplus-Strong string + reverse shimmer echo */
-    {
-        "NYLON HARP", TC_FAM_PLUCK, TOPO_STRING_KS, WT_GLASS_BOW, WT_TINE_BELL,
-        TC_AT_FILTER, 0, 36, 0, 0, 0, 1,
-        78, 46, 72, 0,   20, 84, 68, 10,   0, 1, 1, 0,
-        {256, 512, 1019, 1280}, {32748, 32720, 32674, 32620}, {220, 140, 90, 45},
-        3900, 32738, 392, 86, 76, TC_COL_K2
-    },
-    /* 07 KALIMBA BOX — Intimate thumb-piano wooden box resonance */
-    {
-        "KALIMBA BOX", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_HOLLOW_WOOD, WT_KALIMBA_TINE,
-        TC_AT_FILTER, 0, 26, 0, 0, 12, 1,
-        72, 36, 56, 0,   16, 58, 64, 8,    0, 0, 0, 0,
-        {256, 512, 1480, 2120}, {32748, 32690, 32590, 32500}, {245, 118, 64, 36},
-        4400, 32730, 408, 74, 64, TC_COL_K2
-    },
-    /* 08 MICRO MOSAIC — Wood mallet 4-mode + beat-synced 1/8 & 1/16 micro-loops */
-    {
-        "MICRO MOSAIC", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_HOLLOW_WOOD, WT_TINE_BELL,
-        TC_AT_FILTER, 0, 22, 1, 0, 18, 0,
-        74, 62, 68, 18,  22, 64, 58, 12,   0, 0, 0, 0,
-        {256, 706, 1029, 1480}, {32712, 32620, 32520, 32420}, {220, 140, 74, 46},
-        4200, 32708, 433, 76, 42, TC_COL_K2
-    },
-    /* 09 VIBRA TREM — Warm vibraphone bar + motor tremolo + shimmer halo */
-    {
-        "VIBRA TREM", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_TINE_BELL, WT_GLASS_BOW,
-        TC_AT_FILTER, 0, 32, 0, 0, 20, 1,
-        68, 52, 58, 0,   24, 48, 66, 82,   0, 0, 1, 0,
-        {256, 1024, 768, 1536}, {32755, 32714, 32682, 32620}, {235, 96, 62, 38},
-        2600, 32748, 439, 72, 74, TC_COL_K2
-    },
-    /* 10 HANG DRUM — Authentic 4-mode handpan ratios (1 : 2 : 3 : 4.2) */
-    {
-        "HANG DRUM", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_GLASS_BOW, WT_CHOIR_OOH,
-        TC_AT_FILTER, 0, 42, 0, 0, 22, 1,
-        64, 44, 64, 0,   16, 42, 76, 18,   0, 0, 0, 0,
-        {256, 512, 768, 1075}, {32758, 32732, 32702, 32645}, {245, 132, 82, 54},
-        2900, 32752, 433, 80, 84, TC_COL_K2
-    },
+    /* ===== PLUCK & MALLET (09..14) ===== */
+    {"MARIMBA",      TC_FAM_PLUCK, TC_ENG_FM6, ENGI_FM6,     5,   22, 1,  64, 18, 28,  0,  64, 64, 40,  0,  0,0,0,0,  340, 72, 54},
+    {"HARP",         TC_FAM_PLUCK, TC_ENG_FM6, ENGI_FM6,     18,  34, 0,  64, 24, 44,  0,  64, 64, 52,  8,  0,1,1,0,  340, 80, 76},
+    {"KALIMBA",      TC_FAM_PLUCK, TC_ENG_FM6, ENGI_FM6,     19,  24, 1,  64, 22, 36,  0,  64, 64, 46,  0,  0,0,0,0,  340, 74, 56},
+    {"BELLS",        TC_FAM_PLUCK, TC_ENG_FM6, ENGI_FM6,     11,  30, 0,  64, 26, 48,  0,  64, 64, 60,  8,  0,0,1,0,  340, 82, 82},
+    {"FMT PLUCK",    TC_FAM_PLUCK, TC_ENG_FMT, ENGI_QUAD,    3,   24, 1,  64, 28, 32,  0,  64, 64, 44,  0,  0,0,0,1,  290, 74, 52},
+    {"STICKY PLK",   TC_FAM_PLUCK, TC_ENG_P5,  ENGI_PROPHET, 7,   28, 0,  64, 24, 28,  0,  64, 64, 40, 12,  0,0,0,1,  290, 74, 60},
 
-    /* ===== ATMOS (11..15) ===== */
-    /* 11 TAPE SWARM — PolyBLEP detuned analog tape pad + chorus + MPC pump */
-    {
-        "TAPE SWARM", TC_FAM_ATMOS, TOPO_ANALOG_BLEP, WT_WARM_SAW, WT_TAPE_STRINGS,
-        TC_AT_FILTER, 0, 78, 0, 0, 44, 0,
-        54, 76, 62, 54,  48, 28, 64, 22,   0, 0, 0, 0,
-        {256, 256, 512, 768}, {32750, 32750, 32750, 32750}, {200, 170, 90, 45},
-        210, 32752, 342, 76, 94, TC_COL_EMER
-    },
-    /* 12 CHOIR MIST — Morphing OOH <-> AAH vocal wavetable + lush chorus & hall */
-    {
-        "CHOIR MIST", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_CHOIR_OOH, WT_CHOIR_AAH,
-        TC_AT_BELLOWS, 0, 76, 0, 0, 28, 0,
-        52, 58, 72, 12,  36, 22, 84, 24,   0, 0, 0, 0,
-        {256, 384, 512, 768}, {32756, 32740, 32710, 32680}, {190, 120, 70, 40},
-        130, 32756, 364, 82, 106, TC_COL_EMER
-    },
-    /* 13 TAPE STRINGS — Warm analog-tape string ensemble + heavy stereo chorus */
-    {
-        "TAPE STRINGS", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_TAPE_STRINGS, WT_BOWED_CELLO,
-        TC_AT_BELLOWS, 0, 88, 0, 0, 32, 0,
-        58, 68, 66, 18,  28, 36, 76, 32,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32756, 32742, 32718, 32686}, {200, 130, 80, 40},
-        165, 32754, 531, 80, 100, TC_COL_EMER
-    },
-    /* 14 VINYL ORGAN — Dusty slightly wobbly lo-fi combo organ pad */
-    {
-        "VINYL ORGAN", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_VINYL_ORGAN, WT_PUMP_ORGAN,
-        TC_AT_VIBRATO, 0, 72, 0, 0, 24, 0,
-        50, 82, 64, 16,  30, 34, 72, 46,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32754, 32734, 32702, 32660}, {215, 118, 70, 40},
-        260, 32748, 291, 76, 96, TC_COL_EMER
-    },
-    /* 15 DRONE GLASS — Slow-blooming glass bow <-> tine bell endless cloud */
-    {
-        "DRONE GLASS", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_GLASS_BOW, WT_TINE_BELL,
-        TC_AT_FILTER, 0, 60, 0, 0, 48, 0,
-        48, 70, 86, 0,   38, 18, 88, 28,   0, 0, 1, 0,
-        {256, 384, 512, 1024}, {32760, 32760, 32756, 32740}, {220, 160, 120, 60},
-        76, 32761, 212, 94, 118, TC_COL_EMER
-    },
+    /* ===== PADS & STRINGS (15..22) ===== */
+    {"ITS PROPHET",  TC_FAM_ATMOS, TC_ENG_P5,  ENGI_PROPHET, 1,   64, 0,  64, 34, 40,  0,  64, 64, 58, 22,  0,0,0,0,  260, 78, 92},
+    {"REEDY STRPD",  TC_FAM_ATMOS, TC_ENG_P5,  ENGI_PROPHET, 5,   68, 0,  64, 32, 46,  0,  64, 64, 64, 24,  0,0,0,0,  260, 80, 96},
+    {"VOCAL PAD",    TC_FAM_ATMOS, TC_ENG_P5,  ENGI_PROPHET, 17,  72, 0,  64, 30, 56,  0,  64, 64, 72, 20,  0,0,0,0,  280, 82, 100},
+    {"SOFT SWELL",   TC_FAM_ATMOS, TC_ENG_P5,  ENGI_PROPHET, 20,  66, 0,  64, 28, 52,  0,  64, 64, 68, 18,  0,0,0,0,  280, 82, 102},
+    {"REVRB STRGS",  TC_FAM_ATMOS, TC_ENG_P5,  ENGI_PROPHET, 21,  74, 0,  64, 34, 48,  0,  64, 64, 70, 20,  0,0,0,0,  260, 80, 98},
+    {"CLOUD PAD",    TC_FAM_ATMOS, TC_ENG_VA,  ENGI_VA,      23,  76, 0,  64, 38, 66,  0,  64, 64, 78, 26,  0,0,1,0,  280, 86, 106},
+    {"LUSH PAD",     TC_FAM_ATMOS, TC_ENG_VA,  ENGI_VA,      0,   70, 0,  64, 34, 54,  0,  64, 64, 68, 22,  0,0,0,0,  280, 82, 98},
+    {"GLASS PAD",    TC_FAM_ATMOS, TC_ENG_FM6, ENGI_FM6,     16,  60, 0,  64, 32, 62,  0,  64, 64, 76, 20,  0,0,1,0,  340, 86, 104},
 
-    /* ===== BASS / LEAD (16..20) ===== */
-    /* 16 DEEP PULSE — Saturated PolyBLEP sub/pulse bass + beat-synced filter groove */
-    {
-        "DEEP PULSE", TC_FAM_BASS, TOPO_ANALOG_BLEP, WT_WARM_SAW, WT_REESE_GRIT,
-        TC_AT_FILTER, 44, 0, 0, 1, 120, 0,
-        52, 38, 18, 46,  42, 62, 26, 8,    0, 0, 0, 0,
-        {256, 128, 256, 512}, {32730, 32730, 32730, 32730}, {240, 220, 90, 30},
-        1500, 32724, 201, 44, 50, TC_COL_K4
-    },
-    /* 17 REESE WARM — 3-osc detuned PolyBLEP Reese bass + silky glide & chorus */
-    {
-        "REESE WARM", TC_FAM_BASS, TOPO_ANALOG_BLEP, WT_REESE_GRIT, WT_WARM_SAW,
-        TC_AT_FILTER, 56, 62, 0, 0, 90, 0,
-        46, 74, 28, 36,  52, 32, 32, 16,   0, 0, 0, 0,
-        {256, 128, 384, 512}, {32738, 32738, 32730, 32720}, {240, 200, 100, 40},
-        1100, 32728, 346, 48, 56, TC_COL_K4
-    },
-    /* 18 LOFI LEAD — Warm PolyBLEP lead with glide & aftertouch vibrato */
-    {
-        "LOFI LEAD", TC_FAM_LEAD, TOPO_ANALOG_BLEP, WT_WARM_SAW, WT_SOFT_BRASS,
-        TC_AT_VIBRATO, 68, 38, 0, 0, 22, 0,
-        66, 60, 48, 0,   30, 54, 56, 40,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32744, 32720, 32690, 32640}, {240, 120, 60, 30},
-        1350, 32736, 385, 70, 68, TC_COL_GOLD
-    },
-    /* 19 FLUTE LEAD — Airy solo flute lead with glide & aftertouch vibrato */
-    {
-        "FLUTE LEAD", TC_FAM_LEAD, TOPO_WAVETABLE, WT_AIR_FLUTE, WT_MELLO_FLUTE,
-        TC_AT_VIBRATO, 62, 40, 0, 0, 12, 0,
-        64, 52, 54, 0,   16, 48, 64, 48,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32750, 32726, 32690, 32640}, {235, 110, 56, 28},
-        420, 32742, 234, 74, 82, TC_COL_GOLD
-    },
-    /* 20 BOWED CELLO — Expressive bowed cello wavetable + bellows pressure & glide */
-    {
-        "BOWED CELLO", TC_FAM_LEAD, TOPO_WAVETABLE, WT_BOWED_CELLO, WT_WARM_SAW,
-        TC_AT_BELLOWS, 52, 48, 0, 0, 34, 0,
-        56, 56, 60, 0,   24, 38, 72, 36,   0, 0, 0, 0,
-        {256, 512, 768, 1024}, {32756, 32740, 32710, 32670}, {235, 130, 72, 40},
-        180, 32752, 271, 78, 92, TC_COL_GOLD
-    },
+    /* ===== BASS (23..27) ===== */
+    {"FAT POLYBS",   TC_FAM_BASS,  TC_ENG_P5,  ENGI_PROPHET, 13,  12, 0,  64, 18,  0, 24,  64, 64, 16,  0,  0,0,0,0,  240, 52, 54},
+    {"BASS FACE",    TC_FAM_BASS,  TC_ENG_P5,  ENGI_PROPHET, 8,   10, 0,  64, 20,  0, 20,  64, 64, 14,  0,  0,0,0,0,  240, 50, 52},
+    {"SOLID BASS",   TC_FAM_BASS,  TC_ENG_FM6, ENGI_FM6,     10,   0, 0,  64, 12,  0, 32,  64, 64, 12,  0,  0,0,0,0,  310, 48, 50},
+    {"DEEP SUB",     TC_FAM_BASS,  TC_ENG_VA,  ENGI_VA,      16,   0, 0,  64,  8,  0, 40,  64, 64, 10,  0,  0,0,0,0,  260, 44, 48},
+    {"PUNCH BASS",   TC_FAM_BASS,  TC_ENG_VA,  ENGI_VA,      17,   8, 0,  64, 16,  0, 28,  64, 64, 12,  0,  0,0,0,0,  260, 48, 50},
 
-    /* ===== VOX (21..24) — Dual-Formant Vocal Chop Engine ===== */
-    /* 21 ACTUAL VOX — Rhythmic airy vocal chops + DOT 1/8 delay & shimmer */
-    {
-        "ACTUAL VOX", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_AAH, WT_CHOIR_OOH,
-        TC_AT_FILTER, 42, 54, 0, 1, 20, 0,
-        64, 56, 52, 28,  22, 58, 62, 24,   0, 0, 1, TC_DLY_DOT8,
-        {256, 512, 768, 1024}, {32750, 32724, 32686, 32630}, {240, 120, 60, 30},
-        1800, 32732, 253, 74, 72, TC_COL_VERM
-    },
-    /* 22 BREATH CHOP — Intimate whispered vocal syllables + warm formant glide */
-    {
-        "BREATH CHOP", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_OOH, WT_AIR_FLUTE,
-        TC_AT_FILTER, 68, 42, 0, 0, 12, 0,
-        48, 46, 48, 0,   18, 86, 64, 28,   0, 0, 0, TC_DLY_QTR,
-        {256, 512, 768, 1024}, {32752, 32720, 32670, 32620}, {235, 110, 56, 28},
-        900, 32740, 212, 70, 78, TC_COL_VERM
-    },
-    /* 23 BURIAL HUM — Dark nocturnal vocal bed for DUSK & UK Garage */
-    {
-        "BURIAL HUM", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_OOH, WT_TAPE_STRINGS,
-        TC_AT_BELLOWS, 56, 78, 0, 0, 68, 0,
-        26, 64, 72, 24,  34, 44, 82, 20,   0, 0, 0, TC_DLY_OFF,
-        {256, 384, 512, 768}, {32756, 32740, 32710, 32680}, {220, 140, 80, 40},
-        160, 32756, 291, 84, 104, TC_COL_VERM
-    },
-    /* 24 SKY FORMANT — Bright floating vocal harmony + ping-pong shimmer */
-    {
-        "SKY FORMANT", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_AAH, WT_GLASS_BOW,
-        TC_AT_BELLOWS, 38, 70, 0, 0, 16, 0,
-        88, 54, 68, 0,   26, 42, 78, 32,   0, 0, 1, TC_DLY_PING,
-        {256, 512, 768, 1024}, {32756, 32736, 32702, 32660}, {230, 130, 74, 38},
-        420, 32752, 213, 82, 92, TC_COL_VERM
-    },
+    /* ===== LEADS & TEXTURES (28..32) ===== */
+    {"ICONC BRASS",  TC_FAM_LEAD,  TC_ENG_P5,  ENGI_PROPHET, 23,  42, 0,  64, 26, 20,  0,  64, 64, 42, 16,  0,0,0,0,  260, 74, 78},
+    {"SOFT LEAD",    TC_FAM_LEAD,  TC_ENG_VA,  ENGI_VA,      10,  34, 0,  64, 28, 30,  0,  64, 64, 48, 22,  0,0,0,1,  280, 76, 76},
+    {"FLUTE",        TC_FAM_LEAD,  TC_ENG_FM6, ENGI_FM6,     20,  30, 0,  64, 26, 38,  0,  64, 64, 54, 18,  0,0,0,1,  340, 78, 84},
+    {"CZ VOICE 1",   TC_FAM_LEAD,  TC_ENG_CZ1, ENGI_CZ,      38,  52, 0,  64, 30, 50,  0,  64, 64, 64, 24,  0,0,0,0,  280, 80, 92},
+    {"FMT DRONE",    TC_FAM_LEAD,  TC_ENG_FMT, ENGI_QUAD,    13,  56, 0,  64, 40, 68,  0,  64, 64, 78, 30,  0,0,1,0,  280, 86, 108},
+
+    /* ===== USER DX7 SLOTS (33..40 — pre-populated from classic DX7 bank) ===== */
+    {"DX7 SLOT 1",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     0,   32, 0,  64, 20, 12,  0,  64, 64, 30,  0,  0,0,0,0,  320, 76, 82},
+    {"DX7 SLOT 2",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     1,   32, 0,  64, 20, 12,  0,  64, 64, 30,  0,  0,0,0,0,  320, 76, 82},
+    {"DX7 SLOT 3",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     2,   12, 0,  64, 16,  0,  0,  64, 64, 18,  0,  0,0,0,0,  320, 56, 58},
+    {"DX7 SLOT 4",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     3,   24, 0,  64, 18, 28,  0,  64, 64, 42,  0,  0,0,0,0,  320, 72, 64},
+    {"DX7 SLOT 5",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     4,   56, 0,  64, 28, 44,  0,  64, 64, 64, 18,  0,0,0,0,  320, 82, 96},
+    {"DX7 SLOT 6",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     5,   32, 0,  64, 22, 48,  0,  64, 64, 62,  0,  0,0,1,0,  320, 82, 86},
+    {"DX7 SLOT 7",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     6,   30, 0,  64, 24, 36,  0,  64, 64, 52, 16,  0,0,0,0,  320, 78, 84},
+    {"DX7 SLOT 8",   TC_FAM_VOX,   TC_ENG_DX7, ENGI_FM6,     7,   34, 0,  64, 22, 40,  0,  64, 64, 50,  0,  0,1,0,0,  320, 78, 76},
 };
 
 /* Scale tables & note names */
@@ -382,20 +234,21 @@ static const char *const TC_PLAY_NAMES[TC_PLAY_COUNT] = {"SINGLE", "TRIAD", "OCT
 
 /* Shared live instrument state */
 typedef struct {
-    volatile uint8_t world;        /* 0..19 */
-    volatile uint8_t view;         /* TC_VIEW_JAM / EDIT / SCENES */
-    volatile uint8_t play_mode;    /* 0=SINGLE, 1=TRIAD, 2=OCT+5, 3=WIDE */
+    volatile uint8_t world;        /* 0..39 */
+    volatile uint8_t dx7_live;     /* 1 = live DX7_AUDITION patch active */
+    volatile uint8_t view;         /* TC_VIEW_* */
+    volatile uint8_t play_mode;    /* 0=SINGLE, 1=TRIAD, 2=OCT+5, 3=WIDE, 4=PROG */
     volatile uint8_t key_root;     /* 0..11 */
     volatile uint8_t key_minor;    /* 0=MAJ, 1=MIN */
     volatile int8_t  octave;       /* -2..+2 */
-    volatile uint8_t color;        /* K1 0..127 */
+    volatile uint8_t color;        /* K1 0..127 (64 = neutral preset value) */
     volatile uint8_t alive;        /* K2 0..127 */
     volatile uint8_t cloud;        /* K3 0..127 */
     volatile uint8_t pump;         /* K4 0..127 */
-    volatile uint8_t layer;        /* EDIT K1 0..127 (Layer/Bed) */
-    volatile uint8_t mallet;       /* EDIT K2 0..127 (Char/Mallet/PWM) */
+    volatile uint8_t layer;        /* EDIT K1 0..127 (ENV offset, 64 = neutral) */
+    volatile uint8_t mallet;       /* EDIT K2 0..127 (RES/CHAR offset, 64 = neutral) */
     volatile uint8_t hall;         /* EDIT K3 0..127 (FDN Studio Hall) */
-    volatile uint8_t trem;         /* EDIT K4 0..127 (Motion/Tremolo) */
+    volatile uint8_t trem;         /* EDIT K4 0..127 (MOTION/Tremolo) */
     volatile uint8_t freeze;       /* 0/1 */
     volatile uint8_t reverse;      /* 0/1 */
     volatile uint8_t shimmer;      /* 0/1 */
@@ -406,20 +259,20 @@ typedef struct {
     volatile uint8_t at_curve;     /* 0=SOFT, 1=MED, 2=DEEP */
     volatile uint8_t build_bars;   /* 2 or 4 */
     volatile uint8_t loop_bars;    /* 0=AUTO, 2, 4, 8 */
-    volatile uint8_t loop_multi;   /* 1=MULTI (per-event timbre), 0=FOLLOW */
-    volatile uint8_t groove_pat;   /* 0=OFF, 1..8 Pocket Groove Companion */
+    volatile uint8_t loop_multi;   /* reserved (kept for Song/UI compatibility) */
+    volatile uint8_t groove_pat;   /* 0=OFF, 1..9 Pocket Groove Companion */
     volatile uint8_t groove_lvl;   /* 0..127 drum mix level */
     volatile uint8_t groove_fill;  /* 0=OFF, 1=4 BAR, 2=8 BAR auto turnaround fill */
     volatile uint8_t groove_playing; /* 0/1 active groove transport */
     volatile uint8_t swing;        /* 50..68% MPC-style swing (Groove + Arp) */
-    volatile uint8_t scale_lock;   /* 0=OFF, 1=WHITE (white keys -> scale degrees I..vii) */
+    volatile uint8_t scale_lock;   /* 0=OFF, 1=WHITE */
     volatile uint8_t theme_dusk;   /* 0=DAYLIGHT, 1=DUSK */
     volatile uint8_t master_tone;  /* 0=WARM, 1=STUDIO, 2=AIR */
     volatile uint8_t delay_mode;   /* 0=OFF, 1=DOT 1/8, 2=1/4, 3=PING */
     volatile uint8_t auto_sub;     /* 0=OFF, 1=-1 OCT mono sub in TRIAD/WIDE */
     volatile uint8_t stem_mute;    /* bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP */
     volatile uint8_t perf_pad;     /* 0=OFF, 1..7 SP-404 master punch-in FX pad */
-    volatile uint8_t space_mode;   /* 0=CLOUD, 1=TAPE (Blooper stereo tape looper) */
+    volatile uint8_t space_mode;   /* 0=CLOUD, 1=TAPE */
     volatile uint8_t tape_rev;     /* 0/1 tape direction */
     volatile uint8_t tape_speed;   /* 0=1.0x, 1=0.5x, 2=2.0x */
     volatile uint8_t prog_idx;     /* 0..7 Song-Starter progression */
@@ -435,32 +288,32 @@ typedef struct {
     volatile int32_t batt_raw;     /* slow IIR battery ADC reading (0 = unknown) */
     volatile uint8_t arp_on;       /* 0/1 */
     volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT, 4=EUCLID */
-    volatile uint8_t hold_on;      /* 0/1 Smart Chord-Hold (OCT- + OCT+) */
-    volatile uint32_t hold_key_mask; /* 27-bit mask of keys latched by HOLD */
+    volatile uint8_t hold_on;      /* 0/1 Smart Chord-Hold */
+    volatile uint32_t hold_key_mask;
     volatile uint8_t led_guide;    /* 0/1 27-LED live scale & loop guide */
     volatile uint8_t dust;         /* 0..127 smoothed breathing DUST intensity */
-    volatile uint8_t dust_tgt;     /* 0..127 CC 34 / default target */
-    volatile uint16_t dust_q8;     /* Q8 smoother state */
-    volatile uint8_t cc_mutate_req;/* 0/1 request from CC 35 */
-    volatile uint8_t build_held;   /* 1 while SEQ button held */
+    volatile uint8_t dust_tgt;
+    volatile uint16_t dust_q8;
+    volatile uint8_t cc_mutate_req;
+    volatile uint8_t build_held;
     volatile uint8_t last_knob;    /* 0..3 */
-    volatile uint32_t last_knob_ms;/* active highlight timer */
+    volatile uint32_t last_knob_ms;
     volatile uint8_t ui_dirty_cc;
-    volatile uint8_t cc_world_req; /* 0 = none, 1..20 */
+    volatile uint8_t cc_world_req; /* 0 = none, 1..40 */
     volatile uint8_t cc_scene_req; /* 0 = none, 1..4 */
     volatile uint8_t scene_idx;    /* active scene 0..3 (A..D) */
-    volatile uint8_t morph_active; /* 1 while 1-bar smooth morph runs */
-    volatile uint32_t morph_pos;   /* samples elapsed */
-    volatile uint32_t morph_len;   /* samples total (1 MPC bar, fallback 2s) */
-    uint8_t morph_start[8];        /* color, alive, cloud, pump, layer, mallet, hall, trem */
+    volatile uint8_t morph_active;
+    volatile uint32_t morph_pos;
+    volatile uint32_t morph_len;
+    uint8_t morph_start[8];
     uint8_t morph_tgt[8];
-    volatile int16_t at_q15;       /* combined smoothed aftertouch 0..32767 */
+    volatile int16_t at_q15;
     volatile int16_t key_at_q15;
     volatile int16_t midi_at_q15;
-    volatile int16_t build_q15;    /* effective 0..32767 (max of SEQ & CC25) */
-    volatile int16_t build_cc_q15; /* CC 25 riser target */
-    volatile int16_t save_fade_q15;/* 32767 normal, 0 during flash erase */
-    volatile uint32_t master_q12;  /* MASTER pot level 0..4096 */
+    volatile int16_t build_q15;
+    volatile int16_t build_cc_q15;
+    volatile int16_t save_fade_q15;
+    volatile uint32_t master_q12;
     char last_chord_str[16];
 } tc_state_t;
 
@@ -472,7 +325,8 @@ enum {
     TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE,
     TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE, TC_EV_GROOVE_PLAY_TOGGLE,
     TC_EV_LOOP_UNDO, TC_EV_STEM_SYNC,
-    TC_EV_TAPE_MODE_TOGGLE, TC_EV_TAPE_REC_TAP, TC_EV_TAPE_CLEAR
+    TC_EV_TAPE_MODE_TOGGLE, TC_EV_TAPE_REC_TAP, TC_EV_TAPE_CLEAR,
+    TC_EV_PRESET_LOAD
 };
 #define TC_EV_Q 64u
 typedef struct {
@@ -516,7 +370,7 @@ typedef struct {
     uint8_t space_mode;
     uint8_t tape_rev;
     uint8_t tape_speed;
-    uint8_t tape_cmd;      /* 0=none, 1=rec_tap, 2=clear, 3=mode_switch */
+    uint8_t tape_cmd;
     uint8_t bar_start;
     uint8_t groove_playing;
     int16_t at_q15;
@@ -533,25 +387,25 @@ static volatile int16_t tc_pump_gain_q15 = 32767;
 static volatile int16_t tc_tape_speed_q12 = 4096;
 static volatile uint32_t tc_c1_last_us;
 static volatile uint8_t tc_tape_cmd_pend;
-static int16_t tc_stem_g[4] = {32767, 32767, 32767, 32767}; /* click-free 6 ms stem-mute ramps */
+static int16_t tc_stem_g[4] = {32767, 32767, 32767, 32767};
 static uint8_t tc_next_take_id;
 
-/* Tape looper visualizer snapshot (read by Living Sound Aura) */
+/* Tape looper visualizer snapshot */
 typedef struct {
-    uint8_t  state;    /* 0=EMPTY, 1=ARM, 2=REC, 3=PLAY, 4=DUB */
-    uint8_t  speed;    /* 0=1x, 1=0.5x, 2=2x */
-    uint8_t  rev;      /* 0/1 */
-    uint8_t  mode;     /* 0=CLOUD, 1=TAPE */
-    uint16_t head_q12; /* 0..4095 normalized playhead angle */
+    uint8_t  state;
+    uint8_t  speed;
+    uint8_t  rev;
+    uint8_t  mode;
+    uint16_t head_q12;
 } tc_tape_vis_t;
 static volatile tc_tape_vis_t tc_tape_vis;
 
-/* Visualizer grain snapshot (read by Living Sound Aura) */
+/* Visualizer grain snapshot */
 typedef struct {
-    uint8_t x;       /* 0..220 */
-    uint8_t y;       /* 0..96 */
-    uint8_t amp;     /* 0..127 */
-    uint8_t tag;     /* 0=norm, 1=rev, 2=shm, 3=frz */
+    uint8_t x;
+    uint8_t y;
+    uint8_t amp;
+    uint8_t tag;
 } tc_gvis_t;
 static volatile tc_gvis_t tc_grain_vis[TC_NGRAINS];
 
@@ -563,25 +417,25 @@ typedef struct {
     uint8_t layer, mallet, hall, trem;
     uint8_t arp_on, arp_mode, play_mode;
     uint8_t freeze, reverse, shimmer;
-    uint8_t groove_pat;   /* 0=OFF, 1..8 */
-    uint8_t groove_bpm;   /* 0=keep, 60..145 */
+    uint8_t groove_pat;
+    uint8_t groove_bpm;
 } tc_scene_t;
 
 static const tc_scene_t TC_FACTORY_SCENES[4] = {
-    /* A · CLN TRIAD: 01 FELT PIANO, clean dry diatonic triads, Beat OFF */
-    {"CLN TRIAD", 0,  60, 14, 0,  0,   18, 28, 28, 0,   0, 0, TC_PLAY_TRIAD,  0, 0, 0, 0, 0},
-    /* B · TINY GRV: 09 VIBRA TREM + ARP ROLL + Beat 04 TINY BRUSH @ 92 BPM */
-    {"TINY GRV",  8,  68, 52, 54, 14,  24, 48, 62, 80,  1, 0, TC_PLAY_SINGLE, 0, 0, 1, 4, 92},
-    /* C · GRG DROP: 11 TAPE SWARM + PUMP 65% + Beat 02 UK GARAGE @ 128 BPM */
-    {"GRG DROP",  10, 56, 72, 48, 83,  48, 30, 56, 22,  0, 0, TC_PLAY_WIDE,   0, 0, 0, 2, 128},
-    /* D · NGHT MST: 12 CHOIR MIST + lush Cloud & Hall wash, Beat OFF */
-    {"NGHT MST",  11, 50, 62, 88, 12,  36, 22, 88, 24,  0, 1, TC_PLAY_WIDE,   1, 0, 1, 0, 0},
+    /* A · CLEAN EP:    01 TINE EP (FM6), clean dry diatonic triads, Beat OFF */
+    {"CLEAN EP",   0,   64, 16,  0,  0,  64, 64, 22,  0,  0, 0, TC_PLAY_TRIAD,  0, 0, 0, 0, 0},
+    /* B · PROPHET PD:  15 ITS PROPHET (P5), wide lush pad, Beat 04 TINY BRUSH @ 92 BPM */
+    {"PROPHET PD", 14,  64, 34, 44, 18,  64, 64, 64, 22,  0, 0, TC_PLAY_WIDE,   0, 0, 0, 4, 92},
+    /* C · FM BASS GR:  25 SOLID BASS (FM6), punchy UK Garage @ 128 BPM */
+    {"FM BASS GR", 24,  64, 16, 12, 55,  64, 64, 20,  0,  0, 0, TC_PLAY_SINGLE, 0, 0, 0, 2, 128},
+    /* D · NIGHT CLD:   20 CLOUD PAD (VA), wide frozen shimmer cloud, Beat OFF */
+    {"NIGHT CLD",  19,  64, 38, 86, 12,  64, 64, 84, 26,  0, 1, TC_PLAY_WIDE,   1, 0, 1, 0, 0},
 };
 
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433631u /* "TC61" */
+#define TC_PERSIST_MAGIC 0x54433635u /* "TC65" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -607,6 +461,12 @@ typedef struct {
     tc_scene_t scenes[4];
 } tc_persist_t;
 
+/* Persistent 8-slot User DX7 cache (defined here for tc_synth.c & tc_ui.c) */
+static uint8_t tc_dx7_slots[TC_DX7_NSLOTS][128];
+static uint8_t tc_dx7_valid_mask;
+static uint8_t tc_dx7_live_vmem[128];
+static char    tc_dx7_live_name[11];
+
 /* Forward declarations */
 static void tc_synth_midi_note(uint8_t note, uint8_t vel);
 static void tc_synth_all_off(void);
@@ -617,6 +477,7 @@ static void tc_synth_note_on_world(uint8_t note, uint8_t vel, uint8_t src, uint8
 static void tc_synth_note_off_src(uint8_t note, uint8_t src);
 static void tc_synth_key_down(uint8_t key, uint8_t vel);
 static void tc_synth_key_up(uint8_t key);
+static void tc_synth_load_preset(uint8_t widx);
 static void tc_looper_rec_note(uint8_t note, uint8_t vel, int is_on);
 static void tc_looper_rec_tap(void);
 static void tc_looper_clear(void);
@@ -630,3 +491,6 @@ static void tc_arp_clear(void);
 static void tc_groove_reset_bar(void);
 static void tc_apply_world_defaults(uint8_t w);
 static void tc_scene_trigger(uint8_t idx);
+static void tc_dx7_slot_name(uint8_t slot, char *out11);
+static int  tc_dx7_audition(const uint8_t *vmem128);
+static int  tc_dx7_save_slot(uint8_t slot, const uint8_t *vmem128);

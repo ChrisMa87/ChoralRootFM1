@@ -45,7 +45,12 @@
 #ifndef ENGI_QUAD
 #define ENGI_QUAD 15u            /* engines.c ENGINES[] (append-only): 15 on ChoralRoot (after CZ-1, 14) */
 #endif
+#ifndef QUAD_NPART
 #define QUAD_NPART 2u            /* parts with a QUAD patch (ChoralRoot: chord, bass) */
+#endif
+#ifndef ENG_POOL_AUX
+#define ENG_POOL_AUX __attribute__((section(".pool")))
+#endif
 #define QUAD_POLY 8              /* engine_t.poly (docs/QUAD.md: CPU) */
 #define QUAD_VOICE_US 200u       /* a chord voice at the unit's worst (WOBBLE: part0 1509 us for 8, ~190; DRIVE PRE
                                   * ~+20): engine_t.split, fx.c p5x_assign (3y206) */
@@ -394,8 +399,8 @@ static quad_rng_t quad_range_v2(uint32_t i)
 }
 
 /* the state lives in the pool (zero-initialised), as the VA's */
-static int16_t quad_patch[QUAD_NPART][QP_NP] __attribute__((section(".pool")));
-static int16_t quad_mlast[QUAD_NPART][8] __attribute__((section(".pool")));   /* P_E0..P_E7 as last put in the patch */
+static int16_t quad_patch[QUAD_NPART][QP_NP] ENG_POOL_AUX;
+static int16_t quad_mlast[QUAD_NPART][8] ENG_POOL_AUX;   /* P_E0..P_E7 as last put in the patch */
 static uint8_t quad_user_pending;                /* upreset.c up_values: a QUAD user slot + 1 is being loaded */
 static int (*quad_store_read)(uint32_t k, uint8_t *blob);   /* the patch store: slot k's blob, 0 = there is one */
 static int8_t quad_pan_off[QUAD_NPART];          /* the LFOs' PAN (fx.c mix_part adds it: quad_pan) */
@@ -406,7 +411,7 @@ static int8_t quad_dro[QUAD_NPART];              /* the LFOs' DRIVE as the last 
                                                   * quad_fx_off, 3y206) */
 static struct {                                  /* per part: the LFOs' FREE phases */
     uint32_t ph[3], rnd[3];
-} quad_lfo[QUAD_NPART] __attribute__((section(".pool")));
+} quad_lfo[QUAD_NPART] ENG_POOL_AUX;
 /* DRIVE ROUTE PRE, the part's (quad_block, 3y213): dsp.c's dsp_dist at drive d, laid out for the voices' sample loop.
  * The soft clip and the make-up as one table on the clip's input, signed (u -65536 .. 65536 in steps of 256: the
  * nodes TANH_Q15 has, so the same line between them), less its bias's output and x mk: a load and an interpolation a
@@ -417,7 +422,7 @@ typedef struct {
     int32_t g, k, elo, ehi;                      /* dsp_dist's drive (Q13 here: half its g) and tone (Q15) */
     int32_t tab[514];                            /* (514: u = 65536 reads its last node at a fraction 0) */
 } quad_drv_t;
-static quad_drv_t quad_drv[QUAD_NPART] __attribute__((section(".pool")));
+static quad_drv_t quad_drv[QUAD_NPART] ENG_POOL_AUX;
 #define QUAD_DRV_BIAS 2400                       /* dsp_dist's bias (even harmonics) */
 typedef struct {
     uint32_t ph[4];                              /* C A B1 B2 */
@@ -454,7 +459,7 @@ typedef struct {
 } quad_voice_t;
 #define QUAD_FON_NEW 0xFFu
 #define QUAD_MIX_NEW (-128)
-static quad_voice_t quad_vs[QUAD_NPART][QUAD_POLY] __attribute__((section(".pool")));
+static quad_voice_t quad_vs[QUAD_NPART][QUAD_POLY] ENG_POOL_AUX;
 
 static uint32_t quad_tr(const track_t *t) { return (uint32_t)(t - trk); }
 
@@ -1482,9 +1487,11 @@ static const uint32_t QE_COMB_LEN[128] = {
     1805, 1718, 1635, 1556, 1481, 1410, 1342, 1277, 1216, 1157, 1101, 1048,
     997, 949, 903, 860, 818, 779, 741, 706,
 };
+#ifndef QUAD_NCOMB
 #define QUAD_NCOMB 8u
+#endif
 #define QUAD_COMB_N 1024u
-static int16_t qe_comb[QUAD_NCOMB][QUAD_COMB_N] __attribute__((section(".pool")));
+static int16_t qe_comb[QUAD_NCOMB][QUAD_COMB_N] ENG_POOL_AUX;
 static uint8_t qe_by[QUAD_NCOMB];                /* the voice holding line k: part x QUAD_POLY + voice + 1, 0 free */
 static int32_t qe_comb_len(int32_t cut)
 {

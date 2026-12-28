@@ -1085,6 +1085,10 @@ static void fm6_post(track_t *t, int32_t *out, uint32_t n, uint32_t nr)
 /* Frames that start F0 43 (Yamaha), collected by the USB ISR (usb.c sysex_byte) for the main loop
  * (fm6_store.c fm6_service): a 32-voice dump is the longest. One frame at a time; a frame arriving while one
  * is waiting is dropped */
+#ifndef FM6_RX_EN
+#define FM6_RX_EN 1
+#endif
+#if FM6_RX_EN
 #define FM6_RX 4104u
 static uint8_t fm6_rx[FM6_RX] __attribute__((section(".pool")));
 static uint32_t fm6_rx_n;
@@ -1111,6 +1115,9 @@ static void fm6_sx_byte(uint8_t b)
         fm6_rx_ready = 1;
     }
 }
+#else
+static void fm6_sx_byte(uint8_t b) { (void)b; }
+#endif
 
 /* --------------------------------------------------------- the engine --- */
 static const char *const N_FM6_ALG_TAG[2] = {"FA", 0};

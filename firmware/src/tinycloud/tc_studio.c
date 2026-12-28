@@ -3,7 +3,7 @@
  * Header: F0 00 54 43 <cmd> <payload...> <xor7> F7
  * M-UPGRADE OTA (0x00 0x59 ...), 0x7F and 0x7D stay 100% untouched! */
 
-static uint8_t tc_sx_tx[144];
+static uint8_t tc_sx_tx[160];
 static uint8_t tc_sx_raw[80];
 static uint8_t tc_sx_song_open;
 static uint8_t tc_sx_song_slot;
@@ -65,8 +65,8 @@ static void tc_studio_sysex_poll(void)
     uint8_t lb[64];
     uint32_t cl = blen < sizeof lb ? blen : sizeof lb;
     for (i = 0; i < cl; i++) lb[i] = body[i];
-    /* Preserve full packed body in case SET_SONG_CHUNK > 64 wire bytes */
-    uint8_t lbig[100];
+    /* Preserve full packed body for SET_SONG_CHUNK & DX7 128-byte VMEM commands */
+    uint8_t lbig[144];
     uint32_t cb = blen < sizeof lbig ? blen : sizeof lbig;
     for (i = 0; i < cb; i++) lbig[i] = body[i];
     ota_frame_done();
@@ -77,7 +77,7 @@ static void tc_studio_sysex_poll(void)
     case 0x01u: { /* GET_STATE -> 0x41 (37 7-bit bytes incl. CPU profiler & TAPE state) */
         uint8_t r[37], sm = 0;
         for (i = 0; i < TC_NUM_SONGS; i++) if (tc_song_info[i].valid) sm |= (uint8_t)(1u << i);
-        r[0]  = 6u; r[1] = 0u; /* TinyOS 6.0 */
+        r[0]  = 6u; r[1] = 5u; /* TinyOS 6.5 */
         r[2]  = tc.world & 0x7Fu;
         r[3]  = tc.play_mode & 0x7Fu;
         r[4]  = tc.key_root & 0x7Fu;
@@ -115,7 +115,8 @@ static void tc_studio_sysex_poll(void)
         r[33] = tc.cpu1_pct & 0x7Fu;
         r[34] = tc.audio_drops & 0x7Fu;
         r[35] = (uint8_t)((tc.space_mode & 1u) | ((tc.tape_speed & 3u) << 1) | ((tc.tape_rev & 1u) << 3) | ((tc.prog_idx & 7u) << 4));
-        r[36] = (uint8_t)((tc_tape_vis.state & 7u) | ((tc.vel_curve & 3u) << 3) | ((tc.prog_auto_step & 1u) << 5));
+        r[36] = (uint8_t)((tc_tape_vis.state & 7u) | ((tc.vel_curve & 3u) << 3) |
+                          ((tc.prog_auto_step & 1u) << 5) | ((tc.dx7_live & 1u) << 6));
         tc_sx_send(0x41u, r, sizeof r);
         break;
     }
@@ -255,6 +256,49 @@ static void tc_studio_sysex_poll(void)
         tc.save_fade_q15 = 32767;
         tc.ui_dirty_cc = 1;
         tc_sx_send(0x48u, ack, 1u);
+        break;
+    }
+    case 0x09u: { /* DX7_AUDITION: 128 7-bit VMEM bytes -> live RAM (0 flash writes) -> 0x49 */
+        uint8_t ack[1] = {1u};
+        if (cb >= 128u) {
+            ack[0] = (uint8_t)(tc_dx7_audition(lbig) == 0 ? 0u : 1u);
+        }
+        tc_sx_send(0x49u, ack, 1u);
+        break;
+    }
+    case 0x0Au: { /* DX7_SAVE_SLOT: [slot 0..7] (+ optional 128 VMEM bytes) -> 0x4A [slot, rc] */
+        uint8_t ack[2] = {0u, 1u};
+        if (cb >= 1u) {
+            uint8_t slot = lbig[0] & 7u;
+            ack[0] = slot;
+            if (cb >= 129u)
+                ack[1] = (uint8_t)(tc_dx7_save_slot(slot, lbig + 1) == 0 ? 0u : 1u);
+            else
+                ack[1] = (uint8_t)(tc_dx7_save_slot(slot, 0) == 0 ? 0u : 1u);
+        }
+        tc_sx_send(0x4Au, ack, 2u);
+        break;
+    }
+    case 0x0Bu: { /* DX7_GET_SLOTS: empty -> 0x4B (8x10 ASCII + mask); [slot] -> 0x4C (slot + 128 VMEM) */
+        if (cb >= 1u) {
+            uint8_t slot = lbig[0] & 7u;
+            uint8_t r[129];
+            r[0] = slot;
+            for (i = 0; i < 128u; i++) r[1u + i] = tc_dx7_slots[slot][i] & 0x7Fu;
+            tc_sx_send(0x4Cu, r, sizeof r);
+        } else {
+            uint8_t r[82];
+            for (i = 0; i < TC_DX7_NSLOTS; i++) {
+                uint32_t j;
+                for (j = 0; j < 10u; j++) {
+                    uint8_t c = tc_dx7_slots[i][118u + j] & 0x7Fu;
+                    r[i * 10u + j] = (c >= 32u && c <= 126u) ? c : ' ';
+                }
+            }
+            r[80] = tc_dx7_valid_mask & 0x7Fu;
+            r[81] = (tc_dx7_valid_mask >> 7) & 1u;
+            tc_sx_send(0x4Bu, r, sizeof r);
+        }
         break;
     }
     default:

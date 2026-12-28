@@ -187,7 +187,10 @@ typedef struct { p5_voice_t voice[P5_POLY]; uint32_t lfo; int32_t lfo_value, las
 #endif
 } p5_part_t;
 static p5_part_t *p5_part(uint32_t part);         /* engines.c: shared runtime pool (0: a part without one) */
-static p5_patch_t p5_patch[NPART] __attribute__((section(".pool")));
+#ifndef ENG_POOL_AUX
+#define ENG_POOL_AUX __attribute__((section(".pool")))
+#endif
+static p5_patch_t p5_patch[NPART] ENG_POOL_AUX;
 static uint8_t p5_ready[NPART];
 static p5_patch_t *p5_patch_of(const track_t *t)
 {

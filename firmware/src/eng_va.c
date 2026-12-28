@@ -24,7 +24,12 @@
 #ifndef ENGI_VA
 #define ENGI_VA (13u + FELUCCA_SLICE)   /* engines.c ENGINES[] (append-only): 13 on ChoralRoot */
 #endif
+#ifndef VA_NPART
 #define VA_NPART 2u              /* parts with a VA patch (ChoralRoot: chord, bass) */
+#endif
+#ifndef ENG_POOL_AUX
+#define ENG_POOL_AUX __attribute__((section(".pool")))
+#endif
 #define VA_POLY 8                /* engine_t.poly (docs/VA.md: CPU) */
 #define VA_VOICE_US 280u         /* a voice at the peak: MORPH PAD, 8 notes, 2293 us on one core (the unit,
                                   * docs/INTEGRATION.md): engine_t.split, fx.c p5x_assign */
@@ -243,13 +248,13 @@ static va_rng_t va_range(uint32_t i)
 }
 
 /* the state lives in the pool (zero-initialised; per-voice side state as PHYS's phys_slot): RAM is the scarce one */
-static int8_t va_patch[VA_NPART][VA_NP] __attribute__((section(".pool")));   /* the parts' patches (main loop and
+static int8_t va_patch[VA_NPART][VA_NP] ENG_POOL_AUX;   /* the parts' patches (main loop and
                                                                                * va_block write, the ISR reads) */
-static int16_t va_mlast[VA_NPART][8] __attribute__((section(".pool")));      /* P_E0..P_E7 as last put in the patch */
+static int16_t va_mlast[VA_NPART][8] ENG_POOL_AUX;      /* P_E0..P_E7 as last put in the patch */
 static uint8_t va_user_pending;                  /* upreset.c up_values: a VA user slot + 1 is being loaded */
 static int (*va_store_read)(uint32_t k, uint8_t *blob);   /* upool.c: slot k's blob, 0 = there is one */
 static int8_t va_pan_off[VA_NPART];              /* the matrix's PAN (fx.c mix_part adds it) */
-static int8_t va_rate_off[VA_NPART][4] __attribute__((section(".pool")));   /* the matrix's RATE1..4 (the latest note) */
+static int8_t va_rate_off[VA_NPART][4] ENG_POOL_AUX;   /* the matrix's RATE1..4 (the latest note) */
 static struct {                                  /* per part: the LFOs */
     uint32_t ph[4], rnd[4];
     int16_t out[4];                              /* this block's value x DEPTH, Q15 bipolar */
@@ -259,7 +264,7 @@ static struct {                                  /* per part: the LFOs */
     uint32_t wrnd;                               /* VINYL's wow: a slow random walk (va_block) */
     int32_t wow, wowt;                           /* .. its value and its target, Q15 */
     uint16_t wown;                               /* .. blocks to the next target */
-} va_lfo[VA_NPART] __attribute__((section(".pool")));
+} va_lfo[VA_NPART] ENG_POOL_AUX;
 typedef struct {
     uint32_t ph4;                                /* OSC 4 (OSC 1..3: voice_t.ph) */
     int32_t env[4];                              /* Q24 */
@@ -273,7 +278,7 @@ typedef struct {
     uint8_t stage[4];                            /* 0 off, 1 attack, 2 hold, 3 decay / sustain, 4 release */
     uint8_t live;
 } va_voice_t;
-static va_voice_t va_vs[VA_NPART][VA_POLY] __attribute__((section(".pool")));   /* (its cap: VA_POLY voices) */
+static va_voice_t va_vs[VA_NPART][VA_POLY] ENG_POOL_AUX;   /* (its cap: VA_POLY voices) */
 
 static const uint8_t VA_MACRO[8] = {VA_CUT, VA_RES, VA_FENV, VA_DRIVE, VA_OMIX, VA_DETUNE, VA_ENV(0, VE_ATK),
                                     VA_ENV(0, VE_REL)};

@@ -216,7 +216,7 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
     case 13: tc.alive = val; tc.ui_dirty_cc = 1; break;
     case 14: tc.cloud = val; tc.ui_dirty_cc = 1; break;
     case 15: tc.pump  = val; tc.ui_dirty_cc = 1; break;
-    case 20: { /* 20 studio instruments: linear 0..127 -> 0..19 */
+    case 20: { /* 40 presets (32 factory + 8 user DX7 slots): linear 0..127 -> 0..39 */
         uint8_t w = (uint8_t)(((uint32_t)val * TC_NWORLDS) >> 7);
         if (w >= TC_NWORLDS) w = TC_NWORLDS - 1u;
         if (w != tc.world) {

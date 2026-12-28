@@ -131,8 +131,12 @@ fi
 
 ulimit -n 8192 || true          # the JieLi linker opens many files (the toolchain's README)
 if [ "${TINYCLOUD:-0}" = "1" ] && [ -f tools/tc_dsp_audit.c ]; then
-    mkdir -p build
-    gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -I firmware/src -I firmware/hal tools/tc_dsp_audit.c -lm -o build/tc_dsp_audit
+    mkdir -p build/gen
+    "$PY" tools/gen_tables.py build/gen/felucca_tables.h
+    "$PY" tools/gen_fm6_patches.py build/gen/felucca_fm6.h
+    "$PY" tools/gen_cz1_factory.py build/gen/melodee_cz1.h
+    "$PY" tools/gen_prophet_factory.py build/gen/melodee_prophet_factory.h
+    gcc -O2 -Wall -Wno-unused-function -Wno-unused-variable -I build/gen -I firmware/src -I firmware/hal tools/tc_dsp_audit.c -lm -o build/tc_dsp_audit
     ./build/tc_dsp_audit
 fi
 if [ "$board" = smk37 ]; then

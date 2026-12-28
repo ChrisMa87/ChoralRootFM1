@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 4.2 — Sound-World Machine & Travel Studio (M-VAVE FM-1)
- * Daylight Ceramic / Warm Dusk UI + 8-Voice Dual-Layer Engine + Pocket Groove + FDN Hall.
+ * TinyOS 6.5 — Pro Engines + DX7 Library & .syx Studio (M-VAVE FM-1)
+ * Real synthesis engines: FM6 (DX7), P5 (Prophet-5), FMT (QUAD), VA, WHEEL, CZ-1
+ * + 8 Persistent User DX7 Slots + Daylight/Dusk UI + Blooper Tape + Pocket Groove.
  * Flashing/OTA/Bootguard/FM-1_920 identity untouched. */
 
 #define TINYCLOUD        1
@@ -22,7 +23,27 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 6.0"
+#define FELUCCA_VERSION "TinyOS 6.5"
+#endif
+
+/* Real synthesis engines on TinyOS (shared union, 1 active engine on Core 0) */
+#define FELUCCA_VA         1
+#define FELUCCA_CZ         1
+#define FELUCCA_QUAD       1
+#define FELUCCA_PROPHET    1
+#define FELUCCA_GRAIN      0
+#define FELUCCA_P5_FACTORY 1
+#define FM6_POLY           8
+#define ENG_STATE_NPART    1u
+#define VA_NPART           1u
+#define QUAD_NPART         1u
+#define QUAD_NCOMB         1u
+#define FM6_RX_EN          0
+#define CZ_RX_EN           0
+#define ENG_POOL_SEC       __attribute__((section(".pool")))
+#define ENG_POOL_AUX       /* placed in .bss so .pool keeps >= 17 KiB free */
+#ifndef TC_HOST_AUDIT
+#define P5_RAM             1
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -50,8 +71,13 @@ static void cr_sense_probe_hook(uint32_t col, uint32_t v, uint32_t pressed);
 #include "fm1_lcd_hw.h"
 #include "fm1_cpu1.h"
 
-#define AF_RES  __attribute__((section(".res.font")))
-#define AF_RES2 __attribute__((section(".res2.kern")))
+#define AF_RES         __attribute__((section(".res.font")))
+#define CZ_RES         __attribute__((section(".res.cz")))
+#define AF_RES2        __attribute__((section(".res2.kern")))
+#define RES2_PRESET    __attribute__((section(".res2.preset")))
+#define RES_PRESET_VA  __attribute__((section(".res2.preset")))
+#define RES_PRESET_SMK __attribute__((section(".res2.preset")))
+#define RES2_FM6       __attribute__((section(".res2.fm6")))
 
 static volatile uint32_t fm1_ms;
 #define ST_NOW_MS() fm1_ms
@@ -66,10 +92,24 @@ uint8_t cr_safe;
 #include "lcd.c"
 #include "gfx.c"
 
-/* ---------------------------------------------------- velocity/touch --- */
-enum { CR_TOUCH_FIXED = 0, CR_TOUCH_VEL = 1 };
-static uint8_t cr_touch_mode = CR_TOUCH_VEL;
+/* ----------------------------------------------- Real synth engines --- */
+#include "felucca_tables.h"
+#include "core.h"
+/* Minimal shims for the real synthesis engines (no legacy UI/app) */
+static uint32_t tc_eng_rng_st = 0x9E3779B9u;
+static uint32_t rng(void) {
+    uint32_t s = tc_eng_rng_st;
+    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+    tc_eng_rng_st = s;
+    return s;
+}
+/* P5 runs strictly 1-core (4 rock-solid voices on Core 0 ~1.5 ms, never 8) */
+static inline int cr_dualcore_active(void) { return 0; }
+#include "engines.c"
+#include "params.c"
+#include "mod.c"
 #include "cr_sense.c"
+#include "voice.c"
 
 /* ------------------------------------------------------ panel, MIDI --- */
 static uint8_t fx_lowcut;
@@ -77,8 +117,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 5.2 ----- */
-#include "tinycloud/tc_tables.h"
+/* ----------------------------------------------------- TinyOS 6.5 ----- */
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
 #include "tinycloud/tc_synth.c"
@@ -389,6 +428,7 @@ static void tc_audio_init(void)
 #include "ota.c"
 #include "ota_hw.c"
 #include "tinycloud/tc_song.c"
+#include "tinycloud/tc_dx7.c"
 #include "tinycloud/tc_ui.c"
 #include "tinycloud/tc_studio.c"
 
@@ -537,7 +577,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "6.0", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "6.5", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();
@@ -574,6 +614,9 @@ static void fm1_main(void)
     CR_STAGE(BS_LCD);
     lcd_init();
     palette_set(UI_MONO_INDEX);
+    CR_STAGE(BS_SOUNDS);
+    fm6_init();
+    tc_dx7_init();
     tc_settings_load();
     tc_song_scan();
     tc_splash();
@@ -583,7 +626,6 @@ static void fm1_main(void)
     fm1_adc_init();
     panel_init();
 
-    CR_STAGE(BS_SOUNDS);
     tc_synth_init();
     tc_looper_init();
     tc_arp_init();

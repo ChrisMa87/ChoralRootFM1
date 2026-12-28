@@ -39,6 +39,12 @@ static inline int32_t pd_cos(uint32_t ph16) { return -sine_i(((ph16 & 0xFFFFu) <
 #define ENG_STATE_NPART 2u       /* (ChoralRoot: chord, bass; 6.9 KB of pool a part: FM6's, the largest since PHYS's
                                   * three slots (12.9 KB) went with PHYS) */
 #endif
+#ifndef ENG_POOL_SEC
+#define ENG_POOL_SEC __attribute__((section(".pool")))
+#endif
+#ifndef ENG_POOL_AUX
+#define ENG_POOL_AUX __attribute__((section(".pool")))
+#endif
 static union {
     drw_part_t wheel;
     fm6_part_t fm6;
@@ -49,7 +55,7 @@ static union {
     p5_part_t p5;                /* P5's four voices, the wheel's block of samples, the DC blocker (672 B: the union
                                   * stays FM6's size) */
 #endif
-} eng_state[ENG_STATE_NPART] __attribute__((section(".pool")));
+} eng_state[ENG_STATE_NPART] ENG_POOL_SEC;
 static drw_part_t *drw_of(const track_t *t)
 {
     uint32_t part = (uint32_t)(t - trk);
@@ -60,7 +66,7 @@ static fm6_part_t *fm6_part(uint32_t part) { return part < ENG_STATE_NPART ? &en
 static cz_part_t *cz_part(uint32_t part) { return part < ENG_STATE_NPART ? &eng_state[part].cz : 0; }
 /* CZ-1's envelope definitions of a part's tone (eng_cz.c cz_defs_t, 412 B a part): not in eng_state, where another
  * engine's bytes could pass for the tone's generation when a part comes to CZ-1 without a clear (power-on's loads) */
-static cz_defs_t cz_defs_[ENG_STATE_NPART] __attribute__((section(".pool")));
+static cz_defs_t cz_defs_[ENG_STATE_NPART] ENG_POOL_AUX;
 static cz_defs_t *cz_defs(uint32_t part) { return part < ENG_STATE_NPART ? &cz_defs_[part] : 0; }
 #endif
 #if FELUCCA_PROPHET

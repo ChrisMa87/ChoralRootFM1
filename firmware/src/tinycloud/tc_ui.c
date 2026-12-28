@@ -59,20 +59,22 @@ static void tc_apply_world_defaults(uint8_t widx)
 {
     if (widx >= TC_NWORLDS) widx = 0;
     const tc_world_t *w = &TC_WORLDS[widx];
-    tc.world   = widx;
-    tc.color   = w->def_color;
-    tc.alive   = w->def_alive;
-    tc.cloud   = w->def_cloud;
-    tc.pump    = w->def_pump;
-    tc.layer   = w->def_layer;
-    tc.mallet  = w->def_mallet;
-    tc.hall    = w->def_hall;
-    tc.trem    = w->def_trem;
-    tc.freeze  = w->def_frz;
-    tc.reverse = w->def_rev;
-    tc.shimmer = w->def_shm;
+    tc.world    = widx;
+    tc.dx7_live = 0;
+    tc.color    = w->def_color;
+    tc.alive    = w->def_alive;
+    tc.cloud    = w->def_cloud;
+    tc.pump     = w->def_pump;
+    tc.layer    = w->def_layer;
+    tc.mallet   = w->def_mallet;
+    tc.hall     = w->def_hall;
+    tc.trem     = w->def_trem;
+    tc.freeze   = w->def_frz;
+    tc.reverse  = w->def_rev;
+    tc.shimmer  = w->def_shm;
     tc.delay_mode = w->def_delay;
     tc.tape_stop = 0;
+    tc_ev_push(TC_EV_PRESET_LOAD, widx, 0);
     tc_ui.dirty = 1;
 }
 
@@ -125,6 +127,8 @@ static void tc_scene_trigger(uint8_t idx)
     tc.morph_pos = 0;
     tc.scene_idx = idx;
     tc.world = s->world < TC_NWORLDS ? s->world : 0u;
+    tc.dx7_live = 0;
+    tc_ev_push(TC_EV_PRESET_LOAD, tc.world, 0);
     tc.arp_on = s->arp_on & 1u;
     tc.arp_mode = s->arp_mode < TC_ARP_COUNT ? s->arp_mode : 0u;
     tc.play_mode = s->play_mode < TC_PLAY_COUNT ? s->play_mode : TC_PLAY_SINGLE;
@@ -782,8 +786,8 @@ static void tc_ui_input(void)
                 tc_apply_world_defaults((uint8_t)w);
                 {
                     const tc_world_t *nw = &TC_WORLDS[tc.world];
-                    char wb[24];
-                    str_cpy(wb, TC_FAM_NAMES[nw->family % 6u], sizeof wb);
+                    char wb[24], nm[12];
+                    str_cpy(wb, TC_ENG_BADGES[nw->eng_badge % TC_ENG_COUNT], sizeof wb);
                     tc_cat_str(wb, sizeof wb, " ");
                     {
                         uint32_t wn = (uint32_t)tc.world + 1u;
@@ -793,7 +797,12 @@ static void tc_ui_input(void)
                         nb[2] = ' '; nb[3] = 0;
                         tc_cat_str(wb, sizeof wb, nb);
                     }
-                    tc_cat_str(wb, sizeof wb, nw->name);
+                    if (nw->eng_badge == TC_ENG_DX7) {
+                        tc_dx7_slot_name(nw->eng_preset, nm);
+                        tc_cat_str(wb, sizeof wb, nm);
+                    } else {
+                        tc_cat_str(wb, sizeof wb, nw->name);
+                    }
                     tc_toast(wb);
                 }
             }
@@ -1164,7 +1173,7 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
         tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, pal->card, 1);
     }
 
-    /* Compact Studio Family badge (top-left) & Mode/Play badge (top-right) of Aura strip */
+    /* Compact Engine badge (top-left) & Mode/Play badge (top-right) of Aura strip */
     {
         int32_t fy = 31 - strip_y;
         if (fy > -16 && fy < 64) {
@@ -1172,11 +1181,14 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
                 uint16_t fc = (t_st == 2u) ? pal->verm : (t_st == 4u ? pal->k2 : pal->emer);
                 cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
                 cv_text_c(29, fy + 1, &AF_S, "TAPE", pal->cream, fc);
+            } else if (tc.dx7_live) {
+                cv_rrect(8, fy, 58, 13, 4, pal->verm, pal->bg);
+                cv_text_c(37, fy + 1, &AF_S, "DX7 LIVE", pal->cream, pal->verm);
             } else {
-                uint8_t fam = w->family < 6u ? w->family : 0u;
-                uint16_t fc = tc_fam_col(pal, fam);
-                cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
-                cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], pal->cream, fc);
+                uint8_t eb = w->eng_badge < TC_ENG_COUNT ? w->eng_badge : 0u;
+                uint16_t ec = tc_eng_col(pal, eb);
+                cv_rrect(8, fy, 36, 13, 4, ec, pal->bg);
+                cv_text_c(26, fy + 1, &AF_S, TC_ENG_BADGES[eb], pal->cream, ec);
             }
             cv_rrect(184, fy, 48, 13, 4, pal->card, pal->bg);
             cv_text_c(208, fy + 1, &AF_S, TC_PLAY_NAMES[tc.play_mode % TC_PLAY_COUNT], pal->ink, pal->card);
@@ -1247,7 +1259,7 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
 
 static void tc_draw_edit_strip(int32_t strip_y, const tc_pal_t *pal)
 {
-    static const char *const SL[4] = {"LAYER", "CHAR", "HALL", "MOTION"};
+    static const char *const SL[4] = {"ENV", "RES", "HALL", "MOTN"};
     uint16_t SC[4] = {pal->k1, pal->k2, pal->k3, pal->k4};
     uint8_t  SV[4] = {tc.layer, tc.mallet, tc.hall, tc.trem};
     int32_t y0 = 32 - strip_y;
@@ -1504,15 +1516,23 @@ static void tc_ui_draw(void)
 
     /* Strip 0: Slim Ceramic Header (y=0..27, 28 px) */
     cv_begin(240, 28, pal->bg);
-    cv_rrect(6, 10, 6, 6, 3, acc, pal->bg);
-    {
+    cv_rrect(6, 10, 6, 6, 3, tc.dx7_live ? pal->verm : acc, pal->bg);
+    if (tc.dx7_live) {
+        str_cpy(b, tc_dx7_live_name, sizeof b);
+    } else {
         uint32_t wn = (uint32_t)tc.world + 1u;
         b[0] = (char)('0' + (wn / 10u));
         b[1] = (char)('0' + (wn % 10u));
         b[2] = ' ';
         b[3] = 0;
+        if (w->eng_badge == TC_ENG_DX7) {
+            char nm[12];
+            tc_dx7_slot_name(w->eng_preset, nm);
+            tc_cat_str(b, sizeof b, nm);
+        } else {
+            tc_cat_str(b, sizeof b, w->name);
+        }
     }
-    tc_cat_str(b, sizeof b, w->name);
     /* Clip title neatly before loop pill at x=112 */
     if (b[15] != 0) b[15] = 0;
     cv_text_on(15, 6, &AF_S, b, pal->ink, pal->bg);
@@ -1628,7 +1648,7 @@ static void tc_ui_draw(void)
         int is_ed = (tc.view == TC_VIEW_EDIT);
         int is_gr = (tc.view == TC_VIEW_GROOVE);
         static const char *const KL_JAM[4]  = {"COLOR", "ALIVE", "CLOUD", "PUMP"};
-        static const char *const KL_ED[4]   = {"LAYER", "CHAR", "HALL", "MOTION"};
+        static const char *const KL_ED[4]   = {"ENV", "RES", "HALL", "MOTN"};
         static const char *const KL_GR[4]   = {"BEAT", "BPM", "SWING", "LEVEL"};
         const char *const *KL = is_gr ? KL_GR : (is_ed ? KL_ED : KL_JAM);
         uint16_t KC[4] = {pal->k1, pal->k2, pal->k3, pal->k4};
