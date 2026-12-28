@@ -70,6 +70,7 @@ static const tc_grv_pat_t TC_GROOVES[TC_NGROOVES] = {
 
 static struct {
     uint8_t  step;
+    uint8_t  bar_cnt;
     uint8_t  tick_acc;
     uint8_t  prev_ext_lock;
     uint8_t  pulse_cnt;
@@ -105,6 +106,7 @@ static void tc_groove_init(void)
 static void tc_groove_reset_bar(void)
 {
     tc_grv.step = 0;
+    tc_grv.bar_cnt = 0;
     tc_grv.tick_acc = 0;
 }
 
@@ -114,6 +116,17 @@ static void tc_groove_trigger_step(uint8_t pat_idx, uint8_t s16)
     uint8_t kv = p->kick[s16];
     uint8_t sv = p->snare[s16];
     uint8_t hv = p->hat[s16];
+    /* Musical Bar-4 / Bar-8 Auto-Drum-Fill on final 2 beats (steps 8..15) */
+    int is_fill = ((tc.groove_fill == 1u && (tc_grv.bar_cnt & 3u) == 3u) ||
+                   (tc.groove_fill == 2u && (tc_grv.bar_cnt & 7u) == 7u));
+    if (is_fill && s16 >= 8u) {
+        if (s16 == 14u || s16 == 15u) kv = 0; /* breath before Bar 1 kick */
+        if (s16 == 10u) sv = sv > 72u ? sv : 72u;
+        if (s16 == 11u) sv = sv > 58u ? sv : 58u;
+        if (s16 == 13u) sv = sv > 84u ? sv : 84u;
+        if (s16 == 14u) { sv = sv > 98u ? sv : 98u; hv = 204u; /* open hat pickup */ }
+        if (s16 == 15u) sv = sv > 112u ? sv : 112u;
+    }
     if (kv) {
         tc_grv.k_ph = 0;
         tc_grv.k_env = (int32_t)kv * 256;
@@ -159,6 +172,7 @@ static void tc_groove_tick(void)
     uint8_t sw_b = (uint8_t)(48u - sw_a);
 
     if (tc_clk.bar_start) {
+        tc_grv.bar_cnt = (uint8_t)((tc_grv.bar_cnt + 1u) & 7u);
         tc_grv.step = 0;
         uint8_t pat = (uint8_t)(tc.groove_pat - 1u);
         tc_groove_trigger_step(pat, 0u);
@@ -242,7 +256,7 @@ static TC_HOT_TC void tc_groove_render_hot(int16_t out_l[TC_CTL], int16_t out_r[
 
 static void tc_groove_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL])
 {
-    if ((tc.stem_mute & 4u) || tc.groove_lvl == 0u ||
+    if ((tc.groove_lvl == 0u && tc_stem_g[2] == 0) ||
         (tc_grv.k_env == 0 && tc_grv.s_env == 0 && tc_grv.h_env == 0 &&
          tc_grv.bus_lp_l == 0 && tc_grv.bus_lp_r == 0)) {
         memset(out_l, 0, TC_CTL * sizeof(int16_t));
@@ -252,6 +266,7 @@ static void tc_groove_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL])
     tc_grv_blk_t blk;
     blk.lvl_q15 = ((int32_t)tc.groove_lvl * 135);
     if (blk.lvl_q15 > 17500) blk.lvl_q15 = 17500;
+    blk.lvl_q15 = (blk.lvl_q15 * (int32_t)tc_stem_g[2]) >> 15;
     blk.spd_q12 = tc_tape_speed_q12;
     blk.rng = tc_grv.rng;
     blk.sin_tbl = TC_SIN;

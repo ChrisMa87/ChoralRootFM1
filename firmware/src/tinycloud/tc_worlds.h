@@ -407,8 +407,10 @@ typedef struct {
     volatile uint8_t loop_multi;   /* 1=MULTI (per-event timbre), 0=FOLLOW */
     volatile uint8_t groove_pat;   /* 0=OFF, 1..8 Pocket Groove Companion */
     volatile uint8_t groove_lvl;   /* 0..127 drum mix level */
+    volatile uint8_t groove_fill;  /* 0=OFF, 1=4 BAR, 2=8 BAR auto turnaround fill */
     volatile uint8_t groove_playing; /* 0/1 active groove transport */
     volatile uint8_t swing;        /* 50..68% MPC-style swing (Groove + Arp) */
+    volatile uint8_t scale_lock;   /* 0=OFF, 1=WHITE (white keys -> scale degrees I..vii) */
     volatile uint8_t theme_dusk;   /* 0=DAYLIGHT, 1=DUSK */
     volatile uint8_t master_tone;  /* 0=WARM, 1=STUDIO, 2=AIR */
     volatile uint8_t delay_mode;   /* 0=OFF, 1=DOT 1/8, 2=1/4, 3=PING */
@@ -508,6 +510,8 @@ static int16_t tc_dry_cur[2][TC_CTL];
 static int16_t tc_wet_out[2][TC_CTL];
 static volatile int16_t tc_pump_gain_q15 = 32767;
 static volatile int16_t tc_tape_speed_q12 = 4096;
+static int16_t tc_stem_g[4] = {32767, 32767, 32767, 32767}; /* click-free 6 ms stem-mute ramps */
+static uint8_t tc_next_take_id;
 
 /* Visualizer grain snapshot (read by Living Sound Aura) */
 typedef struct {
@@ -560,6 +564,7 @@ typedef struct {
     uint8_t at_curve, build_bars, loop_bars, scene_idx;
     uint8_t led_guide, dust, loop_multi;
     uint8_t groove_pat, groove_lvl, swing;
+    uint8_t groove_fill, scale_lock;
     uint8_t theme_dusk, master_tone;
     uint8_t delay_mode, auto_sub;
     tc_scene_t scenes[4];

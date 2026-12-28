@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 5.0"
+#define FELUCCA_VERSION "TinyOS 5.1"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -169,6 +169,21 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_arp_tick();
     tc_looper_tick();
     tc_groove_tick();
+
+    /* Click-free ~6 ms stem-mute gain ramps (BASE, DUBS, DRUMS, ARP) */
+    {
+        uint32_t sk;
+        for (sk = 0; sk < 4u; sk++) {
+            int32_t tgt = (tc.stem_mute & (1u << sk)) ? 0 : 32767;
+            if (tc_stem_g[sk] < tgt) {
+                int32_t nv = (int32_t)tc_stem_g[sk] + 2048;
+                tc_stem_g[sk] = (int16_t)(nv > 32767 ? 32767 : nv);
+            } else if (tc_stem_g[sk] > tgt) {
+                int32_t nv = (int32_t)tc_stem_g[sk] - 2048;
+                tc_stem_g[sk] = (int16_t)(nv < 0 ? 0 : nv);
+            }
+        }
+    }
 
     /* Smooth breathing DUST intensity (CC 34) */
     {
@@ -478,7 +493,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "5.0", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "5.1", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();

@@ -55,7 +55,9 @@ static void reset_dsp(uint8_t widx) {
     tc.delay_mode = w->def_delay; tc.auto_sub = 0;
     tc.dust = tc.dust_tgt = 48; tc.dust_q8 = 48u << 8;
     tc.loop_multi = 1; tc.int_bpm = 120; tc.master_q12 = 4096;
-    tc.swing = 50; tc.groove_lvl = 78; tc.master_tone = 1;
+    tc.swing = 50; tc.groove_lvl = 78; tc.groove_fill = 1; tc.master_tone = 1;
+    tc.stem_mute = 0; tc.scale_lock = 0;
+    tc_stem_g[0] = tc_stem_g[1] = tc_stem_g[2] = tc_stem_g[3] = 32767;
     tc.save_fade_q15 = 32767;
     lim_g = 32767; dc_l = dc_r = tilt_l = tilt_r = 0;
     color_sm_q8 = (int32_t)tc.color << 8;
@@ -76,6 +78,12 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
     tc_arp_tick();
     tc_looper_tick();
     tc_groove_tick();
+
+    for (uint32_t sk = 0; sk < 4u; sk++) {
+        int32_t tgt = (tc.stem_mute & (1u << sk)) ? 0 : 32767;
+        if (tc_stem_g[sk] < tgt) { int32_t nv = tc_stem_g[sk] + 2048; tc_stem_g[sk] = (int16_t)(nv > 32767 ? 32767 : nv); }
+        else if (tc_stem_g[sk] > tgt) { int32_t nv = tc_stem_g[sk] - 2048; tc_stem_g[sk] = (int16_t)(nv < 0 ? 0 : nv); }
+    }
 
     color_sm_q8 += (((int32_t)tc.color << 8) - color_sm_q8) >> 3;
     cloud_sm_q8 += (((int32_t)tc.cloud << 8) - cloud_sm_q8) >> 3;

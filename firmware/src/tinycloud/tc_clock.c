@@ -318,10 +318,8 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
         }
         tc_clk.cc_prev_undo = on;
         break;
-    case 42: /* Live Stem-Mute bitmask (bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP) */
+    case 42: /* Live Stem-Mute bitmask (bit0=BASE, bit1=DUBS, bit2=DRUMS, bit3=ARP, smooth 6 ms fade) */
         tc.stem_mute = val & 0x0Fu;
-        if (tc.stem_mute & 3u) tc_synth_all_off_src(1u << TC_SRC_LOOP);
-        if (tc.stem_mute & 8u) tc_synth_all_off_src(1u << TC_SRC_ARP);
         tc.ui_dirty_cc = 1;
         break;
     case 43: { /* Load Flash Song Project 1..4 (band edge-guarded) */

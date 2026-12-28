@@ -186,6 +186,8 @@ static void tc_settings_load(void)
         tc.loop_multi = p.loop_multi & 1u;
         tc.groove_pat = p.groove_pat <= TC_NGROOVES ? p.groove_pat : 0u;
         tc.groove_lvl = p.groove_lvl <= 127u ? p.groove_lvl : 78u;
+        tc.groove_fill = p.groove_fill <= 2u ? p.groove_fill : 1u;
+        tc.scale_lock = p.scale_lock & 1u;
         tc.swing      = (p.swing >= 50u && p.swing <= 68u) ? p.swing : 50u;
         tc.theme_dusk = p.theme_dusk & 1u;
         tc.master_tone = p.master_tone <= 2u ? p.master_tone : 1u;
@@ -218,6 +220,8 @@ static void tc_settings_load(void)
     tc.loop_multi = 1;
     tc.groove_pat = 0;
     tc.groove_lvl = 78;
+    tc.groove_fill = 1;
+    tc.scale_lock = 0;
     tc.groove_playing = 0;
     tc.swing = 50;
     tc.theme_dusk = 0;
@@ -253,6 +257,8 @@ static void tc_settings_save(void)
     p.loop_multi = tc.loop_multi & 1u;
     p.groove_pat = tc.groove_pat;
     p.groove_lvl = tc.groove_lvl;
+    p.groove_fill = tc.groove_fill;
+    p.scale_lock = tc.scale_lock & 1u;
     p.swing      = tc.swing;
     p.theme_dusk = tc.theme_dusk & 1u;
     p.master_tone = tc.master_tone <= 2u ? tc.master_tone : 1u;
@@ -443,7 +449,7 @@ static void tc_ui_input(void)
     /* Hold ARP (~400 ms) cycles 5 ARP patterns incl. EUCLID; short tap = toggle */
     {
         uint32_t m_arp = 1u << panel.btn[B_ARP];
-        if (cur_btns & m_arp) {
+        if (!tc_ui.glo_hold && (cur_btns & m_arp)) {
             if (!tc_ui.arp_t0) { tc_ui.arp_t0 = fm1_ms | 1u; tc_ui.arp_hold_done = 0; tc_ui.arp_used_enc = 0; }
             if (!tc_ui.arp_hold_done && fm1_ms - tc_ui.arp_t0 >= 400u) {
                 tc_ui.arp_hold_done = 1;
@@ -451,7 +457,7 @@ static void tc_ui_input(void)
                 char ab[18]; str_cpy(ab, "ARP ", sizeof ab); tc_cat_str(ab, sizeof ab, TC_ARP_NAMES[tc.arp_mode]);
                 tc_toast(ab);
             }
-        } else {
+        } else if (!tc_ui.glo_hold) {
             if ((rel & m_arp) && !tc_ui.arp_hold_done && !tc_ui.arp_used_enc) {
                 tc_ev_push(TC_EV_ARP_TOGGLE, 0, 0);
                 tc_ui.dirty = 1;
@@ -540,6 +546,13 @@ static void tc_ui_input(void)
                     tc.shimmer ^= 1u;
                 }
                 tc_ui.dirty = 1;
+                break;
+            case B_ARP:
+                if (tc_ui.glo_hold) {
+                    tc.scale_lock ^= 1u;
+                    tc_toast(tc.scale_lock ? "SCALE: WHITE" : "SCALE: OFF");
+                    tc_ui.dirty = 1;
+                }
                 break;
             case B_LFO:
                 if (!tc_ui.glo_hold && tc.view == TC_VIEW_GROOVE) {
@@ -656,6 +669,12 @@ static void tc_ui_input(void)
                 while (dm < 0) dm += (int32_t)TC_DLY_COUNT;
                 while (dm >= (int32_t)TC_DLY_COUNT) dm -= (int32_t)TC_DLY_COUNT;
                 tc.delay_mode = (uint8_t)dm;
+                tc_ui.dirty = 1;
+            } else if (tc.view == TC_VIEW_GROOVE) {
+                int32_t gf = (int32_t)tc.groove_fill + e_alg;
+                while (gf < 0) gf += 3;
+                while (gf >= 3) gf -= 3;
+                tc.groove_fill = (uint8_t)gf;
                 tc_ui.dirty = 1;
             } else if (cur_btns & (1u << panel.btn[B_ARP])) {
                 tc.arp_mode = (uint8_t)(((int32_t)tc.arp_mode + e_alg + (int32_t)TC_ARP_COUNT * 4) % (int32_t)TC_ARP_COUNT);
@@ -888,6 +907,12 @@ static void tc_ui_leds(void)
             for (_r = 1; _r < 5u; _r++) {
                 if (FM1_KEYMAP[_r][_c] == (int8_t)id) {
                     if ((active_mask >> k) & 1u) fm1_led[_c] |= (uint8_t)(1u << _r);
+                    else if (tc.scale_lock == 1u) {
+                        uint32_t mpc = (53u + k) % 12u;
+                        int is_wh = (mpc == 0u || mpc == 2u || mpc == 4u || mpc == 5u || mpc == 7u || mpc == 9u || mpc == 11u);
+                        if (mpc == 0u) fm1_led_dim2[_c] |= (uint8_t)(1u << _r);
+                        else if (is_wh) fm1_led_dim[_c] |= (uint8_t)(1u << _r);
+                    }
                     else if (tc.led_guide && ((loop_mask >> k) & 1u)) fm1_led_dim2[_c] |= (uint8_t)(1u << _r);
                     else if (tc.led_guide && is_tonic) fm1_led_dim[_c] |= (uint8_t)(1u << _r);
                     else if (tc.led_guide && in_sc) fm1_led_faint[_c] |= (uint8_t)(1u << _r);
@@ -1057,7 +1082,14 @@ static void tc_draw_groove_strip(int32_t strip_y, const tc_pal_t *pal)
     cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
     cv_frame(8, y0, 224, 120, pal->bdr);
     cv_text_on(18, y0 + 8, &AF_M, "GROOVE", pal->ink, pal->card);
-    cv_text_r(222, y0 + 10, &AF_S, tc.groove_playing && tc.groove_pat ? "PLAYING" : "GLO / HOME",
+    {
+        static const char *const FL[3] = {"FILL:OF", "FILL:4B", "FILL:8B"};
+        uint16_t fbg = tc.groove_fill ? pal->k2 : pal->bg;
+        uint16_t ffg = tc.groove_fill ? pal->cream : pal->stone;
+        cv_rrect(108, y0 + 7, 54, 15, 4, fbg, pal->card);
+        cv_text_c(135, y0 + 8, &AF_S, FL[tc.groove_fill % 3u], ffg, fbg);
+    }
+    cv_text_r(222, y0 + 10, &AF_S, tc.groove_playing && tc.groove_pat ? "PLAY" : "GLO/HM",
               tc.groove_playing && tc.groove_pat ? pal->emer : pal->stone, pal->card);
     cv_rect(18, y0 + 27, 204, 1, pal->bdr);
 
@@ -1139,11 +1171,11 @@ static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
     tc_cat_str(b, sizeof b, tc.led_guide ? "ON" : "OFF");
     cv_text_on(18, y0 + 82, &AF_S, b, tc.led_guide ? pal->emer : pal->stone, pal->card);
 
-    str_cpy(b, "DUST: ", sizeof b);
-    { char t[6]; fmt_int(t, (int32_t)((tc.dust_tgt * 100u + 63u) / 127u)); tc_cat_str(b, sizeof b, t); tc_cat_str(b, sizeof b, "%"); }
-    cv_text_r(222, y0 + 82, &AF_S, b, pal->ink, pal->card);
+    str_cpy(b, "SCL: ", sizeof b);
+    tc_cat_str(b, sizeof b, tc.scale_lock ? "WHT" : "OFF");
+    cv_text_r(222, y0 + 82, &AF_S, b, tc.scale_lock ? pal->k1 : pal->stone, pal->card);
 
-    cv_text_c(120, y0 + 102, &AF_S, "FX:THM  SEL:TONE  ENV:MUL", pal->stone, pal->card);
+    cv_text_c(120, y0 + 102, &AF_S, "FX:THM SEL:TON ENV:MUL ARP:SCL", pal->stone, pal->card);
 }
 
 static void tc_draw_scenes_strip(int32_t strip_y, const tc_pal_t *pal)

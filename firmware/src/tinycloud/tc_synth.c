@@ -116,6 +116,7 @@ typedef struct {
     uint8_t  note;
     uint8_t  owner_key;    /* 0..26 panel key, or 0xFF for MIDI/loop/arp */
     uint8_t  src;          /* TC_SRC_LIVE / LOOP / ARP / MIDI */
+    uint8_t  take_id;      /* loop take id (1=base, 2+=overdub) for smooth stem fades */
     uint8_t  vel;          /* 1..127 */
     uint8_t  stage;        /* 0=off, 1=attack, 2=sustain/decay, 3=release */
     uint8_t  v_idx;        /* 0..7 index into tc_ks_buf */
@@ -176,6 +177,7 @@ typedef struct {
     uint32_t sub_ph;
     uint32_t sub_inc;
     int32_t  sub_env;
+    int16_t  stem_g[4];
     const int16_t *sin_tbl;
     const int16_t (*wt_bank)[256];
     int16_t (*ks_buf)[512];
@@ -318,6 +320,7 @@ static void tc_trigger_voice_world(uint8_t note, uint8_t vel, uint8_t owner_key,
     v->note = (uint8_t)n;
     v->owner_key = owner_key;
     v->src = src;
+    v->take_id = (src == TC_SRC_LOOP) ? (tc_next_take_id ? tc_next_take_id : 1u) : 1u;
     v->vel = vel ? vel : 96u;
     v->stage = 1;
     v->v_idx = (uint8_t)(vi & (TC_NVOICE - 1u));
@@ -472,7 +475,16 @@ static void tc_synth_midi_note(uint8_t note, uint8_t vel)
 
 static void tc_synth_key_down(uint8_t key, uint8_t vel)
 {
-    int32_t root = 53 + (int32_t)key + (int32_t)tc.octave * 12;
+    int32_t root;
+    if (tc.scale_lock == 1u) {
+        static const uint8_t W_DEG[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+        const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
+        int32_t m = 53 + (int32_t)key;
+        int32_t oct_base = (m / 12) * 12;
+        root = oct_base + (int32_t)tc.key_root + (int32_t)sc[W_DEG[m % 12]] + (int32_t)tc.octave * 12;
+    } else {
+        root = 53 + (int32_t)key + (int32_t)tc.octave * 12;
+    }
     uint8_t chord_n[6];
     uint8_t n_notes = 0;
     uint32_t i, j, phys_any = 0;
@@ -943,6 +955,12 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 sig = ((sig_a * mix_a) + (sig_b * mix_b)) >> 15;
             }
             sig = (sig * (int32_t)v->v_trim_q8) >> 8;
+            if (v->src == TC_SRC_LOOP) {
+                int32_t sg = (v->take_id <= 1u) ? (int32_t)b->stem_g[0] : (int32_t)b->stem_g[1];
+                sig = (sig * sg) >> 15;
+            } else if (v->src == TC_SRC_ARP) {
+                sig = (sig * (int32_t)b->stem_g[3]) >> 15;
+            }
 
             int32_t pl = v->pan_l, pr = v->pan_r;
             if (topo == TOPO_TINE_EP && trem_depth > 0) {
@@ -1065,6 +1083,8 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     blk.sub_ph = tc_sub.ph;
     blk.sub_inc = tc_sub.inc;
     blk.sub_env = tc_sub.env;
+    blk.stem_g[0] = tc_stem_g[0]; blk.stem_g[1] = tc_stem_g[1];
+    blk.stem_g[2] = tc_stem_g[2]; blk.stem_g[3] = tc_stem_g[3];
     blk.sin_tbl = TC_SIN;
     blk.wt_bank = cr_res_ok ? TC_WT : 0;
     blk.ks_buf = tc_ks_buf;

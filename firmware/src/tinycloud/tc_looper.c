@@ -314,9 +314,8 @@ static void tc_looper_tick(void)
                 const tc_lev_t *e = &s->ev[i];
                 if (e->tick == pt) {
                     if (e->type == TC_LEV_ON) {
-                        if (e->take_id <= 1u && (tc.stem_mute & 1u)) continue;
-                        if (e->take_id > 1u && (tc.stem_mute & 2u)) continue;
                         uint8_t pw = tc.loop_multi ? e->world : tc.world;
+                        tc_next_take_id = e->take_id ? e->take_id : 1u;
                         tc_synth_note_on_world(e->note, e->vel, TC_SRC_LOOP, pw,
                                                s->snap_color, s->snap_alive, s->snap_layer,
                                                s->snap_mallet, s->snap_trem);

@@ -42,6 +42,7 @@ typedef struct {
     uint8_t freeze, reverse, shimmer;
     uint8_t delay_mode, auto_sub;
     uint8_t groove_pat, groove_lvl, swing, int_bpm;
+    uint8_t groove_fill, scale_lock;
     uint8_t arp_on, arp_mode;
     uint8_t loop_multi, scene_idx;
     uint16_t count_a, count_b;
@@ -124,6 +125,7 @@ static int tc_song_save(uint8_t slot)
     m.freeze = tc.freeze; m.reverse = tc.reverse; m.shimmer = tc.shimmer;
     m.delay_mode = tc.delay_mode; m.auto_sub = tc.auto_sub;
     m.groove_pat = tc.groove_pat; m.groove_lvl = tc.groove_lvl;
+    m.groove_fill = tc.groove_fill; m.scale_lock = tc.scale_lock;
     m.swing = tc.swing; m.int_bpm = tc.int_bpm;
     m.arp_on = tc.arp_on; m.arp_mode = tc.arp_mode;
     m.loop_multi = tc.loop_multi; m.scene_idx = tc.scene_idx;
@@ -281,6 +283,8 @@ static int tc_song_load(uint8_t slot)
     tc.auto_sub   = m.auto_sub & 1u;
     tc.groove_pat = m.groove_pat <= TC_NGROOVES ? m.groove_pat : 0u;
     tc.groove_lvl = m.groove_lvl <= 127u ? m.groove_lvl : 78u;
+    tc.groove_fill = m.groove_fill <= 2u ? m.groove_fill : 1u;
+    tc.scale_lock = m.scale_lock & 1u;
     tc.groove_playing = 0;
     tc.swing      = (m.swing >= 50u && m.swing <= 68u) ? m.swing : 50u;
     tc.arp_on     = m.arp_on & 1u;
