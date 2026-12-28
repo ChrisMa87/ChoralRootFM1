@@ -154,23 +154,35 @@ static void tc_looper_rec_tap(void)
 static void tc_looper_play_tap(void)
 {
     tc_loop_slot_t *s = &tc_lp.slot[tc_lp.active_slot];
-    if (s->state == TC_LP_EMPTY || s->state == TC_LP_ARM_REC)
+    if (s->state == TC_LP_EMPTY) {
+        if (tc.groove_pat > 0u) {
+            tc.groove_playing ^= 1u;
+            if (tc.groove_playing) tc_groove_reset_bar();
+            tc.ui_dirty_cc = 1;
+        }
+        return;
+    }
+    if (s->state == TC_LP_ARM_REC)
         return;
     if (s->state == TC_LP_STOPPED) {
         s->pos_tick = 0;
         s->cur_bar = 1;
         s->state = TC_LP_PLAY;
+        if (tc.groove_pat > 0u) { tc.groove_playing = 1; tc_groove_reset_bar(); }
     } else if (s->state == TC_LP_REC) {
         uint16_t bars = tc_loop_snap_bars(s->rec_elapsed);
         s->bars = (uint8_t)bars;
         s->len_ticks = (uint16_t)(bars * 384u);
         s->pos_tick = 0;
         s->state = TC_LP_PLAY;
+        if (tc.groove_pat > 0u) { tc.groove_playing = 1; tc_groove_reset_bar(); }
     } else {
         tc_synth_all_off_src(1u << TC_SRC_LOOP);
         tc_lp.loop_at_q15 = 0;
         s->state = TC_LP_STOPPED;
+        tc.groove_playing = 0;
     }
+    tc.ui_dirty_cc = 1;
 }
 
 static void tc_looper_tick(void)

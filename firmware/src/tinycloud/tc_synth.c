@@ -655,21 +655,7 @@ static void tc_synth_drain_events(void)
             break;
         case TC_EV_LOOP_REC_TAP:     tc_looper_rec_tap(); break;
         case TC_EV_LOOP_CLEAR:       tc_looper_clear(); break;
-        case TC_EV_LOOP_PLAY_TAP: {
-            tc_loop_slot_t *ls_ = &tc_lp.slot[tc_lp.active_slot];
-            if (ls_->state == TC_LP_EMPTY && tc.groove_pat > 0u) {
-                tc.groove_playing ^= 1u;
-                if (tc.groove_playing) tc_groove_reset_bar();
-            } else {
-                tc_looper_play_tap();
-                if (tc.groove_pat > 0u) {
-                    tc.groove_playing = (uint8_t)(ls_->state == TC_LP_PLAY || ls_->state == TC_LP_OVERDUB);
-                    if (tc.groove_playing) tc_groove_reset_bar();
-                }
-            }
-            tc.ui_dirty_cc = 1;
-            break;
-        }
+        case TC_EV_LOOP_PLAY_TAP:    tc_looper_play_tap(); break;
         case TC_EV_GROOVE_PLAY_TOGGLE:
             tc.groove_playing ^= 1u;
             if (tc.groove_playing) tc_groove_reset_bar();
