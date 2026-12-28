@@ -34,6 +34,7 @@ static void str_cpy(char *d, const char *s, uint32_t n) {
 #include "tinycloud/tc_synth.c"
 #include "tinycloud/tc_looper.c"
 #include "tinycloud/tc_arp.c"
+#include "tinycloud/tc_groove.c"
 #include "tinycloud/tc_cloud.c"
 
 static int32_t lim_g = 32767;
@@ -50,11 +51,13 @@ static void reset_dsp(uint8_t widx) {
     tc.freeze = w->def_frz;  tc.reverse = w->def_rev; tc.shimmer = w->def_shm;
     tc.dust = tc.dust_tgt = 48; tc.dust_q8 = 48u << 8;
     tc.loop_multi = 1; tc.int_bpm = 120; tc.master_q12 = 4096;
+    tc.swing = 50; tc.groove_lvl = 78;
     tc.save_fade_q15 = 32767;
     lim_g = 32767; dc_l = 0; dc_r = 0;
     tc_synth_init();
     tc_looper_init();
     tc_arp_init();
+    tc_groove_init();
     tc_cloud_init();
     tc_clock_init();
     memset(tc_dry_prev, 0, sizeof tc_dry_prev);
@@ -66,6 +69,7 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
     tc_clock_step_block(TC_CTL);
     tc_arp_tick();
     tc_looper_tick();
+    tc_groove_tick();
 
     const tc_world_t *w = &TC_WORLDS[tc.world % TC_NWORLDS];
     tc_c1_job.world = tc.world; tc_c1_job.color = tc.color; tc_c1_job.alive = tc.alive;
@@ -77,6 +81,7 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
     tc_c1_job.beat_samples = tc_clk.beat_samples;
 
     tc_synth_render(tc_dry_cur[0], tc_dry_cur[1], tc_clk.phase_q16);
+    tc_groove_render(tc_grv_buf[0], tc_grv_buf[1]);
     tc_cloud_job(0);
 
     int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.build_q15 < 256) ? 0 : 32767;
@@ -89,6 +94,8 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
         tc_dry_prev[1][i] = tc_dry_cur[1][i];
         ml = (ml * pump_g) >> 15;
         mr = (mr * pump_g) >> 15;
+        ml += (int32_t)tc_grv_buf[0][i];
+        mr += (int32_t)tc_grv_buf[1][i];
         dc_l += ((ml << 8) - dc_l) >> 9;
         dc_r += ((mr << 8) - dc_r) >> 9;
         ml -= dc_l >> 8;
@@ -254,6 +261,27 @@ int main(void) {
     double mdc = msum / (1000.0 * TC_CTL);
     printf("Multi-Timbral (01 loop + 16 live): peak=%d, dc=%+.1f\n", mpk, mdc);
     if (mpk >= 32700 || fabs(mdc) >= 64.0) { printf("  FAIL multi-timbral!\n"); fail = 1; }
+
+    /* Test 6: Pocket Groove (02 UK GARAGE + 03 HOUSE 4x4) + Synth + Pump + Limiter */
+    for (int gp = 2; gp <= 3; gp++) {
+        reset_dsp(10); /* 11 TAPE SWARM with pump */
+        tc.groove_pat = (uint8_t)gp; tc.groove_lvl = 100; tc.swing = 58;
+        tc.groove_playing = 1;
+        tc_synth_note_on_src(60, 92, TC_SRC_LIVE);
+        tc_synth_note_on_src(67, 88, TC_SRC_LIVE);
+        int32_t gpk = 0; double gsum = 0;
+        uint32_t nblk = (TC_FS * 2u) / TC_CTL;
+        for (uint32_t b = 0; b < nblk; b++) {
+            step_block(bl, br);
+            for (uint32_t i = 0; i < TC_CTL; i++) {
+                if (abs(bl[i]) > gpk) gpk = abs(bl[i]);
+                gsum += bl[i];
+            }
+        }
+        double gdc = gsum / (double)(nblk * TC_CTL);
+        printf("Groove %02d %-12s + Synth + Pump: peak=%d, dc=%+.1f\n", gp, TC_GRV_NAMES[gp - 1], gpk, gdc);
+        if (gpk >= 32700 || fabs(gdc) >= 64.0) { printf("  FAIL groove test!\n"); fail = 1; }
+    }
 
     printf("=== RESULT: %s ===\n", fail ? "FAIL" : "ALL PASS");
     return fail;

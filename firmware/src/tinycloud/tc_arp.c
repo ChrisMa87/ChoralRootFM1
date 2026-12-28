@@ -91,8 +91,14 @@ static void tc_arp_tick(void)
                 tc_arp.last_note = 0;
             }
         }
+        uint8_t step_div = div;
+        if (div == 24u && tc.swing > 50u) {
+            uint32_t sw = tc.swing > 68u ? 68u : tc.swing;
+            uint8_t sw_a = (uint8_t)((48u * sw) / 100u);
+            step_div = (tc_arp.step & 1u) ? (uint8_t)(48u - sw_a) : sw_a;
+        }
         tc_arp.tick_acc++;
-        if (tc_arp.tick_acc < div) continue;
+        if (tc_arp.tick_acc < step_div) continue;
         tc_arp.tick_acc = 0;
 
         uint32_t r = tc_arp_rng();

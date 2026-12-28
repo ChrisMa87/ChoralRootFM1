@@ -169,6 +169,9 @@ static void tc_settings_load(void)
         tc.scene_idx  = p.scene_idx < 4u ? p.scene_idx : 0u;
         tc.led_guide  = p.led_guide & 1u;
         tc.loop_multi = p.loop_multi & 1u;
+        tc.groove_pat = p.groove_pat <= TC_NGROOVES ? p.groove_pat : 0u;
+        tc.groove_lvl = p.groove_lvl <= 127u ? p.groove_lvl : 78u;
+        tc.swing      = (p.swing >= 50u && p.swing <= 68u) ? p.swing : 50u;
         tc.dust = tc.dust_tgt = p.dust <= 127u ? p.dust : 48u;
         tc.dust_q8 = (uint16_t)tc.dust << 8;
         for (i = 0; i < 4u; i++) {
@@ -194,6 +197,10 @@ static void tc_settings_load(void)
     tc.scene_idx = 0;
     tc.led_guide = 1;
     tc.loop_multi = 1;
+    tc.groove_pat = 0;
+    tc.groove_lvl = 78;
+    tc.groove_playing = 0;
+    tc.swing = 50;
     tc.dust = tc.dust_tgt = 48;
     tc.dust_q8 = (uint16_t)(48u << 8);
     tc_apply_world_defaults(0);
@@ -221,6 +228,9 @@ static void tc_settings_save(void)
     p.scene_idx = tc.scene_idx;
     p.led_guide = tc.led_guide & 1u;
     p.loop_multi = tc.loop_multi & 1u;
+    p.groove_pat = tc.groove_pat;
+    p.groove_lvl = tc.groove_lvl;
+    p.swing      = tc.swing;
     p.dust = tc.dust_tgt;
     for (i = 0; i < 4u; i++) p.scenes[i] = tc_scenes[i];
     /* Click-free fade out around flash erase/program */
@@ -260,13 +270,20 @@ static void tc_ui_input(void)
         tc_mutate();
     }
 
-    /* Hold GLO (~400 ms) reveals SYSTEM card */
-    if (cur_btns & (1u << panel.btn[B_GLO])) {
-        if (!tc_ui.glo_t0) tc_ui.glo_t0 = fm1_ms | 1u;
-        if (fm1_ms - tc_ui.glo_t0 >= 400u) tc_ui.glo_hold = 1;
-    } else {
-        tc_ui.glo_t0 = 0;
-        tc_ui.glo_hold = 0;
+    /* Short GLO tap (< 350 ms) toggles GROOVE view; Hold GLO (>= 400 ms) reveals SYSTEM card */
+    {
+        uint32_t m_glo = 1u << panel.btn[B_GLO];
+        if (cur_btns & m_glo) {
+            if (!tc_ui.glo_t0) tc_ui.glo_t0 = fm1_ms | 1u;
+            if (fm1_ms - tc_ui.glo_t0 >= 400u) tc_ui.glo_hold = 1;
+        } else {
+            if ((rel & m_glo) && !tc_ui.glo_hold && tc_ui.glo_t0 && (fm1_ms - tc_ui.glo_t0 < 350u)) {
+                tc.view = (tc.view == TC_VIEW_GROOVE) ? TC_VIEW_JAM : TC_VIEW_GROOVE;
+                tc_ui.dirty = 1;
+            }
+            tc_ui.glo_t0 = 0;
+            tc_ui.glo_hold = 0;
+        }
     }
 
     /* Hold EDIT (~400 ms) = controlled musical MUTATE; short tap = SCULPT overlay */
@@ -537,6 +554,38 @@ static void tc_ui_input(void)
             if (e_k2) tc_scene_trigger(1);
             if (e_k3) tc_scene_trigger(2);
             if (e_k4) tc_scene_trigger(3);
+        } else if (tc.view == TC_VIEW_GROOVE) {
+            if (e_k1) {
+                int32_t gp = (int32_t)tc.groove_pat + e_k1;
+                if (gp < 0) gp = 0;
+                if (gp > (int32_t)TC_NGROOVES) gp = (int32_t)TC_NGROOVES;
+                if (tc.groove_pat == 0u && gp > 0 && !tc_clk.ext_locked) {
+                    tc.groove_playing = 1;
+                    tc_groove_reset_bar();
+                } else if (gp == 0) {
+                    tc.groove_playing = 0;
+                }
+                tc.groove_pat = (uint8_t)gp;
+                tc.last_knob = 0; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1;
+            }
+            if (e_k2) {
+                int32_t nb = (int32_t)tc.int_bpm + e_k2;
+                if (nb < 60) nb = 60;
+                if (nb > 145) nb = 145;
+                tc_clock_set_int_bpm((uint32_t)nb);
+                tc.last_knob = 1; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1;
+            }
+            if (e_k3) {
+                int32_t sw = (int32_t)tc.swing + e_k3;
+                if (sw < 50) sw = 50;
+                if (sw > 68) sw = 68;
+                tc.swing = (uint8_t)sw;
+                tc.last_knob = 2; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1;
+            }
+            if (e_k4) {
+                tc.groove_lvl = (uint8_t)tc_clamp_u7((int32_t)tc.groove_lvl + e_k4 * 4);
+                tc.last_knob = 3; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1;
+            }
         } else if (tc.view == TC_VIEW_EDIT) {
             if (e_k1) { tc.layer  = (uint8_t)tc_clamp_u7((int32_t)tc.layer  + e_k1 * 4); tc.last_knob = 0; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1; }
             if (e_k2) { tc.mallet = (uint8_t)tc_clamp_u7((int32_t)tc.mallet + e_k2 * 4); tc.last_knob = 1; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1; }
@@ -650,7 +699,16 @@ static void tc_ui_leds(void)
                 }
     }
     TC_BTN_LED(B_HOME,  (fm1_in.buttons & (1u << panel.btn[B_HOME])) != 0, 1);
-    TC_BTN_LED(B_GLO,   tc_ui.glo_hold, 1);
+    {
+        uint32_t _id = panel.btn[B_GLO], _c, _r;
+        for (_c = 0; _c < FM1_NCOL; _c++)
+            for (_r = 1; _r < 5u; _r++)
+                if (FM1_KEYMAP[_r][_c] == (int8_t)_id) {
+                    if (tc_ui.glo_hold || tc.view == TC_VIEW_GROOVE) fm1_led[_c] |= (uint8_t)(1u << _r);
+                    else if (tc.groove_playing && tc.groove_pat > 0u) fm1_led_dim2[_c] |= (uint8_t)(1u << _r);
+                    else fm1_led_dim[_c] |= (uint8_t)(1u << _r);
+                }
+    }
     TC_BTN_LED(B_SAVE,  tc.view == TC_VIEW_SCENES || tc_ui.save_done, 1);
 
     /* 27-LED Live Scale & Loop Guide: 0=off, 1=scale (faint/dim), 2=loop (dim2), 3=pressed/hold (lit) */
@@ -825,6 +883,40 @@ static void tc_draw_edit_strip(int32_t strip_y)
     }
 }
 
+static void tc_draw_groove_strip(int32_t strip_y)
+{
+    int32_t y0 = 32 - strip_y;
+    char b[28];
+
+    cv_rrect(8, y0, 224, 120, 10, TC_COL_CARD, TC_COL_BG);
+    cv_frame(8, y0, 224, 120, TC_COL_BDR);
+    cv_text_on(18, y0 + 8, &AF_M, "GROOVE", TC_COL_INK, TC_COL_CARD);
+    cv_text_r(222, y0 + 10, &AF_S, tc.groove_playing && tc.groove_pat ? "PLAYING" : "GLO / HOME",
+              tc.groove_playing && tc.groove_pat ? TC_COL_EMER : TC_COL_STONE, TC_COL_CARD);
+    cv_rect(18, y0 + 27, 204, 1, TC_COL_BDR);
+
+    if (tc.groove_pat == 0u) {
+        cv_text_c(120, y0 + 48, &AF_M, "BEAT OFF", TC_COL_STONE, TC_COL_CARD);
+        cv_text_c(120, y0 + 74, &AF_S, "TURN K1 FOR 01..08", TC_COL_STONE, TC_COL_CARD);
+    } else {
+        b[0] = (char)('0' + (tc.groove_pat / 10u));
+        b[1] = (char)('0' + (tc.groove_pat % 10u));
+        b[2] = ' '; b[3] = 0;
+        tc_cat_str(b, sizeof b, TC_GRV_NAMES[tc.groove_pat - 1u]);
+        cv_text_c(120, y0 + 42, &AF_M, b, TC_COL_INK, TC_COL_CARD);
+        /* 16-step tactile dot indicator */
+        uint32_t st;
+        const tc_grv_pat_t *gp = &TC_GROOVES[tc.groove_pat - 1u];
+        for (st = 0; st < 16u; st++) {
+            int32_t dx = 18 + (int32_t)st * 13;
+            int act = (tc.groove_playing && ((tc_grv.step + 15u) & 15u) == st);
+            uint16_t col = act ? TC_COL_VERM : (gp->kick[st] ? TC_COL_K1 : (gp->snare[st] ? TC_COL_K2 : TC_COL_BDR));
+            cv_rrect(dx, y0 + 74, 9, 10, 2, col, TC_COL_CARD);
+        }
+    }
+    cv_text_c(120, y0 + 98, &AF_S, "K1 BEAT / K2 BPM / K3 SWING / K4 LVL", TC_COL_STONE, TC_COL_CARD);
+}
+
 static void tc_draw_system_strip(int32_t strip_y)
 {
     static const char *const ATC[3] = {"SOFT", "MED", "DEEP"};
@@ -974,7 +1066,9 @@ static void tc_ui_draw(void)
     fmt_int(b, (int32_t)tc_clk.bpm_display);
     tc_cat_str(b, sizeof b, tc_clk.ext_locked ? " EXT" : " INT");
     cv_text_c(193, 7, &AF_S, b, sp_fg, sp_bg);
-    cv_rrect(228, 10, 6, 6, 3, tc_clk.beat_led_cnt > 80u ? TC_COL_EMER : TC_COL_BDR, TC_COL_BG);
+    cv_rrect(228, 10, 6, 6, 3,
+             (tc.groove_playing && tc_grv.pulse_cnt > 4u) ? TC_COL_K2 : (tc_clk.beat_led_cnt > 80u ? TC_COL_EMER : TC_COL_BDR),
+             TC_COL_BG);
     cv_rect(8, 26, 224, 1, TC_COL_BDR);
     cv_blit(0, 0);
 
@@ -982,10 +1076,11 @@ static void tc_ui_draw(void)
     int32_t sy;
     for (sy = 28; sy <= 92; sy += 64) {
         cv_begin(240, 64, TC_COL_BG);
-        if (tc_ui.glo_hold)               tc_draw_system_strip(sy);
-        else if (tc.view == TC_VIEW_EDIT) tc_draw_edit_strip(sy);
+        if (tc_ui.glo_hold)                 tc_draw_system_strip(sy);
+        else if (tc.view == TC_VIEW_EDIT)   tc_draw_edit_strip(sy);
         else if (tc.view == TC_VIEW_SCENES) tc_draw_scenes_strip(sy);
-        else                              tc_draw_aura_strip(sy, w);
+        else if (tc.view == TC_VIEW_GROOVE) tc_draw_groove_strip(sy);
+        else                                tc_draw_aura_strip(sy, w);
         cv_blit(0, (uint32_t)sy);
     }
 
@@ -1012,15 +1107,17 @@ static void tc_ui_draw(void)
     /* Strip 4: Tactile 4-Card Ceramic Bottom Dock (y=176..239, 64 px) */
     {
         int is_ed = (tc.view == TC_VIEW_EDIT);
+        int is_gr = (tc.view == TC_VIEW_GROOVE);
         static const char *const KL_JAM[4]  = {"COLOR", "ALIVE", "CLOUD", "PUMP"};
         static const char *const KL_ED[4]   = {"LAYER", "CHAR", "HALL", "MOTION"};
-        const char *const *KL = is_ed ? KL_ED : KL_JAM;
+        static const char *const KL_GR[4]   = {"BEAT", "BPM", "SWING", "LEVEL"};
+        const char *const *KL = is_gr ? KL_GR : (is_ed ? KL_ED : KL_JAM);
         uint16_t KC[4] = {TC_COL_K1, TC_COL_K2, TC_COL_K3, TC_COL_K4};
         uint8_t  KV[4] = {
-            is_ed ? tc.layer  : tc.color,
-            is_ed ? tc.mallet : tc.alive,
-            is_ed ? tc.hall   : tc.cloud,
-            is_ed ? tc.trem   : tc.pump
+            is_gr ? (uint8_t)((tc.groove_pat * 127u) / TC_NGROOVES) : (is_ed ? tc.layer  : tc.color),
+            is_gr ? (uint8_t)(((tc.int_bpm - 60u) * 127u) / 85u)     : (is_ed ? tc.mallet : tc.alive),
+            is_gr ? (uint8_t)(((tc.swing - 50u) * 127u) / 18u)       : (is_ed ? tc.hall   : tc.cloud),
+            is_gr ? tc.groove_lvl                                    : (is_ed ? tc.trem   : tc.pump)
         };
         uint32_t k, seg;
         int32_t hi_on = (fm1_ms - tc.last_knob_ms < 600u);
@@ -1032,14 +1129,20 @@ static void tc_ui_draw(void)
             cv_rrect(x, 4, wcard, 56, 7, TC_COL_CARD, TC_COL_BG);
             if (hi_on && tc.last_knob == k)
                 cv_frame(x, 4, wcard, 56, KC[k]);
-            /* Encoder dot + label */
             cv_rrect(x + 6, 10, 6, 6, 3, KC[k], TC_COL_CARD);
             cv_text_on(x + 15, 7, &AF_S, KL[k], TC_COL_STONE, TC_COL_CARD);
-            /* Value */
             char vb[8];
-            fmt_int(vb, (int32_t)((KV[k] * 100u + 63u) / 127u));
+            if (is_gr && k == 0u) {
+                if (tc.groove_pat == 0u) str_cpy(vb, "OFF", sizeof vb);
+                else fmt_int(vb, tc.groove_pat);
+            } else if (is_gr && k == 1u) {
+                fmt_int(vb, tc.int_bpm);
+            } else if (is_gr && k == 2u) {
+                fmt_int(vb, tc.swing);
+            } else {
+                fmt_int(vb, (int32_t)((KV[k] * 100u + 63u) / 127u));
+            }
             cv_text_c(x + wcard / 2, 23, &AF_M, vb, TC_COL_INK, TC_COL_CARD);
-            /* Clean 8-segment meter (distinct ceramic tactile style) */
             uint32_t lit = (KV[k] * 8u + 63u) / 127u;
             for (seg = 0; seg < 8u; seg++) {
                 uint16_t sc = seg < lit ? KC[k] : TC_COL_BDR;

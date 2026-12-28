@@ -281,6 +281,22 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
         }
         tc_clk.cc_prev_mutate = on;
         break;
+    case 36: { /* Groove Pattern: 0=OFF, 1..8 */
+        uint8_t p = (uint8_t)(((uint32_t)val * 9u) >> 7);
+        if (p > 8u) p = 8u;
+        tc.groove_pat = p;
+        tc.groove_playing = (p > 0u);
+        tc.ui_dirty_cc = 1;
+        break;
+    }
+    case 37: /* Groove Level (0..127) */
+        tc.groove_lvl = val;
+        tc.ui_dirty_cc = 1;
+        break;
+    case 38: /* MPC-Style Swing (50..68%) */
+        tc.swing = (uint8_t)(50u + (((uint32_t)val * 18u) / 127u));
+        tc.ui_dirty_cc = 1;
+        break;
     case 64:
         tc_clk.sustain = on;
         break;

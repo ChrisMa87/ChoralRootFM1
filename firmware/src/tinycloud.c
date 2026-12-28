@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 4.0"
+#define FELUCCA_VERSION "TinyOS 4.1"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,13 +77,14 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 4.0 ----- */
+/* ----------------------------------------------------- TinyOS 4.1 ----- */
 #include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
 #include "tinycloud/tc_synth.c"
 #include "tinycloud/tc_looper.c"
 #include "tinycloud/tc_arp.c"
+#include "tinycloud/tc_groove.c"
 #include "tinycloud/tc_cloud.c"
 
 /* --------------------------------------------------- Audio DMA & ISR --- */
@@ -162,9 +163,10 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     }
     tc.build_q15 = (int16_t)(tc_build_seq_q15 > tc.build_cc_q15 ? tc_build_seq_q15 : tc.build_cc_q15);
 
-    /* 96-PPQN Arp & Looper (isolated voices!) */
+    /* 96-PPQN Arp, Looper & Pocket Groove Companion */
     tc_arp_tick();
     tc_looper_tick();
+    tc_groove_tick();
 
     /* Smooth breathing DUST intensity (CC 34) */
     {
@@ -199,6 +201,7 @@ static void tc_audio_block(int32_t *out, uint32_t n)
         c1_posted = cr_c1_run(tc_cloud_job, 0);
 #endif
     tc_synth_render(tc_dry_cur[0], tc_dry_cur[1], tc_clk.phase_q16);
+    tc_groove_render(tc_grv_buf[0], tc_grv_buf[1]);
     if (c1_posted) (void)cr_c1_wait();
     else           tc_cloud_job(0);
 
@@ -228,6 +231,10 @@ static void tc_audio_block(int32_t *out, uint32_t n)
 
         ml = (ml * pump_g) >> 15;
         mr = (mr * pump_g) >> 15;
+
+        /* Mix Pocket Groove Companion after PUMP so drums punch through! */
+        ml += (int32_t)tc_grv_buf[0][i];
+        mr += (int32_t)tc_grv_buf[1][i];
 
         /* Transparent ~14 Hz Q8 master DC blocker (zero truncation stick, kills KS DC) */
         tc_dc_l += ((ml << 8) - tc_dc_l) >> 9;
@@ -434,7 +441,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "4.0", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "4.1", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();
@@ -482,6 +489,7 @@ static void fm1_main(void)
     tc_synth_init();
     tc_looper_init();
     tc_arp_init();
+    tc_groove_init();
     tc_cloud_init();
     tc_settings_load();
     tc_clock_init();

@@ -17,7 +17,7 @@
 #define TC_FDN_N        3072u
 
 enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3, TC_PLAY_COUNT = 4 };
-enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2 };
+enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2, TC_VIEW_GROOVE = 3 };
 enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
 /* 5 Fixed-Point DSP Topologies */
@@ -306,6 +306,10 @@ typedef struct {
     volatile uint8_t build_bars;   /* 2 or 4 */
     volatile uint8_t loop_bars;    /* 0=AUTO, 2, 4, 8 */
     volatile uint8_t loop_multi;   /* 1=MULTI (per-event timbre), 0=FOLLOW */
+    volatile uint8_t groove_pat;   /* 0=OFF, 1..8 Pocket Groove Companion */
+    volatile uint8_t groove_lvl;   /* 0..127 drum mix level */
+    volatile uint8_t groove_playing; /* 0/1 active groove transport */
+    volatile uint8_t swing;        /* 50..68% MPC-style swing (Groove + Arp) */
     volatile uint8_t arp_on;       /* 0/1 */
     volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT, 4=EUCLID */
     volatile uint8_t hold_on;      /* 0/1 Smart Chord-Hold (OCT- + OCT+) */
@@ -343,7 +347,7 @@ static tc_state_t tc;
 enum {
     TC_EV_NONE = 0, TC_EV_KEY_ON, TC_EV_KEY_OFF, TC_EV_PANIC, TC_EV_WORLD_RESET,
     TC_EV_LOOP_REC_TAP, TC_EV_LOOP_CLEAR, TC_EV_LOOP_PLAY_TAP, TC_EV_ARP_TOGGLE,
-    TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE
+    TC_EV_HOLD_TOGGLE, TC_EV_HOLD_OFF, TC_EV_LOOP_SLOT_TOGGLE, TC_EV_GROOVE_PLAY_TOGGLE
 };
 #define TC_EV_Q 64u
 typedef struct {
@@ -430,7 +434,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433430u /* "TC40" */
+#define TC_PERSIST_MAGIC 0x54433431u /* "TC41" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -445,6 +449,7 @@ typedef struct {
     uint8_t layer, mallet, hall, trem;
     uint8_t at_curve, build_bars, loop_bars, scene_idx;
     uint8_t led_guide, dust, loop_multi;
+    uint8_t groove_pat, groove_lvl, swing;
     tc_scene_t scenes[4];
 } tc_persist_t;
 
@@ -467,5 +472,6 @@ static void tc_synth_hold_toggle(void);
 static void tc_synth_hold_off(void);
 static void tc_arp_set_chord(const uint8_t *notes, uint8_t vel, uint8_t n);
 static void tc_arp_clear(void);
+static void tc_groove_reset_bar(void);
 static void tc_apply_world_defaults(uint8_t w);
 static void tc_scene_trigger(uint8_t idx);
