@@ -1023,8 +1023,10 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
             v->m_f[1] = VF2[idx] + (((VF2[idx + 1u] - VF2[idx]) * fr) >> 10);
             int32_t q1 = 6800 + ((127 - (int32_t)v->v_mallet) * 32);
             int32_t q2 = 7400 + ((127 - (int32_t)v->v_mallet) * 36);
-            if (q1 < 5800) q1 = 5800; if (q1 > 12000) q1 = 12000;
-            if (q2 < 6200) q2 = 6200; if (q2 > 13000) q2 = 13000;
+            if (q1 < 5800) q1 = 5800;
+            if (q1 > 12000) q1 = 12000;
+            if (q2 < 6200) q2 = 6200;
+            if (q2 > 13000) q2 = 13000;
             v->m_f[2] = q1;
             v->m_f[3] = q2;
         }
