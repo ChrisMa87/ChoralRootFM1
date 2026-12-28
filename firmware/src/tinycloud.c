@@ -95,16 +95,10 @@ uint8_t cr_safe;
 /* ----------------------------------------------- Real synth engines --- */
 #include "felucca_tables.h"
 #include "core.h"
-/* Minimal shims for the real synthesis engines (no legacy UI/app) */
-static uint32_t tc_eng_rng_st = 0x9E3779B9u;
-static uint32_t rng(void) {
-    uint32_t s = tc_eng_rng_st;
-    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
-    tc_eng_rng_st = s;
-    return s;
-}
-/* P5 runs strictly 1-core (4 rock-solid voices on Core 0 ~1.5 ms, never 8) */
-static inline int cr_dualcore_active(void) { return 0; }
+/* Real engines use libc.c rng(); keep P5 strictly 1-core (4 voices on Core 0, Core 1 runs tc_cloud) */
+#ifndef cr_dualcore_active
+#define cr_dualcore_active() 0
+#endif
 #include "engines.c"
 #include "params.c"
 #include "mod.c"

@@ -1066,13 +1066,11 @@ static void tc_ui_leds(void)
     if (tc.led_guide) {
         uint32_t vi;
         int32_t base = 53 + (int32_t)tc.octave * 12;
-        for (vi = 0; vi < TC_NVOICE; vi++) {
-            if (tc_v[vi].active && tc_v[vi].gate && tc_v[vi].src == TC_SRC_LOOP) {
-                int32_t idx = (int32_t)tc_v[vi].note - base;
-                while (idx < 0) idx += 12;
-                while (idx >= 27) idx -= 12;
-                if (idx >= 0 && idx < 27) loop_mask |= (1u << idx);
-            }
+        for (vi = 0; vi < tc_src_nn[TC_SRC_LOOP]; vi++) {
+            int32_t idx = (int32_t)tc_src_notes[TC_SRC_LOOP][vi] - base;
+            while (idx < 0) idx += 12;
+            while (idx >= 27) idx -= 12;
+            if (idx >= 0 && idx < 27) loop_mask |= (1u << idx);
         }
     }
     const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
