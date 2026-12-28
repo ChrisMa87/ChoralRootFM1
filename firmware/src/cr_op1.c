@@ -1586,8 +1586,10 @@ static void cu_op_midi_poll(void)
                 cu_op_preset_load(np, 1, 0);
         } else if (cc == 8u) {
             cu_op.humanize = v;
+            cr_post(CRE_HUMANIZE, 0, 0, (int32_t)((v * 100u + 63u) / 127u));
         } else if (cc == 78u) {
             cu_op.voicing_style = (uint8_t)(v >> 5);
+            cr_post(CRE_VSTYLE, 0, 0, (int32_t)cu_op.voicing_style);
         } else if (cc == 95u) {
             cu_op_seq_toggle();
         } else if (cc == 96u) {

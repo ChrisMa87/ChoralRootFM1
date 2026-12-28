@@ -227,6 +227,8 @@ typedef struct {
     uint8_t lock, mods_touch;                      /* LOCK (cr_mod_lock): the chord keys physically held (cr_mod_touch) */
     uint8_t full_chords;                           /* cr_set_full_chords 0 / 1 / 2 (0.24; in the padding before v[]) */
     uint8_t prog_hum;                              /* cr_set_prog_humanize 0..100 (progressions; the last padding byte) */
+    uint8_t voicing_style;                         /* 0..3: CLOSE/DROP2/OPEN/SHELL (cr_set_voicing_style) */
+    uint8_t glob_hum;                              /* 0..100: global humanize + micro-timing roll (cr_set_humanize) */
     int8_t prog_tr;                                /* cr_set_prog_transpose -24..24 (the progression's own) */
     cr_voice_t v[CR_NVOICE];         /* [0, CR_MAX_VOICES): keyed voices; then one per pad */
     cr_ev_t ev[CR_MAX_EV];
@@ -443,7 +445,10 @@ typedef unsigned (*cr_prog_fn)(unsigned p, unsigned i, uint8_t notes[CR_CHORD_MA
 void cr_prog_source(cr_prog_fn fn);
 /* Humanize 0..100 %: every note a progression's chord starts (a performance's steps too) gets its velocity + a random
  * offset in +-(pct x 40 / 100), from the engine's RNG (cr_seed), clamped 1..127. 0: as played */
+enum { CR_VS_CLOSE, CR_VS_DROP2, CR_VS_OPEN, CR_VS_SHELL };
 void cr_set_prog_humanize(cr_t *c, int pct);
+void cr_set_voicing_style(cr_t *c, int st);
+void cr_set_humanize(cr_t *c, int pct);
 /* the progression's own Transpose (KEY page 3 KNOB 4), -24..24: added to cr_set_transpose's for a progression's chords
  * only (a press from now on; the reference carries the sum) */
 void cr_set_prog_transpose(cr_t *c, int semis);

@@ -241,7 +241,9 @@ int cr_chord_base_ex(int root_note, uint8_t quality, uint8_t ext, int sixth_up, 
 {
     uint8_t iv[CR_CHORD_MAX];
     int ni = 0, n = 0, j, k;
-    if (quality > CR_Q_NONE && quality < CR_Q_COUNT) {
+    if (quality == CR_Q_SUS && ext == CR_EXT_9) {
+        iv[0] = 0; iv[1] = 2; iv[2] = 7; ni = 3;
+    } else if (quality > CR_Q_NONE && quality < CR_Q_COUNT) {
         uint32_t q = CR_QUALITY[quality];
         for (j = 1; j <= (int)(q & 15u); j++) iv[ni++] = (uint8_t)((q >> (j * 4)) & 15u);
         for (k = 0; k < 4; k++) {   /* extensions need a Chord Type (or Key Mode) */
@@ -288,6 +290,22 @@ int cr_voice_apply(const uint8_t *base, int n, int k, uint8_t out[CR_CHORD_MAX])
         if (out[n - 1] < 12) break;
         out[n - 1] = (uint8_t)(out[n - 1] - 12);
         crx_sort(out, n);
+    }
+    return n;
+}
+
+static int crx_voice_styled(const cr_t *c, const uint8_t *base, int n, int k, uint8_t out[CR_CHORD_MAX])
+{
+    n = cr_voice_apply(base, n, k, out);
+    if (c->voicing_style == CR_VS_DROP2 && n >= 4 && out[n - 2] >= 12) {
+        out[n - 2] = (uint8_t)(out[n - 2] - 12);
+        crx_sort(out, n);
+    } else if (c->voicing_style == CR_VS_OPEN && n >= 3 && out[1] <= 115) {
+        out[1] = (uint8_t)(out[1] + 12);
+        crx_sort(out, n);
+    } else if (c->voicing_style == CR_VS_SHELL && n >= 4) {
+        out[2] = out[n - 1];
+        n = 3;
     }
     return n;
 }
@@ -408,9 +426,9 @@ static void crx_own_append(cr_own_t *o, int note) { if (o->n < CR_OWN_MAX) o->no
  * Humanize x 40 / 100, clamped 1..127; every other voice: vel */
 static int crx_hv(cr_t *c, const cr_voice_t *v, int vel)
 {
-    int r;
-    if (!(v->zone & CR_Z_PROG) || !c->prog_hum) return vel;
-    r = c->prog_hum * 40 / 100;
+    int hum = (v->zone & CR_Z_PROG) && c->prog_hum > c->glob_hum ? c->prog_hum : c->glob_hum, r;
+    if (!hum) return vel;
+    r = hum * 24 / 100;
     return crx_clamp(vel + crx_randn(c, 2 * r + 1) - r, 1, 127);
 }
 
@@ -465,9 +483,12 @@ static void crx_strum_fire(cr_t *c, int vi, int part, int note)
 {
     cr_voice_t *v = &c->v[vi];
     cr_pf_t *f = &v->pf[part];
+    int vel = v->vel;
     if (!v->used || !f->own.live) return;
     if (f->own.n >= CR_OWN_MAX || (f->gate_t && !crx_room(c, 1))) return;   /* never strand a note */
-    if (crx_note_start(c, crx_pf_stream(part), note, crx_hv(c, v, v->vel))) {
+    if (c->glob_hum || crx_pf_mode(c, part) == CR_PM_STRUM)
+        vel = crx_clamp(vel + ((f->own.n == 0 || f->own.n + 1 == v->nnotes) ? 4 : -2), 1, 127);
+    if (crx_note_start(c, crx_pf_stream(part), note, crx_hv(c, v, vel))) {
         crx_own_append(&f->own, note);
         f->last_note = (uint8_t)note; f->has_last = 1;
         if (f->gate_t) crx_sched(c, f->gate_t, CR_EV_NOTE_OFF, CR_OWN_V(vi, part), vi, note);
@@ -723,8 +744,18 @@ static void crx_main_voice(cr_t *c, int vi, int on)
         else {
             int i;
             o->live = 1; o->n = 0;
-            for (i = 0; i < v->nnotes; i++)
-                if (crx_note_start(c, CR_STREAM_MAIN, v->notes[i], crx_hv(c, v, v->vel))) crx_own_append(o, v->notes[i]);
+            v->pf[CR_PF_CHORD].gate_t = 0;
+            if (c->glob_hum && v->nnotes > 1) {
+                crx_strum_fire(c, vi, CR_PF_CHORD, v->notes[0]);
+                for (i = 1; i < v->nnotes; i++) {
+                    uint32_t due = (uint32_t)(i * (1 + (c->glob_hum * 12) / 100) + crx_randn(c, 3));
+                    if (!due) crx_strum_fire(c, vi, CR_PF_CHORD, v->notes[i]);
+                    else crx_sched(c, due, CR_EV_STRUM, CR_OWN_V(vi, CR_PF_CHORD), vi, v->notes[i]);
+                }
+            } else {
+                for (i = 0; i < v->nnotes; i++)
+                    if (crx_note_start(c, CR_STREAM_MAIN, v->notes[i], crx_hv(c, v, v->vel))) crx_own_append(o, v->notes[i]);
+            }
         }
     }
 }
@@ -908,7 +939,7 @@ static int crx_start_voice(cr_t *c, int key, int id, int vel, int pc_pressed, in
     v->serial = ++c->serial;
     v->gid = ++c->gid;
     crx_build_base(c, v);
-    v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, crx_voic(c, v), v->notes);
+    v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, crx_voic(c, v), v->notes);
     crx_sound_voice(c, vi);
     if (crx_bass_ok(c, v)) crx_bass_start(c, vi);
     c->disp_vi = (uint8_t)vi;
@@ -1027,7 +1058,7 @@ static void crx_transform_voice(cr_t *c, int vi, int reattack)
 {
     cr_voice_t *v = &c->v[vi];
     crx_build_base(c, v);
-    v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, crx_voic(c, v), v->notes);
+    v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, crx_voic(c, v), v->notes);
     crx_note_last_chord(c, vi);
     /* Full re-strike (not performing): Chord Type press (reattack) or Play Chord; else Add Note diffs. */
     if (!crx_pf_on(c, CR_PF_CHORD) && (reattack || c->extadd == CR_EXTADD_PLAY_CHORD)) {
@@ -1333,7 +1364,7 @@ void cr_prog_key(cr_t *c, uint8_t trig, uint8_t p, uint8_t i, uint8_t vel, int d
         v->vel = (uint8_t)crx_clamp(vel, 1, 127);
         v->serial = ++c->serial;
         v->gid = ++c->gid;
-        v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, c->voicing, v->notes);
+        v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, c->voicing, v->notes);
         crx_sound_voice(c, vi);
         if (crx_bass_ok(c, v)) crx_bass_start(c, vi);
         c->disp_vi = (uint8_t)vi;
@@ -1351,6 +1382,8 @@ void cr_prog_key(cr_t *c, uint8_t trig, uint8_t p, uint8_t i, uint8_t vel, int d
     if (vi >= 0) crx_kill_voice(c, vi);
 }
 void cr_set_prog_humanize(cr_t *c, int pct) { c->prog_hum = (uint8_t)crx_clamp(pct, 0, 100); }
+void cr_set_voicing_style(cr_t *c, int st) { c->voicing_style = (uint8_t)(st & 3); }
+void cr_set_humanize(cr_t *c, int pct) { c->glob_hum = (uint8_t)crx_clamp(pct, 0, 100); }
 void cr_set_prog_transpose(cr_t *c, int semis) { c->prog_tr = (int8_t)crx_clamp(semis, -24, 24); }
 
 void cr_mod_ex(cr_t *c, cr_mod_t m, int down, int quiet)
@@ -1427,7 +1460,7 @@ void cr_voicing_step(cr_t *c, int d)
         if (!v->used || !crx_voiced(v) || (v->loop & CR_LOOP_FIXV))
             continue;                              /* (a loop step with its own voicing; a note with nothing to rotate) */
         crx_hush_voice(c, i);
-        v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, nv, v->notes);
+        v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, nv, v->notes);
         crx_sound_voice(c, i);
     }
 }
@@ -1690,7 +1723,7 @@ void cr_pad_down(cr_t *c, int slot)
         v->vel = d->vel;
         v->serial = ++c->serial;
         v->gid = ++c->gid;
-        v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, c->voicing, v->notes);
+        v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, c->voicing, v->notes);
         crx_sound_voice(c, vi);
         if (crx_bass_ok(c, v)) crx_bass_start(c, vi);
         c->disp_vi = (uint8_t)vi;
@@ -1707,7 +1740,7 @@ void cr_pad_down(cr_t *c, int slot)
     v->serial = ++c->serial;
     v->gid = ++c->gid;
     v->nbase = (uint8_t)cr_chord_base_ex(d->root + v->transpose, d->q, d->x, c->sixth_up, v->base);
-    v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, c->voicing, v->notes);
+    v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, c->voicing, v->notes);
     crx_sound_voice(c, vi);
     if (crx_bass_ok(c, v)) crx_bass_start(c, vi);
     c->disp_vi = (uint8_t)vi;
@@ -1775,7 +1808,7 @@ int cr_loop_event_v(cr_t *c, int lv, int16_t root, uint8_t q, uint8_t ext, uint8
         } else {
             voic = c->voicing;
         }
-        v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, voic, v->notes);
+        v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, voic, v->notes);
         crx_sound_voice(c, vi);
         if (crx_bass_ok(c, v)) crx_bass_start(c, vi);
         c->disp_vi = (uint8_t)vi;
@@ -1802,7 +1835,7 @@ int cr_loop_event_v(cr_t *c, int lv, int16_t root, uint8_t q, uint8_t ext, uint8
     } else {
         voic = c->voicing;
     }
-    v->nnotes = (uint8_t)cr_voice_apply(v->base, v->nbase, v->zone ? 0 : voic, v->notes);
+    v->nnotes = (uint8_t)crx_voice_styled(c, v->base, v->nbase, v->zone ? 0 : voic, v->notes);
     crx_sound_voice(c, vi);
     if (crx_bass_ok(c, v)) crx_bass_start(c, vi);
     c->disp_vi = (uint8_t)vi;
@@ -1888,10 +1921,11 @@ static int crx_name_std(uint8_t quality, uint8_t ext, char qual[5], char sup[CR_
         crx_str(qual, "+", 5);
         crx_str(sup, f, CR_SUP_MAX);
         break;
-    case CR_Q_SUS:                   /* 0 5 7: Csus4, Csus4add9; a figure goes before it: C7sus4 C9sus4 C6sus4 */
-        if (!ext || ext == CR_EXT_9) {
+    case CR_Q_SUS:                   /* 0 5 7: Csus4; ext==9 alone: Tiny-Desk Csus2 [0 2 7]; else C7sus4 C9sus4 */
+        if (ext == CR_EXT_9) {
+            crx_str(qual, "sus2", 5);
+        } else if (!ext) {
             crx_str(qual, "sus4", 5);
-            crx_str(sup, f, CR_SUP_MAX);
         } else {
             crx_str(sup, f, CR_SUP_MAX);
             crx_app(sup, "sus4", CR_SUP_MAX);
