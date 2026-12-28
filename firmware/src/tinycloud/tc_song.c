@@ -138,6 +138,7 @@ static int tc_song_save(uint8_t slot)
     m.snap_a[3] = sa->snap_mallet; m.snap_a[4] = sa->snap_trem;
     m.snap_b[0] = sb->snap_color; m.snap_b[1] = sb->snap_alive; m.snap_b[2] = sb->snap_layer;
     m.snap_b[3] = sb->snap_mallet; m.snap_b[4] = sb->snap_trem;
+    m.pad[0] = (uint8_t)((tc.prog_idx & 7u) | ((tc.prog_auto_step & 1u) << 3) | ((tc.vel_curve & 3u) << 4));
     for (i = 0; i < 4u; i++) m.scenes[i] = tc_scenes[i];
 
     /* Click-free audio fade around sector erase */
@@ -291,6 +292,9 @@ static int tc_song_load(uint8_t slot)
     tc.arp_mode   = m.arp_mode < TC_ARP_COUNT ? m.arp_mode : 0u;
     tc.loop_multi = m.loop_multi & 1u;
     tc.scene_idx  = m.scene_idx < 4u ? m.scene_idx : 0u;
+    tc.prog_idx   = m.pad[0] & 7u;
+    tc.prog_auto_step = (m.pad[0] >> 3) & 1u;
+    tc.vel_curve  = ((m.pad[0] >> 4) & 3u) <= 2u ? ((m.pad[0] >> 4) & 3u) : 1u;
     tc.stem_mute  = 0;
     tc.morph_active = 0;
     if (m.int_bpm >= 60u && m.int_bpm <= 180u)

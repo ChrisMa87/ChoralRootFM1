@@ -59,7 +59,7 @@ static void reset_dsp(uint8_t widx) {
     tc.dust = tc.dust_tgt = 48; tc.dust_q8 = 48u << 8;
     tc.loop_multi = 1; tc.int_bpm = 120; tc.master_q12 = 4096;
     tc.swing = 50; tc.groove_lvl = 78; tc.groove_fill = 1; tc.master_tone = 1;
-    tc.stem_mute = 0; tc.scale_lock = 0;
+    tc.stem_mute = 0; tc.scale_lock = 0; tc.vel_curve = 1;
     tc_stem_g[0] = tc_stem_g[1] = tc_stem_g[2] = tc_stem_g[3] = 32767;
     tc.save_fade_q15 = 32767;
     lim_g = 32767; dc_l = dc_r = tilt_l = tilt_r = 0;

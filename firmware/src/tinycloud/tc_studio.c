@@ -114,8 +114,8 @@ static void tc_studio_sysex_poll(void)
         r[32] = tc.cpu0_pct & 0x7Fu;
         r[33] = tc.cpu1_pct & 0x7Fu;
         r[34] = tc.audio_drops & 0x7Fu;
-        r[35] = (uint8_t)((tc.space_mode & 1u) | ((tc.tape_speed & 3u) << 1) | ((tc.tape_rev & 1u) << 3));
-        r[36] = (uint8_t)(tc_tape_vis.state & 7u);
+        r[35] = (uint8_t)((tc.space_mode & 1u) | ((tc.tape_speed & 3u) << 1) | ((tc.tape_rev & 1u) << 3) | ((tc.prog_idx & 7u) << 4));
+        r[36] = (uint8_t)((tc_tape_vis.state & 7u) | ((tc.vel_curve & 3u) << 3) | ((tc.prog_auto_step & 1u) << 5));
         tc_sx_send(0x41u, r, sizeof r);
         break;
     }

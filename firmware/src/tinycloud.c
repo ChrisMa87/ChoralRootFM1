@@ -173,6 +173,7 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_arp_tick();
     tc_looper_tick();
     tc_groove_tick();
+    tc_prog_bar_tick();
 
     /* Click-free ~6 ms stem-mute gain ramps (BASE, DUBS, DRUMS, ARP) */
     {

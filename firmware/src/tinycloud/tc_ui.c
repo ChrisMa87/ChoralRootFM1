@@ -16,6 +16,9 @@ static struct {
     uint8_t  edit_hold_done;
     uint32_t fx_t0;
     uint8_t  fx_hold_done;
+    uint32_t sel_t0;
+    uint8_t  sel_hold_done;
+    uint8_t  sel_used_enc;
     uint32_t rec_t0;
     uint8_t  rec_hold_done;
     uint32_t rec_undo_ms;
@@ -192,6 +195,9 @@ static void tc_settings_load(void)
         tc.groove_lvl = p.groove_lvl <= 127u ? p.groove_lvl : 78u;
         tc.groove_fill = p.groove_fill <= 2u ? p.groove_fill : 1u;
         tc.scale_lock = p.scale_lock & 1u;
+        tc.prog_idx   = p.prog_idx < TC_PROG_COUNT ? p.prog_idx : 0u;
+        tc.prog_auto_step = p.prog_auto_step & 1u;
+        tc.vel_curve  = p.vel_curve <= 2u ? p.vel_curve : 1u;
         tc.swing      = (p.swing >= 50u && p.swing <= 68u) ? p.swing : 50u;
         tc.theme_dusk = p.theme_dusk & 1u;
         tc.master_tone = p.master_tone <= 2u ? p.master_tone : 1u;
@@ -231,6 +237,9 @@ static void tc_settings_load(void)
     tc.groove_lvl = 78;
     tc.groove_fill = 1;
     tc.scale_lock = 0;
+    tc.prog_idx = 0;
+    tc.prog_auto_step = 0;
+    tc.vel_curve = 1;
     tc.groove_playing = 0;
     tc.swing = 50;
     tc.theme_dusk = 0;
@@ -268,6 +277,9 @@ static void tc_settings_save(void)
     p.groove_lvl = tc.groove_lvl;
     p.groove_fill = tc.groove_fill;
     p.scale_lock = tc.scale_lock & 1u;
+    p.prog_idx = tc.prog_idx & 7u;
+    p.prog_auto_step = tc.prog_auto_step & 1u;
+    p.vel_curve = tc.vel_curve <= 2u ? tc.vel_curve : 1u;
     p.swing      = tc.swing;
     p.theme_dusk = tc.theme_dusk & 1u;
     p.master_tone = tc.master_tone <= 2u ? tc.master_tone : 1u;
@@ -378,6 +390,42 @@ static void tc_ui_input(void)
         }
     }
 
+    /* Hold SEL (~400 ms) in PROG mode cycles 8 progressions; tap = REV / DUBS / TONE */
+    {
+        uint32_t m_sel = 1u << panel.btn[B_SCL];
+        if (!tc_ui.glo_hold && tc.view != TC_VIEW_GROOVE) {
+            if (cur_btns & m_sel) {
+                if (!tc_ui.sel_t0) { tc_ui.sel_t0 = fm1_ms | 1u; tc_ui.sel_hold_done = 0; tc_ui.sel_used_enc = 0; }
+                if (!tc_ui.sel_hold_done && !tc_ui.sel_used_enc && tc.play_mode == TC_PLAY_PROG && fm1_ms - tc_ui.sel_t0 >= 400u) {
+                    tc_ui.sel_hold_done = 1;
+                    tc.prog_idx = (uint8_t)((tc.prog_idx + 1u) % TC_PROG_COUNT);
+                    char pb[22]; str_cpy(pb, "P0", sizeof pb);
+                    { char nb[4]; fmt_int(nb, (int32_t)(tc.prog_idx + 1u)); tc_cat_str(pb, sizeof pb, nb); }
+                    tc_cat_str(pb, sizeof pb, " ");
+                    tc_cat_str(pb, sizeof pb, TC_PROG_NAMES[tc.prog_idx]);
+                    tc_toast(pb);
+                }
+            } else {
+                if ((rel & m_sel) && !tc_ui.sel_hold_done && !tc_ui.sel_used_enc && tc_ui.sel_t0) {
+                    if (tc.space_mode) {
+                        tc.tape_rev ^= 1u;
+                        tc_toast(tc.tape_rev ? "TAPE REV" : "TAPE FWD");
+                    } else {
+                        tc.reverse ^= 1u;
+                    }
+                    tc_ui.dirty = 1;
+                }
+                tc_ui.sel_t0 = 0;
+                tc_ui.sel_hold_done = 0;
+                tc_ui.sel_used_enc = 0;
+            }
+        } else {
+            tc_ui.sel_t0 = 0;
+            tc_ui.sel_hold_done = 0;
+            tc_ui.sel_used_enc = 0;
+        }
+    }
+
     /* Hold EDIT (~400 ms) = controlled musical MUTATE; short tap = SCULPT overlay */
     {
         uint32_t m_edit = 1u << panel.btn[B_EDIT];
@@ -470,8 +518,8 @@ static void tc_ui_input(void)
                 }
             }
         } else {
-            if ((rel & m_play) && !tc_ui.play_hold_done) {
-                if (tc.view == TC_VIEW_SCENES && !tc_ui.glo_hold) {
+            if ((rel & m_play) && !tc_ui.play_hold_done && !tc_ui.glo_hold) {
+                if (tc.view == TC_VIEW_SCENES) {
                     if (tc_song_load(tc.song_slot) == 0) {
                         char sb[16]; str_cpy(sb, "SONG ", sizeof sb);
                         { char nb[4]; fmt_int(nb, (int32_t)(tc.song_slot + 1u)); tc_cat_str(sb, sizeof sb, nb); }
@@ -572,11 +620,6 @@ static void tc_ui_input(void)
                 } else if (tc.view == TC_VIEW_GROOVE) {
                     tc.stem_mute ^= 2u;
                     tc_ev_push(TC_EV_STEM_SYNC, 0, 0);
-                } else if (tc.space_mode) {
-                    tc.tape_rev ^= 1u;
-                    tc_toast(tc.tape_rev ? "TAPE REV" : "TAPE FWD");
-                } else {
-                    tc.reverse ^= 1u;
                 }
                 tc_ui.dirty = 1;
                 break;
@@ -610,7 +653,24 @@ static void tc_ui_input(void)
                     tc_ui.dirty = 1;
                 }
                 break;
-            case B_REC:  tc_ev_push(TC_EV_LOOP_REC_TAP, 0, 0); tc_ui.dirty = 1; break;
+            case B_REC:
+                if (tc_ui.glo_hold) {
+                    static const char *const VN[3] = {"VEL: SOFT", "VEL: LINEAR", "VEL: HARD"};
+                    tc.vel_curve = (uint8_t)((tc.vel_curve + 1u) % 3u);
+                    tc_toast(VN[tc.vel_curve]);
+                    tc_ui.dirty = 1;
+                } else {
+                    tc_ev_push(TC_EV_LOOP_REC_TAP, 0, 0);
+                    tc_ui.dirty = 1;
+                }
+                break;
+            case B_PLAY:
+                if (tc_ui.glo_hold) {
+                    tc.prog_auto_step ^= 1u;
+                    tc_toast(tc.prog_auto_step ? "PROG: 1 BAR" : "PROG: MANUAL");
+                    tc_ui.dirty = 1;
+                }
+                break;
             case B_HOME:
                 tc.build_held = 0;
                 tc.build_cc_q15 = 0;
@@ -756,6 +816,14 @@ static void tc_ui_input(void)
                 tc_ui.arp_used_enc = 1;
                 char ab[18]; str_cpy(ab, "ARP ", sizeof ab); tc_cat_str(ab, sizeof ab, TC_ARP_NAMES[tc.arp_mode]);
                 tc_toast(ab);
+            } else if (tc.play_mode == TC_PLAY_PROG && (cur_btns & (1u << panel.btn[B_SCL]))) {
+                tc.prog_idx = (uint8_t)(((int32_t)tc.prog_idx + e_alg + (int32_t)TC_PROG_COUNT * 4) % (int32_t)TC_PROG_COUNT);
+                tc_ui.sel_used_enc = 1;
+                char pb[22]; str_cpy(pb, "P0", sizeof pb);
+                { char nb[4]; fmt_int(nb, (int32_t)(tc.prog_idx + 1u)); tc_cat_str(pb, sizeof pb, nb); }
+                tc_cat_str(pb, sizeof pb, " ");
+                tc_cat_str(pb, sizeof pb, TC_PROG_NAMES[tc.prog_idx]);
+                tc_toast(pb);
             } else {
                 int32_t m = (int32_t)tc.play_mode + e_alg;
                 while (m < 0) m += (int32_t)TC_PLAY_COUNT;
@@ -885,14 +953,22 @@ static void tc_ui_input(void)
         }
     }
 
-    /* Aftertouch (F3..C5, bits 0x000FFFFF) polled every 5 ms with curve */
+    /* Aftertouch (F3..C5, bits 0x000FFFFF) polled every 5 ms with EARLY/BAL/DEEP curve + deadzone */
     if (fm1_ms - tc_ui.last_at_ms >= 5u) {
+        static const uint8_t AT_SENS_MAP[3] = {2u, 0u, 1u}; /* cr_sense: 2=High/Early, 0=Mid, 1=Low/Deep */
+        static const uint8_t AT_DEAD[3]     = {4u, 10u, 16u};
+        uint8_t ac = tc.at_curve <= 2u ? tc.at_curve : 1u;
         tc_ui.last_at_ms = fm1_ms;
-        cr_sense_pressure_poll(fm1_ms, tc.at_curve);
+        cr_sense_pressure_poll(fm1_ms, AT_SENS_MAP[ac]);
         uint8_t mx = 0;
         for (k = 0; k < 20u; k++) {
             if ((cur_notes & (1u << k)) && cr_sense_at[k] > mx)
                 mx = cr_sense_at[k];
+        }
+        if (mx <= AT_DEAD[ac]) mx = 0;
+        else if (ac == 2u) {
+            uint32_t u = (uint32_t)(mx - AT_DEAD[ac]);
+            mx = (uint8_t)((u * u * 127u) / (111u * 111u));
         }
         int32_t target_at = ((int32_t)mx * 32767) / 127;
         tc.key_at_q15 = (int16_t)(tc.key_at_q15 + ((target_at - tc.key_at_q15) >> 2));
@@ -1006,6 +1082,16 @@ static void tc_ui_leds(void)
                         else fm1_led_dim2[_c] |= (uint8_t)(1u << _r);
                     }
                     else if ((active_mask >> k) & 1u) fm1_led[_c] |= (uint8_t)(1u << _r);
+                    else if (tc.play_mode == TC_PLAY_PROG) {
+                        uint32_t mpc = (53u + k) % 12u;
+                        if (mpc == 0u || mpc == 2u || mpc == 4u || mpc == 5u) {
+                            uint8_t cs = (mpc == 0u) ? 0u : (mpc == 2u ? 1u : (mpc == 4u ? 2u : 3u));
+                            if (tc.hold_on && tc.prog_step_cur == cs) fm1_led[_c] |= (uint8_t)(1u << _r);
+                            else fm1_led_dim2[_c] |= (uint8_t)(1u << _r);
+                        } else if (mpc == 7u || mpc == 9u || mpc == 11u) {
+                            fm1_led_faint[_c] |= (uint8_t)(1u << _r);
+                        }
+                    }
                     else if (tc.scale_lock == 1u) {
                         uint32_t mpc = (53u + k) % 12u;
                         int is_wh = (mpc == 0u || mpc == 2u || mpc == 4u || mpc == 5u || mpc == 7u || mpc == 9u || mpc == 11u);
@@ -1254,7 +1340,8 @@ static void tc_draw_groove_strip(int32_t strip_y, const tc_pal_t *pal)
 
 static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
 {
-    static const char *const ATC[3] = {"SOFT", "MED", "DEEP"};
+    static const char *const ATC[3] = {"ERL", "BAL", "DEP"};
+    static const char *const VLC[3] = {"SFT", "LIN", "HRD"};
     static const char *const TONE[3] = {"WARM", "STD", "AIR"};
     int32_t y0 = 32 - strip_y;
     char b[28];
@@ -1274,8 +1361,10 @@ static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
     tc_cat_str(b, sizeof b, tc.clk_force_int ? "INT" : "AUTO");
     cv_text_r(222, y0 + 34, &AF_S, b, pal->ink, pal->card);
 
-    str_cpy(b, "AT: ", sizeof b);
+    str_cpy(b, "AT:", sizeof b);
     tc_cat_str(b, sizeof b, ATC[tc.at_curve % 3u]);
+    tc_cat_str(b, sizeof b, " V:");
+    tc_cat_str(b, sizeof b, VLC[tc.vel_curve % 3u]);
     cv_text_on(18, y0 + 50, &AF_S, b, pal->ink, pal->card);
 
     str_cpy(b, "TONE: ", sizeof b);
@@ -1296,9 +1385,11 @@ static void tc_draw_system_strip(int32_t strip_y, const tc_pal_t *pal)
     tc_cat_str(b, sizeof b, tc.led_guide ? "ON" : "OFF");
     cv_text_on(18, y0 + 80, &AF_S, b, tc.led_guide ? pal->emer : pal->stone, pal->card);
 
-    str_cpy(b, "SCL: ", sizeof b);
+    str_cpy(b, "SCL:", sizeof b);
     tc_cat_str(b, sizeof b, tc.scale_lock ? "WHT" : "OFF");
-    cv_text_r(222, y0 + 80, &AF_S, b, tc.scale_lock ? pal->k1 : pal->stone, pal->card);
+    tc_cat_str(b, sizeof b, " P:");
+    tc_cat_str(b, sizeof b, tc.prog_auto_step ? "1B" : "MN");
+    cv_text_r(222, y0 + 80, &AF_S, b, tc.scale_lock || tc.prog_auto_step ? pal->k1 : pal->stone, pal->card);
 
     str_cpy(b, "CPU C0:", sizeof b);
     { char t[6]; fmt_int(t, (int32_t)tc.cpu0_pct); tc_cat_str(b, sizeof b, t); }

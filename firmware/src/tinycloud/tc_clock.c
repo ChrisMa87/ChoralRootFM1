@@ -356,6 +356,10 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
         tc.tape_speed = (val < 43u) ? 0u : (val < 85u ? 1u : 2u);
         tc.ui_dirty_cc = 1;
         break;
+    case 48: /* Song-Starter Progression 01..08 */
+        tc.prog_idx = (uint8_t)((val >> 4) & 7u);
+        tc.ui_dirty_cc = 1;
+        break;
     case 64:
         tc_clk.sustain = on;
         break;

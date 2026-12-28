@@ -9,6 +9,7 @@
 #define TC_ARP_COUNT    5u
 #define TC_NWORLDS      24u
 #define TC_NGROOVES     9u
+#define TC_PROG_COUNT   8u
 #define TC_NVOICE       8u
 #define TC_NGRAINS      8u
 #define TC_CLOUD_N      65536u
@@ -17,7 +18,7 @@
 #define TC_PREAP_MASK   511u
 #define TC_FDN_N        3072u
 
-enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3, TC_PLAY_COUNT = 4 };
+enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3, TC_PLAY_PROG = 4, TC_PLAY_COUNT = 5 };
 enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2, TC_VIEW_GROOVE = 3, TC_VIEW_PERF = 4 };
 enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
@@ -377,7 +378,7 @@ static const uint8_t TC_SCALE_MIN[7] = {0, 2, 3, 5, 7, 8, 10};
 static const char *const TC_NOTE_NAMES[12] = {
     "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"
 };
-static const char *const TC_PLAY_NAMES[TC_PLAY_COUNT] = {"SINGLE", "TRIAD", "OCT+5", "WIDE"};
+static const char *const TC_PLAY_NAMES[TC_PLAY_COUNT] = {"SINGLE", "TRIAD", "OCT+5", "WIDE", "PROG"};
 
 /* Shared live instrument state */
 typedef struct {
@@ -421,6 +422,10 @@ typedef struct {
     volatile uint8_t space_mode;   /* 0=CLOUD, 1=TAPE (Blooper stereo tape looper) */
     volatile uint8_t tape_rev;     /* 0/1 tape direction */
     volatile uint8_t tape_speed;   /* 0=1.0x, 1=0.5x, 2=2.0x */
+    volatile uint8_t prog_idx;     /* 0..7 Song-Starter progression */
+    volatile uint8_t prog_auto_step;/* 0=MANUAL, 1=1 BAR auto-advance when HOLD+PLAY */
+    volatile uint8_t prog_step_cur;/* 0..3 currently sounding chord step */
+    volatile uint8_t vel_curve;    /* 0=SOFT, 1=LINEAR, 2=HARD */
     volatile uint8_t cpu0_pct;     /* rolling 1s Core-0 audio % of 2902 us */
     volatile uint8_t cpu1_pct;     /* rolling 1s Core-1 DSP % of 2902 us */
     volatile uint8_t audio_drops;  /* clamped late half-buffer counter */
@@ -576,7 +581,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433630u /* "TC60" */
+#define TC_PERSIST_MAGIC 0x54433631u /* "TC61" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -595,6 +600,7 @@ typedef struct {
     uint8_t groove_fill, scale_lock;
     uint8_t theme_dusk, master_tone;
     uint8_t delay_mode, auto_sub;
+    uint8_t prog_idx, prog_auto_step, vel_curve;
     uint8_t user_kick[16];
     uint8_t user_snare[16];
     uint8_t user_hat[16];

@@ -473,8 +473,113 @@ static void tc_synth_midi_note(uint8_t note, uint8_t vel)
     tc_set_chord_label(note, 0);
 }
 
+/* 8 Curated 4-Chord Song-Starter Progressions (transposed to tc.key_root) */
+typedef struct {
+    int8_t  semi;  /* semitones above tc.key_root */
+    uint8_t qual;  /* 0=Maj7/9, 1=min9, 2=dom9/13, 3=sus4/add9, 4=min7b5 */
+} tc_prog_step_t;
+
+static const char *const TC_PROG_NAMES[TC_PROG_COUNT] = {
+    "ACTUAL LIFE", "UK GARAGE", "NEO SOUL", "MELANCHOLIA",
+    "SUNSET HS", "AMBIENT DRF", "CINEMA FELT", "DUSTY LOFI"
+};
+static const tc_prog_step_t TC_PROGS[TC_PROG_COUNT][4] = {
+    {{9, 1}, {5, 0}, {0, 0}, {7, 3}},   /* 01 ACTUAL LIFE: vi - IV - I - V */
+    {{0, 1}, {10, 0}, {8, 0}, {7, 3}},  /* 02 UK GARAGE:   i9 - bVII - bVI7 - V7sus4 */
+    {{2, 1}, {7, 2}, {0, 0}, {9, 2}},   /* 03 NEO SOUL:    ii9 - V13 - IM9 - VI7 */
+    {{0, 1}, {8, 0}, {3, 0}, {10, 0}},  /* 04 MELANCHOLIA: i - bVI - bIII - bVII */
+    {{5, 0}, {7, 0}, {4, 1}, {9, 1}},   /* 05 SUNSET HS:   IVM7 - V6 - iii7 - vi9 */
+    {{0, 0}, {7, 0}, {5, 0}, {2, 1}},   /* 06 AMBIENT DRF: IM9 - IM7/5 - IVM9 - ii9 */
+    {{9, 1}, {4, 0}, {5, 0}, {7, 3}},   /* 07 CINEMA FELT: vi - I/3 - IV - Vs4 */
+    {{2, 1}, {10, 2}, {0, 0}, {8, 0}},  /* 08 DUSTY LOFI:  ii7 - bVII9 - IM7 - bVI6 */
+};
+
+static uint8_t tc_vel_apply(uint8_t vel)
+{
+    uint32_t v = vel > 127u ? 127u : vel;
+    if (tc.vel_curve == 0u) {
+        uint32_t d = 127u - v;
+        return (uint8_t)((127u * 127u - d * d) / 127u); /* SOFT */
+    }
+    if (tc.vel_curve == 2u)
+        return (uint8_t)((v * v) / 127u);               /* HARD */
+    return (uint8_t)v;                                  /* LINEAR */
+}
+
+static uint8_t tc_prog_key_to_slot(uint8_t key, int *is_chord)
+{
+    uint32_t mpc = (53u + (uint32_t)key) % 12u;
+    if (mpc == 0u) { *is_chord = 1; return 0u; }
+    if (mpc == 2u) { *is_chord = 1; return 1u; }
+    if (mpc == 4u) { *is_chord = 1; return 2u; }
+    if (mpc == 5u) { *is_chord = 1; return 3u; }
+    *is_chord = 0;
+    return (uint8_t)mpc;
+}
+
+static void tc_synth_trigger_chord_vl(int32_t root, uint8_t qual, uint8_t vel, uint8_t key,
+                                      uint8_t chord_n[6], uint8_t *n_out, const char **qname_out)
+{
+    static const uint8_t IV_SOFT[5][2] = {{4, 7}, {3, 7}, {4, 7}, {5, 7}, {3, 6}};
+    static const uint8_t IV_MID[5][3]  = {{4, 7, 11}, {3, 10, 14}, {4, 10, 14}, {5, 7, 14}, {3, 6, 10}};
+    static const uint8_t IV_LOUD[5][4] = {{4, 7, 11, 14}, {3, 10, 14, 17}, {4, 10, 14, 17}, {5, 7, 10, 14}, {3, 6, 10, 17}};
+    static const char *const Q_SOFT[5] = {"M", "m", "M", "sus4", "m5b"};
+    static const char *const Q_MID[5]  = {"M7", "m9", "9", "s4/9", "m7b5"};
+    static const char *const Q_LOUD[5] = {"M9", "m11", "9/11", "9s4", "m11"};
+    uint32_t q = qual < 5u ? qual : 0u;
+    const uint8_t *iv;
+    uint32_t n_up, i, j;
+    uint8_t n_notes = 0;
+    if (vel < 60u) { iv = IV_SOFT[q]; n_up = 2u; *qname_out = Q_SOFT[q]; }
+    else if (vel < 100u) { iv = IV_MID[q]; n_up = 3u; *qname_out = Q_MID[q]; }
+    else { iv = IV_LOUD[q]; n_up = 4u; *qname_out = Q_LOUD[q]; }
+
+    chord_n[n_notes++] = (uint8_t)root;
+    int32_t tgt = (tc_vl_centroid > 0) ? (int32_t)tc_vl_centroid : (root + 12);
+    static const int8_t OCT_TRY[4] = {-12, 0, 12, 24};
+    for (i = 0; i < n_up; i++) {
+        int32_t pc = (int32_t)(iv[i] % 12u);
+        int32_t best_n = -1, best_d = 999;
+        int32_t min_lo = (root + 3 > 42) ? (root + 3) : 42;
+        uint32_t pass;
+        for (pass = 0; pass < 2u && best_n < 0; pass++) {
+            int32_t lo = (pass == 0u) ? min_lo : (root + 3);
+            for (j = 0; j < 4u; j++) {
+                int32_t cand = root + pc + (int32_t)OCT_TRY[j];
+                uint32_t m, dup = 0;
+                if (cand < lo || cand > 104) continue;
+                for (m = 0; m < n_notes; m++) if (chord_n[m] == (uint8_t)cand) { dup = 1; break; }
+                if (dup) continue;
+                int32_t dist = cand - tgt;
+                if (dist < 0) dist = -dist;
+                if (dist < best_d) { best_d = dist; best_n = cand; }
+            }
+        }
+        if (best_n >= 18 && best_n <= 116)
+            chord_n[n_notes++] = (uint8_t)best_n;
+    }
+    for (i = 2u; i < n_notes; i++) {
+        uint8_t tmp = chord_n[i];
+        j = i;
+        while (j > 1u && chord_n[j - 1u] > tmp) { chord_n[j] = chord_n[j - 1u]; j--; }
+        chord_n[j] = tmp;
+    }
+    if (n_notes > 1u) {
+        int32_t sum = 0;
+        for (i = 1u; i < n_notes; i++) sum += (int32_t)chord_n[i];
+        int32_t cent = sum / (int32_t)(n_notes - 1u);
+        if (cent < 55) cent = 55;
+        if (cent > 84) cent = 84;
+        tc_vl_centroid = (int16_t)cent;
+    }
+    (void)key;
+    *n_out = n_notes;
+}
+
 static void tc_synth_key_down(uint8_t key, uint8_t vel)
 {
+    vel = tc_vel_apply(vel ? vel : 96u);
+    if (vel < 12u) vel = 12u;
     int32_t root;
     if (tc.scale_lock == 1u) {
         static const uint8_t W_DEG[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
@@ -487,7 +592,8 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
     }
     uint8_t chord_n[6];
     uint8_t n_notes = 0;
-    uint32_t i, j, phys_any = 0;
+    uint32_t i, phys_any = 0;
+    int is_prog_chord = 0;
     const char *qname = 0;
     if (root < 24) root = 24;
     if (root > 108) root = 108;
@@ -546,6 +652,27 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
             if (mn >= 18 && mn <= 116) chord_n[n_notes++] = (uint8_t)mn;
         }
         qname = "O+5";
+    } else if (tc.play_mode == TC_PLAY_PROG) {
+        uint8_t slot = tc_prog_key_to_slot(key, &is_prog_chord);
+        if (is_prog_chord) {
+            const tc_prog_step_t *ps = &TC_PROGS[tc.prog_idx % TC_PROG_COUNT][slot & 3u];
+            int32_t oct_base = 48 + (int32_t)tc.octave * 12;
+            root = oct_base + (int32_t)tc.key_root + (int32_t)ps->semi;
+            if (root > 64) root -= 12;
+            if (root < 36) root += 12;
+            tc.prog_step_cur = slot & 3u;
+            tc_synth_trigger_chord_vl(root, ps->qual, vel, key, chord_n, &n_notes, &qname);
+        } else {
+            /* G/A/B (and black keys snapped to scale) act as melodic top-notes in key! */
+            static const uint8_t TOP_DEG[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+            const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
+            int32_t m = 53 + (int32_t)key;
+            root = (m / 12) * 12 + (int32_t)tc.key_root + (int32_t)sc[TOP_DEG[m % 12]] + (int32_t)tc.octave * 12;
+            if (root > 108) root -= 12;
+            if (root < 36) root += 12;
+            chord_n[0] = (uint8_t)root;
+            n_notes = 1;
+        }
     } else {
         const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
         uint32_t pc_rel = (uint32_t)((root - (int32_t)tc.key_root + 120) % 12);
@@ -558,73 +685,20 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
             if (!tc.key_minor) {
                 if (deg == 0 || deg == 3) qual = 0u;
                 else if (deg == 4)        qual = 2u;
-                else if (deg == 6)        qual = 3u;
+                else if (deg == 6)        qual = 4u;
                 else                      qual = 1u;
             } else {
                 if (deg == 0 || deg == 3 || deg == 4) qual = 1u;
-                else if (deg == 1)                    qual = 3u;
+                else if (deg == 1)                    qual = 4u;
                 else                                  qual = 0u;
             }
         }
-
-        static const uint8_t IV_SOFT[4][2] = {{4, 7}, {3, 7}, {4, 7}, {3, 6}};
-        static const uint8_t IV_MID[4][3]  = {{4, 7, 11}, {3, 10, 14}, {4, 10, 14}, {3, 6, 10}};
-        static const uint8_t IV_LOUD[4][4] = {{4, 7, 11, 14}, {3, 10, 14, 17}, {4, 10, 14, 17}, {3, 6, 10, 17}};
-        static const char *const Q_SOFT[4] = {"M", "m", "M", "m5b"};
-        static const char *const Q_MID[4]  = {"M7", "m9", "9", "m7b5"};
-        static const char *const Q_LOUD[4] = {"M9", "m11", "9/11", "m11"};
-        const uint8_t *iv;
-        uint32_t n_up;
-        if (vel < 60u) {
-            iv = IV_SOFT[qual]; n_up = 2u; qname = Q_SOFT[qual];
-        } else if (vel < 100u) {
-            iv = IV_MID[qual];  n_up = 3u; qname = Q_MID[qual];
-        } else {
-            iv = IV_LOUD[qual]; n_up = 4u; qname = Q_LOUD[qual];
-        }
-
-        chord_n[n_notes++] = (uint8_t)root;
-        int32_t tgt = (tc_vl_centroid > 0) ? (int32_t)tc_vl_centroid : (root + 12);
-        static const int8_t OCT_TRY[4] = {-12, 0, 12, 24};
-        for (i = 0; i < n_up; i++) {
-            int32_t pc = (int32_t)(iv[i] % 12u);
-            int32_t best_n = -1, best_d = 999;
-            int32_t min_lo = (root + 3 > 42) ? (root + 3) : 42;
-            uint32_t pass;
-            for (pass = 0; pass < 2u && best_n < 0; pass++) {
-                int32_t lo = (pass == 0u) ? min_lo : (root + 3);
-                for (j = 0; j < 4u; j++) {
-                    int32_t cand = root + pc + (int32_t)OCT_TRY[j];
-                    uint32_t m, dup = 0;
-                    if (cand < lo || cand > 104) continue;
-                    for (m = 0; m < n_notes; m++) if (chord_n[m] == (uint8_t)cand) { dup = 1; break; }
-                    if (dup) continue;
-                    int32_t dist = cand - tgt;
-                    if (dist < 0) dist = -dist;
-                    if (dist < best_d) { best_d = dist; best_n = cand; }
-                }
-            }
-            if (best_n >= 18 && best_n <= 116)
-                chord_n[n_notes++] = (uint8_t)best_n;
-        }
-        for (i = 2u; i < n_notes; i++) {
-            uint8_t tmp = chord_n[i];
-            j = i;
-            while (j > 1u && chord_n[j - 1u] > tmp) { chord_n[j] = chord_n[j - 1u]; j--; }
-            chord_n[j] = tmp;
-        }
-        if (n_notes > 1u) {
-            int32_t sum = 0;
-            for (i = 1u; i < n_notes; i++) sum += (int32_t)chord_n[i];
-            int32_t cent = sum / (int32_t)(n_notes - 1u);
-            if (cent < 55) cent = 55;
-            if (cent > 84) cent = 84;
-            tc_vl_centroid = (int16_t)cent;
-        }
+        tc_synth_trigger_chord_vl(root, qual, vel, key, chord_n, &n_notes, &qname);
     }
 
     tc_set_chord_label((uint8_t)root, qname);
-    if (tc.auto_sub && (tc.play_mode == TC_PLAY_TRIAD || tc.play_mode == TC_PLAY_WIDE)) {
+    if (tc.auto_sub && (tc.play_mode == TC_PLAY_TRIAD || tc.play_mode == TC_PLAY_WIDE ||
+                        (tc.play_mode == TC_PLAY_PROG && is_prog_chord))) {
         int32_t sn = root - 12;
         if (sn < 28) sn = 28;
         tc_sub.target_inc = TC_NOTE_INC[sn];
@@ -670,6 +744,26 @@ static void tc_synth_key_up(uint8_t key)
     if (any_rel) tc_trigger_keyoff_thump(max_v);
     for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { any = 1; break; }
     if (!any) { tc_arp_clear(); tc_sub.gate = 0; }
+}
+
+/* Optional 1-Bar Auto-Chord-Advance when PROG + Smart HOLD + Auto-Step + Transport running */
+static void tc_prog_bar_tick(void)
+{
+    static const uint8_t SLOT_TO_KEY[4] = {7u, 9u, 11u, 12u}; /* C4, D4, E4, F4 */
+    if (!tc_clk.bar_start) return;
+    if (tc.play_mode != TC_PLAY_PROG || !tc.hold_on || !tc.prog_auto_step) return;
+    if (!tc_clk.playing && !tc.groove_playing) return;
+    uint8_t nxt = (uint8_t)((tc.prog_step_cur + 1u) & 3u);
+    uint32_t i;
+    for (i = 0; i < TC_NVOICE; i++) {
+        if (tc_v[i].active && tc_v[i].src == TC_SRC_LIVE && tc_v[i].gate) {
+            tc_v[i].gate = 0;
+            tc_v[i].stage = 3u;
+        }
+    }
+    memset(tc_key_held_mask, 0, sizeof tc_key_held_mask);
+    tc.hold_key_mask = 0;
+    tc_synth_key_down(SLOT_TO_KEY[nxt], 88u);
 }
 
 static void tc_synth_drain_events(void)
