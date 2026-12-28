@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 5.1"
+#define FELUCCA_VERSION "TinyOS 5.0"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -100,6 +100,7 @@ static int32_t tc_build_seq_q15;
 static int32_t tc_hpf_lp_l, tc_hpf_lp_r;
 static int32_t tc_dc_l, tc_dc_r;
 static int32_t tc_tilt_l, tc_tilt_r;
+static int32_t tc_color_sm_q8, tc_cloud_sm_q8;
 
 #define DBG_MAGIC 0x44424731u
 struct felucca_dbg {
@@ -176,11 +177,18 @@ static void tc_audio_block(int32_t *out, uint32_t n)
         tc.dust = (uint8_t)(tc.dust_q8 >> 8);
     }
 
+    /* Smooth Q8 macro glides (~6 ms) to eliminate zipper noise on fast sweeps */
+    tc_color_sm_q8 += (((int32_t)tc.color << 8) - tc_color_sm_q8) >> 3;
+    tc_cloud_sm_q8 += (((int32_t)tc.cloud << 8) - tc_cloud_sm_q8) >> 3;
+    uint8_t color_sm = (uint8_t)(tc_color_sm_q8 >> 8);
+    uint8_t cloud_sm = (uint8_t)(tc_cloud_sm_q8 >> 8);
+    if (tc.cloud == 0u && cloud_sm < 2u) cloud_sm = 0u;
+
     /* Core 1 snapshot */
     tc_c1_job.world       = tc.world;
-    tc_c1_job.color       = tc.color;
+    tc_c1_job.color       = color_sm;
     tc_c1_job.alive       = tc.alive;
-    tc_c1_job.cloud       = tc.cloud;
+    tc_c1_job.cloud       = cloud_sm;
     tc_c1_job.pump        = tc.pump;
     tc_c1_job.hall        = tc.hall;
     tc_c1_job.chorus      = TC_WORLDS[tc.world % TC_NWORLDS].chorus;
@@ -208,8 +216,8 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     else           tc_cloud_job(0);
 
     /* Master mix: CLOUD=0 & HALL=0 & DELAY=OFF -> bit-exact 100% dry! */
-    int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256) ? 0 : 32767;
-    int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 95);
+    int32_t wet_amt = (cloud_sm == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256) ? 0 : 32767;
+    int32_t dry_amt = 32767 - ((int32_t)cloud_sm * 95);
     int32_t hp_k = 140 + ((tc.build_q15 * 7400) >> 15); /* ~30 Hz .. ~1.8 kHz */
     int32_t pump_g  = (int32_t)tc_pump_gain_q15;
     int32_t mst_g   = (int32_t)tc.master_q12;
@@ -470,7 +478,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "5.1", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "5.0", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();

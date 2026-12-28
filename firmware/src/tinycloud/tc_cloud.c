@@ -58,6 +58,7 @@ static struct {
     uint32_t ch_ph;
     int32_t  fb_l, fb_r;
     int32_t  dly_lp_l, dly_lp_r;
+    uint32_t dly_cur_l_q8, dly_cur_r_q8;
     int16_t  prev_up_l, prev_up_r;
     int32_t  frz_gain_q15;
     int32_t  spd_q12;
@@ -87,6 +88,8 @@ static void tc_cloud_init(void)
     tc_cl.spd_q12 = 4096;
     tc_cl.rng = 0xC10D3100u;
     tc_cl.dust_rng = 0xD0573401u;
+    tc_cl.dly_cur_l_q8 = 4096u << 8;
+    tc_cl.dly_cur_r_q8 = 4096u << 8;
 }
 
 static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int32_t beat_lock)
@@ -116,8 +119,8 @@ static void tc_cloud_spawn_grain(const tc_c1_job_t *j, const tc_world_t *w, int3
 
     uint32_t back;
     if (j->freeze) {
-        /* Strictly sample the rich ~1.0 s window right behind frozen wr */
-        back = 1200u + (r % 22000u);
+        /* Strictly sample the loudest ~0.8 s window right behind frozen wr */
+        back = 800u + (r % 18000u);
     } else {
         back = beat_lock
             ? ((j->beat_samples >> 2) * (1u + (r & 3u)))
@@ -200,13 +203,31 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
         int32_t dl = ((int32_t)tc_dry_prev[0][i * 2u] + (int32_t)tc_dry_prev[0][i * 2u + 1u]) >> 1;
         int32_t dr = ((int32_t)tc_dry_prev[1][i * 2u] + (int32_t)tc_dry_prev[1][i * 2u + 1u]) >> 1;
 
-        /* Tempo-synced stereo delay taps directly on tc_cloud_buf (0 B extra .pool!) */
+        /* Analog linear-interpolated stereo delay taps on tc_cloud_buf (0 B extra .pool!) */
         int32_t dly_in_l = 0, dly_in_r = 0;
         if (p->dly_mix > 0) {
-            uint32_t rl = (tc_cl.wr + TC_CLOUD_N - p->dly_tap_l) & TC_CLOUD_MASK;
-            uint32_t rr = (tc_cl.wr + TC_CLOUD_N - p->dly_tap_r) & TC_CLOUD_MASK;
-            int32_t dt_l = tc_cloud_buf[0][rl];
-            int32_t dt_r = p->dly_ping ? tc_cloud_buf[0][rr] : tc_cloud_buf[1][rr];
+            uint32_t tl_q8 = p->dly_tap_l << 8;
+            uint32_t tr_q8 = p->dly_tap_r << 8;
+            int32_t dl_s = ((int32_t)tl_q8 - (int32_t)tc_cl.dly_cur_l_q8) >> 5;
+            int32_t dr_s = ((int32_t)tr_q8 - (int32_t)tc_cl.dly_cur_r_q8) >> 5;
+            tc_cl.dly_cur_l_q8 = (uint32_t)((int32_t)tc_cl.dly_cur_l_q8 + dl_s);
+            tc_cl.dly_cur_r_q8 = (uint32_t)((int32_t)tc_cl.dly_cur_r_q8 + dr_s);
+
+            uint32_t l_pos = (tc_cl.wr << 8) + (TC_CLOUD_N << 8) - tc_cl.dly_cur_l_q8;
+            uint32_t r_pos = (tc_cl.wr << 8) + (TC_CLOUD_N << 8) - tc_cl.dly_cur_r_q8;
+            uint32_t li0 = (l_pos >> 8) & TC_CLOUD_MASK;
+            uint32_t li1 = (li0 + 1u) & TC_CLOUD_MASK;
+            int32_t  lf  = (int32_t)(l_pos & 255u);
+            int32_t  la0 = tc_cloud_buf[0][li0];
+            int32_t  dt_l = la0 + (((tc_cloud_buf[0][li1] - la0) * lf) >> 8);
+
+            uint32_t ri0 = (r_pos >> 8) & TC_CLOUD_MASK;
+            uint32_t ri1 = (ri0 + 1u) & TC_CLOUD_MASK;
+            int32_t  rf  = (int32_t)(r_pos & 255u);
+            const int16_t *rbuf = p->dly_ping ? tc_cloud_buf[0] : tc_cloud_buf[1];
+            int32_t  ra0 = rbuf[ri0];
+            int32_t  dt_r = ra0 + (((rbuf[ri1] - ra0) * rf) >> 8);
+
             tc_cl.dly_lp_l += ((dt_l - tc_cl.dly_lp_l) * 11000) >> 15;
             tc_cl.dly_lp_r += ((dt_r - tc_cl.dly_lp_r) * 11000) >> 15;
             dly_in_l = tc_cl.dly_lp_l;
@@ -215,8 +236,8 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
 
         /* Stop advancing & overwriting ring buffer once FREEZE write-gate settles! */
         if (tc_cl.spd_q12 > 64 && tc_cl.frz_gain_q15 > 64) {
-            int32_t dfb_l = p->dly_ping ? ((dly_in_r * p->dly_fb) >> 15) : ((dly_in_l * p->dly_fb) >> 15);
-            int32_t dfb_r = p->dly_ping ? ((dly_in_l * p->dly_fb) >> 15) : ((dly_in_r * p->dly_fb) >> 15);
+            int32_t dfb_l = tc_softclip(p->dly_ping ? ((dly_in_r * p->dly_fb) >> 15) : ((dly_in_l * p->dly_fb) >> 15));
+            int32_t dfb_r = tc_softclip(p->dly_ping ? ((dly_in_l * p->dly_fb) >> 15) : ((dly_in_r * p->dly_fb) >> 15));
             int32_t wl = ((dl + ((tc_cl.fb_l * fb_c) >> 15) + dfb_l) * tc_cl.frz_gain_q15) >> 15;
             int32_t wr = ((dr + ((tc_cl.fb_r * fb_c) >> 15) + dfb_r) * tc_cl.frz_gain_q15) >> 15;
             tc_cloud_buf[0][tc_cl.wr] = (int16_t)tc_clamp16(wl);
@@ -272,6 +293,11 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
         } else {
             gl = (gl * c_mix) >> 15;
             gr = (gr * c_mix) >> 15;
+            if (tc_cl.frz_gain_q15 <= 64) {
+                /* Gentle RMS stabilizer so frozen clouds float steadily around -26..-20 dB */
+                gl = tc_softclip((gl * 3) >> 1);
+                gr = tc_softclip((gr * 3) >> 1);
+            }
         }
 
         /* 2 input pre-diffuser allpasses (silky onset into FDN Hall) */
@@ -425,7 +451,7 @@ static void tc_cloud_job(uint32_t unused)
     tc_cl.frz_gain_q15 += (frz_tgt - tc_cl.frz_gain_q15) >> 4;
 
     /* Spawn organic or beat-synced grains (XIP); keep spawning smoothly while frozen! */
-    uint32_t spawn_int = j->freeze ? 900u : (1050u + (127u - j->cloud) * 14u);
+    uint32_t spawn_int = j->freeze ? 680u : (1050u + (127u - j->cloud) * 14u);
     if (!j->freeze && w->mosaic && (j->subdiv_trig & 6u)) {
         tc_cloud_spawn_grain(j, w, 1);
     } else if (j->freeze || !w->mosaic) {
@@ -445,7 +471,7 @@ static void tc_cloud_job(uint32_t unused)
         p.cloud_mix = 0;
     } else {
         p.cloud_mix = ((int32_t)j->cloud * 175) + (j->build_q15 >> 2);
-        if (j->freeze && p.cloud_mix < 16000) p.cloud_mix = 16000;
+        if (j->freeze && p.cloud_mix < 26000) p.cloud_mix = 26000;
         if (p.cloud_mix > 26000) p.cloud_mix = 26000;
     }
 
@@ -492,6 +518,8 @@ static void tc_cloud_job(uint32_t unused)
         p.hall_mix = 0;
     } else {
         p.hall_mix = ((int32_t)j->hall * 140) + (j->build_q15 >> 3);
+        if (j->freeze && p.hall_mix < (j->hall > 40u ? 18500 : 12000))
+            p.hall_mix = (j->hall > 40u ? 18500 : 12000);
         if (p.hall_mix > 22000) p.hall_mix = 22000;
     }
 

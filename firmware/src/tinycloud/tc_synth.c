@@ -890,21 +890,24 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 sig_a = (((sat * v->env) >> 15) * vel_g) >> 16;
                 sig_a = (sig_a * tr_g) >> 15;
             } else if (topo == TOPO_VOCAL_CHOP) {
-                /* Dual-Formant Vocal Chop (Ah->Eh->Oh->Oo via v->m_f[0..3], ZERO divides) */
+                /* 3-Formant Vocal Chop (F1, F2, F3 parallel SVF across 5 vowels, ZERO divides) */
                 v->ph[0] += inc_eff + (uint32_t)((int32_t)(inc_eff >> 14) * (da + vib));
                 v->ph_sub += (inc_eff >> 1);
                 int32_t glot = (tc_sin_q15(v->ph[0], v_wta) >> 1) + (tc_sin_q15(v->ph[0], b->sin_tbl) >> 2);
                 int32_t breath = ((tc_rng_step(&b->rng) >> 10) * (12 + (mallet >> 1))) >> 4;
                 int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * (int32_t)v->v_sub_lvl) >> 8;
                 int32_t exc = tc_clamp16(glot + breath);
-                int32_t f1 = v->m_f[0], f2 = v->m_f[1], q1 = v->m_f[2], q2 = v->m_f[3];
-                int32_t hp1 = exc - v->m_s1[0] - ((v->m_s1[1] * q1) >> 15);
-                v->m_s1[1] = tc_clamp16(v->m_s1[1] + ((f1 * hp1) >> 15));
-                v->m_s1[0] = tc_clamp16(v->m_s1[0] + ((f1 * v->m_s1[1]) >> 15));
-                int32_t hp2 = exc - v->m_s2[0] - ((v->m_s2[1] * q2) >> 15);
+                int32_t f1 = v->m_f[0], f2 = v->m_f[1], f3 = v->m_f[2], q = v->m_f[3];
+                int32_t hp1 = exc - v->m_s1[0] - ((v->m_s2[0] * q) >> 15);
+                v->m_s2[0] = tc_clamp16(v->m_s2[0] + ((f1 * hp1) >> 15));
+                v->m_s1[0] = tc_clamp16(v->m_s1[0] + ((f1 * v->m_s2[0]) >> 15));
+                int32_t hp2 = exc - v->m_s1[1] - ((v->m_s2[1] * q) >> 15);
                 v->m_s2[1] = tc_clamp16(v->m_s2[1] + ((f2 * hp2) >> 15));
-                v->m_s2[0] = tc_clamp16(v->m_s2[0] + ((f2 * v->m_s2[1]) >> 15));
-                int32_t vox = tc_softclip((v->m_s1[1] + ((v->m_s2[1] * 24000) >> 15) + (sub >> 1)) >> 1);
+                v->m_s1[1] = tc_clamp16(v->m_s1[1] + ((f2 * v->m_s2[1]) >> 15));
+                int32_t hp3 = exc - v->m_s1[2] - ((v->m_s2[2] * q) >> 15);
+                v->m_s2[2] = tc_clamp16(v->m_s2[2] + ((f3 * hp3) >> 15));
+                v->m_s1[2] = tc_clamp16(v->m_s1[2] + ((f3 * v->m_s2[2]) >> 15));
+                int32_t vox = tc_softclip((v->m_s2[0] + ((v->m_s2[1] * 24000) >> 15) + ((v->m_s2[2] * 14000) >> 15) + (sub >> 1)) >> 1);
                 int32_t vs = (((vox * v->env) >> 15) * vel_g) >> 16;
                 sig_a = (((vs * bellows_g) >> 15) * tr_g) >> 15;
             } else {
@@ -1015,26 +1018,24 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
             else v->inc = (uint32_t)((int32_t)v->inc + step);
         }
         if (v->topo == TOPO_VOCAL_CHOP) {
-            /* Vowel morph Ah -> Eh -> Oh -> Oo (COLOR + Aftertouch + optional groove) */
-            static const int16_t VF1[4] = {3403, 2472, 2658, 1400};
-            static const int16_t VF2[4] = {5077, 8548, 3914, 4054};
-            int32_t vm = ((int32_t)v->v_color * 24) + (tc.at_q15 >> 5)
+            /* 5-vowel morph Ah -> Eh -> Oh -> Oo -> Ee (COLOR + AT + optional groove) */
+            static const int16_t VF1[5] = {3403, 2472, 2658, 1400, 1260};
+            static const int16_t VF2[5] = {5077, 8548, 3914, 4054, 10620};
+            static const int16_t VF3[5] = {11320, 11500, 11100, 10400, 13800};
+            int32_t vm = ((int32_t)v->v_color * 32) + (tc.at_q15 >> 4)
                        + (v->groove ? ((int32_t)(phase_q16 >> 8) * 3) : 0);
             if (vm < 0) vm = 0;
-            if (vm > 3072) vm = 3072;
+            if (vm > 4095) vm = 4095;
             uint32_t idx = (uint32_t)(vm >> 10);
-            if (idx > 2u) idx = 2u;
+            if (idx > 3u) idx = 3u;
             int32_t fr = vm & 1023;
             v->m_f[0] = VF1[idx] + (((VF1[idx + 1u] - VF1[idx]) * fr) >> 10);
             v->m_f[1] = VF2[idx] + (((VF2[idx + 1u] - VF2[idx]) * fr) >> 10);
-            int32_t q1 = 6800 + ((127 - (int32_t)v->v_mallet) * 32);
-            int32_t q2 = 7400 + ((127 - (int32_t)v->v_mallet) * 36);
-            if (q1 < 5800) q1 = 5800;
-            if (q1 > 12000) q1 = 12000;
-            if (q2 < 6200) q2 = 6200;
-            if (q2 > 13000) q2 = 13000;
-            v->m_f[2] = q1;
-            v->m_f[3] = q2;
+            v->m_f[2] = VF3[idx] + (((VF3[idx + 1u] - VF3[idx]) * fr) >> 10);
+            int32_t q = 6600 + ((127 - (int32_t)v->v_mallet) * 34);
+            if (q < 5600) q = 5600;
+            if (q > 12400) q = 12400;
+            v->m_f[3] = q;
         }
         if (v->topo == TOPO_ANALOG_BLEP) {
             uint32_t dt20 = v->inc >> 12;
