@@ -1,4 +1,4 @@
-# TinyOS 3.4 — Build- & Meilenstein-Report (`feat/tinyos-3-cloud`)
+# TinyOS 3.5 — Build- & Meilenstein-Report (`feat/tinyos-3-cloud`)
 
 > **Ziel-Hardware:** M-VAVE FM-1 (AC791N / WL82, `pi32v2` Dual-Core, reine Fixed-Point-DSP ohne FPU) · **Identity:** `FM-1_920` · **Design:** Daylight Ceramic Studio (`#F4F0E8`).
 
@@ -13,52 +13,53 @@
 | **M3.2** (`3.2-flow`) | `59bb9ae` | `52310504048` (PASS, 47 s) | `TinyOS_3.2_LiveFlow.fwsc`<br>`aa8e12e1d471eb635b579ea84cc300d01f0ac2061668bbe3a09f3095ad0c8c23` | `TinyOS_3.2_LiveFlow-1core.fwsc`<br>`bdab7cc542969d27e2cbfdf84c8133b706540387012663376fc5b35a257c020e` |
 | **M3.3** (`3.3`) | `ec62e94` | `52310926310` (PASS, 40 s) | `TinyOS_3.3_Studio.fwsc`<br>`c960e472314300b9d92f823c4d1012a45e18d6334fc560e8b5fc2d2fcb177330` | `TinyOS_3.3_Studio-1core.fwsc`<br>`64f48a308405d172a0022f62c0cca453f0219cd780a3d4d8b5638605d9451360` |
 | **M3.4** (`3.4`) | `322dc8c` | `52321190699` (PASS, 53 s) | `TinyOS_3.4_Flow.fwsc`<br>`92f44cf47a33180ded5fec3d1dba8459ed613e3bade6d261f7bae7b311164976` | `TinyOS_3.4_Flow-1core.fwsc`<br>`fd17fd374006d1cadba9142db9b754d1ba23c4df0b345e3fba82ce3eb542295f` |
+| **M3.5** (`3.5`) | `ec6eada` | `52322558532` (PASS, 70 s) | `TinyOS_3.5_Instruments.fwsc`<br>`322a96aba1f66e78035e59c8bc0a8228d1e2e175140c7e87f8bff320fc5a847c` | `TinyOS_3.5_Instruments-1core.fwsc`<br>`a6e86d6aa18cbacafb470ed870aca25ac44affdd773b2fb8e1d8dafdf8fcde45` |
 
-**Unveränderte Safety-/Flashing-Komponenten (alle 5 Runs):**
+**Unveränderte Safety-/Flashing-Komponenten (alle 6 Runs):**
 - Boot-Stub (`stub.lock`): `2,268 B / 3,808 B (59.6%)`, Version `3`, SHA-256 `baee55ed142fe1cc`
 - Update-Loader (`ota.bin`): `7,707 B`, Identity `FM-1_920`
 - Register-Isolation: `ok register access: hal/ only (src/, loader/ clean)`
-- `.ram_text`: `1,103 insns, no calls` · `.rhot` (M3.4): `1,312 insns from 0x1c00da4, 0 calls through a register, none direct out of RAMTEXT`
+- `.ram_text`: `1,103 insns, no calls` · `.rhot` (M3.5): `1,904 insns from 0x1c00da4, 0 calls through a register, none direct out of RAMTEXT`
 
 ---
 
 ## 2. Speicher-Entwicklung (Dual-Core)
 
-| Region | Limit | M3.0 | M3.1 | M3.2 | M3.3 | M3.4 | Frei in M3.4 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| **XIP** | `573,440 B` | `56,372 B` (9.8%) | `60,892 B` (10.6%) | `65,196 B` (11.4%) | `66,292 B` (11.6%) | **`70,292 B`** (12.3%) | **`503,148 B`** |
-| **RAM** (`.data+.bss`) | `98,304 B` | `19,500 B` (19.8%) | `19,916 B` (20.3%) | `24,652 B` (25.1%) | `24,796 B` (25.2%) | **`29,516 B`** (30.0%) | **`68,788 B`** |
-| **POOL** | `344,064 B` | `301,056 B` (87.5%) | `319,488 B` (92.9%) | `319,488 B` (92.9%) | `319,488 B` (92.9%) | **`319,488 B`** (92.9%) | **`24,576 B`** *(Ziel ≥ 16 KiB)* |
-| **RAMTEXT** | `24,576 B` | `3,608 B` (14.7%) | `6,812 B` (27.7%) | `6,816 B` (27.7%) | `6,816 B` (27.7%) | **`7,380 B`** (30.0%) | **`17,196 B`** *(Ziel ≥ 8 KiB)* |
-| **NOINIT** | `15,664 B` | `228 B` (1.5%) | `228 B` (1.5%) | `228 B` (1.5%) | `228 B` (1.5%) | **`228 B`** (1.5%) | `15,436 B` |
-| **RES** | `49,088 B` | `7,104 B` (14.5%) | `7,104 B` (14.5%) | `7,104 B` (14.5%) | `7,104 B` (14.5%) | **`7,104 B`** (14.5%) | `41,984 B` |
-| **RES2** | `16,320 B` | `1,640 B` (10.0%) | `1,640 B` (10.0%) | `1,640 B` (10.0%) | `1,640 B` (10.0%) | **`1,640 B`** (10.0%) | `14,680 B` |
+| Region | Limit | M3.0 | M3.1 | M3.2 | M3.3 | M3.4 | M3.5 | Frei in M3.5 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **XIP** | `573,440 B` | `56,372 B` | `60,892 B` | `65,196 B` | `66,292 B` | `70,292 B` | **`73,556 B`** (12.8%) | **`499,884 B`** |
+| **RAM** | `98,304 B` | `19,500 B` | `19,916 B` | `24,652 B` | `24,796 B` | `29,516 B` | **`38,012 B`** (38.7%) | **`60,292 B`** |
+| **POOL** | `344,064 B` | `301,056 B` | `319,488 B` | `319,488 B` | `319,488 B` | `319,488 B` | **`319,488 B`** (92.9%) | **`24,576 B`** *(+0 B!)* |
+| **RAMTEXT** | `24,576 B` | `3,608 B` | `6,812 B` | `6,816 B` | `6,816 B` | `7,380 B` | **`9,044 B`** (36.8%) | **`15,532 B`** *(Ziel ≥ 6 KiB)* |
+| **NOINIT** | `15,664 B` | `228 B` | `228 B` | `228 B` | `228 B` | `228 B` | **`228 B`** (1.5%) | `15,436 B` |
+| **RES** | `49,088 B` | `7,104 B` | `7,104 B` | `7,104 B` | `7,104 B` | `7,104 B` | **`13,248 B`** (27.0%) | **`35,840 B`** *(+6,144 B WT)* |
+| **RES2** | `16,320 B` | `1,640 B` | `1,640 B` | `1,640 B` | `1,640 B` | `1,640 B` | **`1,640 B`** (10.0%) | `14,680 B` |
 
-**1-Core M3.4:** XIP `69,312 B` (12.1%), RAM `27,032 B` (27.5%), POOL `319,488 B` (92.9%), RAMTEXT `7,380 B` (30.0%).
-
----
-
-## 3. Architektur- & Feature-Highlights (`3.0 → 3.4`)
-- **RAMTEXT Hot Loops (`.rhot.tc`):** Beide heißen Inner-Loops (`tc_synth_render_hot` auf Core 0 inkl. Key-Off-Thump, `tc_cloud_dsp_hot` auf Core 1 inkl. Breathing `DUST`) laufen direkt aus SRAM (`0x01C00DA4`, **0 Calls nach XIP**, **0 Divisionen**, Aufruf über `FM1_FAR()`).
-- **22,05-kHz Stereo-Speicherbudget (`.pool`):** `262,144 B` (3-s-Stereo-Cloud) + `2,048 B` (Pre-Diffuser) + `24,576 B` (4-Line-Hadamard-FDN-Hall) + `30,720 B` (`240×64` Canvas) = `319,488 B` (**24 KiB Reserve**, 0 B Mehrverbrauch in 3.4).
-- **Neu in TinyOS 3.4:**
-  - **27-LED Live-Guide (`tc_ui.c`):** 4-stufiges Software-PWM (`0`=aus, `1`=Skala, `2`=klingender Loop, `3`=Taste/`HOLD`), umschaltbar via `Hold GLO` → `PRESETS` (`LED GUIDE`, flash-gespeichert, `TC_PERSIST_MAGIC 0x54433334`).
-  - **Pianist-Voice-Leading + Velocity-Harmonie-Bloom (`tc_synth.c`):** Automatisch bewegungsarme Oberstimmen-Inversion um den letzten Akkord-Centroid bei exaktem Grundton; Dynamik öffnet `Dreiklang` → `M7/m9/9` → `9/11` + breiteres Strum.
-  - **Hands-Free Smart Chord-Hold (`OCT- + OCT+` 60-ms-Combo):** Hält den letzten Akkord bis zum nächsten Anschlag (`HLD`-Chip, `OCT-`/`OCT+`-LEDs, `HOME` löst sofort aus; 5-s-UBOOT-Combo bleibt intakt).
-  - **Felt Key-Off-Thump & Breathing `DUST` (`tc_synth.c`, `tc_cloud.c`):** Mechanischer Dämpferimpuls auf `FELT CLOUD`, `VIBRA TREM`, `GLASS PLUCK`; rein prozedurales Band-/Vinyl-Flüstern über Audio-Envelope-Follower (fällt in Pausen exakt auf **0**).
-  - **Dual-Loop `Part A ↔ Part B` (`tc_looper.c`, ~9,2 KiB `.bss`):** Zweiter 768-Event-Slot; `Hold PLAY` wechselt quantisiert auf **Bar 1** (laufend) bzw. sofort (gestoppt). `Hold REC` löscht nur den aktiven Slot.
-  - **5. Arp-Muster `EUCLID` (`tc_arp.c`):** 16-Step 3/16 + punktierte-8tel-Groove, phasenstarr an Bar 1 gelockt.
-  - **Musical `MUTATE` (`Hold EDIT`):** Würfelt `COLOR/ALIVE/CLOUD/LAYER/MALLET/HALL` innerhalb sicherer Leitplanken (`HOME` stellt die Welt wieder her).
-  - **MPC-CC-Erweiterung (`tc_clock.c`):** `CC 32` (Hold), `CC 33` (Loop A↔B), `CC 34` (DUST), `CC 35` (MUTATE).
-- **Lokaler Web-Installer:** Aktualisiert unter `build/site/webapp/installer/index.html` mit `build/site/firmware/tinyos-3.4.fwsc` (`FM-1_920`).
+**1-Core M3.5:** XIP `72,312 B` (12.6%), RAM `35,512 B` (36.1%), POOL `319,488 B` (92.9%), RAMTEXT `9,044 B` (36.8%), RES `13,248 B` (27.0%).
 
 ---
 
-## 4. Kurze Hardware-Test-Checkliste (`TinyOS 3.4` + MPC Sample)
-1. **Flash & Boot:** `TinyOS_3.4_Flow.fwsc` über `build/site/webapp/installer/index.html` flashen → Boot-Splash `TINYOS` / `3.4` prüfen.
-2. **27-LED-Guide:** `SELECT` drehen → Skalentöne leuchten sanft (`1`); Loop abspielen → Loop-Töne leuchten mittel (`2`); Taste drücken → voll hell (`3`). `Hold GLO` → `PRESETS` schaltet `LED GUIDE` sauber `ON/OFF`.
-3. **Voice-Leading & Velocity-Bloom:** Im `CHORD`-Modus weich (`<60`), mittel und kräftig (`>=100`) anschlagen → Dreiklang → `M7/m9/9` → `9/11` + hörbar ruhigere Stimmführung.
-4. **Smart Chord-Hold:** `OCT- + OCT+` gleichzeitig tippen → `HLD`-Chip leuchtet, Akkord bleibt stehen, neuer Anschlag löst nahtlos ab; `HOME` beendet `HOLD`.
-5. **Key-Off-Thump & Breathing `DUST`:** Auf `FELT CLOUD` Tasten loslassen (dezenter Filz-Dämpferimpuls); in Pausen absolute Stille (kein Dauerrauschen!).
-6. **Dual-Loop `A ↔ B` & `EUCLID`:** Slot `A` aufnehmen → `Hold PLAY` (quantisierter Wechsel auf `B` ab Bar 1) → Slot `B` aufnehmen → zwischen `A`/`B` umschalten. `Hold ARP` → `EUCLID` gegen gerade MPC-Kick testen.
-7. **Musical `MUTATE` & CCs:** `Hold EDIT` (`MUTATED`-Toast, stets musikalischer Sound, `HOME` = Reset). MPC-CCs `32–35` testen.
+## 3. Neu in `TinyOS 3.5` (Boutique Sound Engine & 16 Instruments)
+- **12 bandlimitierte 256-Sample-Wavetables (`tc_tables.h`, `6,144 B` in `.res`):** `WT_MELLO_FLUTE`, `WT_TAPE_STRINGS`, `WT_CHOIR_AAH`, `WT_CHOIR_OOH`, `WT_PUMP_ORGAN`, `WT_BOWED_CELLO`, `WT_GLASS_BOW`, `WT_TINE_BELL`, `WT_WARM_SAW`, `WT_HOLLOW_WOOD`, `WT_SOFT_BRASS`, `WT_REESE_GRIT` (Lanczos-geglättet, DC-frei, peak-normalisiert ±30000).
+- **5 spezialisierte Q15/Q31-Topologien in `tc_synth.c` (alle heißen Loops in `.rhot.tc`, 0 Divisionen, 0 XIP-Calls):**
+  1. **`TOPO_STRING_KS`** — Karplus-Strong mit Allpass-Fraktional-Tuning, `8 × 512 int16_t` (`8,192 B` in `.bss`, 0 B `.pool`), 22-kHz-Fallback unter 86,5 Hz.
+  2. **`TOPO_TINE_EP`** — Grundton + 2 inharmonische Glockentöne (`2.76×`, `7.04×`), asymmetrischer Velocity-Röhren-Bark (`vel > 85`), echtes Stereo-Autopan-Tremolo.
+  3. **`TOPO_WAVETABLE`** — Stufenloses 2-Tabellen-Morphing via `COLOR + AT`, Atem-/Bogen-Exciter, 2-Pol-SVF, Blasebalg- (`TC_AT_BELLOWS`) & Vibrato-Aftertouch (`TC_AT_VIBRATO`).
+  4. **`TOPO_ANALOG_BLEP`** — 3-fach detuned Fixed-Point PolyBLEP Saw/PWM (`dt20/blep_inv` in XIP vorberechnet), Sub-Oktave, resonanter SVF mit Drive & flüssigem Portamento/Glide im `SINGLE`-Modus.
+  5. **`TOPO_MODAL_MALLET`** — 4 präzise gestimmte Moden (inkl. Handpan `1 : 2 : 3 : 4.2`) + Vibraphon-Motor-Tremolo.
+- **Auto-Gain (`trim_q8`) & Core 1 Stereo-Chorus (`tc_cloud.c`):** Ausgeglichene Nominalpegel über alle 16 Instrumente; 2 modulierte Kurz-Taps (~12–22 ms) direkt aus `tc_cloud_buf` (**0 B extra `.pool`**!).
+- **16 Instrumente in 4 Familien (`KEYS` / `PLUCK` / `ATMOS` / `BASS` & `LEAD`):** Header zeigt `01..16`, farbiges Familien-Badge in der Aura, `SCULPT` (`LAYER · CHAR · HALL · MOTION`), `CC 20` (`val >> 3`) & `TC_PERSIST_MAGIC 0x54433335`.
+- **Lokaler Web-Installer:** Aktualisiert unter `build/site/webapp/installer/index.html` mit `build/site/firmware/tinyos-3.5.fwsc` (`FM-1_920`).
+
+---
+
+## 4. Kurze Hardware-Test-Checkliste (`TinyOS 3.5` + MPC Sample)
+1. **Flash & Boot:** `TinyOS_3.5_Instruments.fwsc` über `build/site/webapp/installer/index.html` flashen → Boot-Splash `TINYOS` / `3.5` prüfen.
+2. **16 Instrumente & Auto-Gain:** `PRESETS` 01→16 durchdrehen → Familien-Badge (`KEYS`/`PLUCK`/`ATMOS`/`BASS`/`LEAD`) und ausgeglichenen Pegel zwischen `03 MELLO FLUTE`, `05 NYLON HARP` und `14 REESE WARM` prüfen.
+3. **Topologie-Highlights:**
+   - `01 FELT PIANO` / `05 NYLON HARP`: Stimmung über alle 27 Tasten (Allpass-KS) + Key-Off-Thump.
+   - `02 REED RHODES`: Weich glockig, bei hartem Anschlag (`vel > 85`) leichter Bark + Stereo-Autopan (`MOTION`).
+   - `08 HANG DRUM`: Authentic `1 : 2 : 3 : 4.2` Obertöne.
+   - `10 CHOIR MIST`: `COLOR` morpht weich `OOH ↔ AAH` + breiter Chorus.
+   - `14 REESE WARM` / `15 LOFI LEAD` in `SINGLE`: flüssiges Glide + AT-Vibrato auf `15`.
+4. **MPC `CC 20` & Scenes:** Von der MPC `CC 20` (`0..127` → 16 Instrumente) sowie Factory-Scenes `A–D` testen.
