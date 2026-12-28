@@ -35,6 +35,7 @@ typedef struct {
     uint8_t  cc_prev_hold;    /* rising-edge guard for CC 32 */
     uint8_t  cc_prev_slot;    /* rising-edge guard for CC 33 */
     uint8_t  cc_prev_mutate;  /* rising-edge guard for CC 35 */
+    uint8_t  cc_prev_sub;     /* rising-edge guard for CC 40 */
     uint8_t  sustain;         /* CC 64 sustain pedal */
     uint8_t  midi_rx_flash;   /* brief UI indicator */
 } tc_clock_t;
@@ -296,6 +297,17 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
     case 38: /* MPC-Style Swing (50..68%) */
         tc.swing = (uint8_t)(50u + (((uint32_t)val * 18u) / 127u));
         tc.ui_dirty_cc = 1;
+        break;
+    case 39: /* Stereo Delay mode: 0=OFF, 1=DOT 1/8, 2=1/4, 3=PING */
+        tc.delay_mode = (uint8_t)(val >> 5);
+        tc.ui_dirty_cc = 1;
+        break;
+    case 40: /* Smart Auto-Sub toggle (rising-edge) */
+        if (on && !tc_clk.cc_prev_sub) {
+            tc.auto_sub ^= 1u;
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_sub = on;
         break;
     case 64:
         tc_clk.sustain = on;

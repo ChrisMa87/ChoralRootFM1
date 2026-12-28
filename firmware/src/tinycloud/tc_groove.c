@@ -249,8 +249,8 @@ static void tc_groove_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL])
         return;
     }
     tc_grv_blk_t blk;
-    blk.lvl_q15 = ((int32_t)tc.groove_lvl * 190);
-    if (blk.lvl_q15 > 24500) blk.lvl_q15 = 24500;
+    blk.lvl_q15 = ((int32_t)tc.groove_lvl * 135);
+    if (blk.lvl_q15 > 17500) blk.lvl_q15 = 17500;
     blk.spd_q12 = tc_tape_speed_q12;
     blk.rng = tc_grv.rng;
     blk.sin_tbl = TC_SIN;

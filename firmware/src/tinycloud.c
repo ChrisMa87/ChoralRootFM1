@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 4.2"
+#define FELUCCA_VERSION "TinyOS 5.0"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,7 +77,7 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 4.2 ----- */
+/* ----------------------------------------------------- TinyOS 5.0 ----- */
 #include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
@@ -191,6 +191,7 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_c1_job.subdiv_trig = tc_clk.subdiv_trig;
     tc_c1_job.ext_playing = tc_clk.playing;
     tc_c1_job.dust        = tc.dust;
+    tc_c1_job.delay_mode  = tc.delay_mode;
     tc_c1_job.at_q15      = tc.at_q15 > tc_lp.loop_at_q15 ? tc.at_q15 : tc_lp.loop_at_q15;
     tc_c1_job.build_q15   = tc.build_q15;
     tc_c1_job.phase_q16   = tc_clk.phase_q16;
@@ -206,8 +207,8 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     if (c1_posted) (void)cr_c1_wait();
     else           tc_cloud_job(0);
 
-    /* Master mix: CLOUD=0 & HALL=0 -> bit-exact 100% dry! CLOUD=0 & HALL>0 -> dry + optional Hall only */
-    int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.build_q15 < 256) ? 0 : 32767;
+    /* Master mix: CLOUD=0 & HALL=0 & DELAY=OFF -> bit-exact 100% dry! */
+    int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256) ? 0 : 32767;
     int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 95);
     int32_t hp_k = 140 + ((tc.build_q15 * 7400) >> 15); /* ~30 Hz .. ~1.8 kHz */
     int32_t pump_g  = (int32_t)tc_pump_gain_q15;
@@ -468,7 +469,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", pal->ink, pal->bg);
     cv_blit(0, 96);
     cv_begin(240, 40, pal->bg);
-    cv_text_c(120, 6, &AF_S, "4.2", pal->stone, pal->bg);
+    cv_text_c(120, 6, &AF_S, "5.0", pal->stone, pal->bg);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", pal->verm, pal->bg);
     cv_blit(0, 160);
     lcd_sync();

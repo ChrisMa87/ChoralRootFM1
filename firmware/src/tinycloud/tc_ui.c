@@ -63,6 +63,7 @@ static void tc_apply_world_defaults(uint8_t widx)
     tc.freeze  = w->def_frz;
     tc.reverse = w->def_rev;
     tc.shimmer = w->def_shm;
+    tc.delay_mode = w->def_delay;
     tc.tape_stop = 0;
     tc_ui.dirty = 1;
 }
@@ -187,6 +188,8 @@ static void tc_settings_load(void)
         tc.swing      = (p.swing >= 50u && p.swing <= 68u) ? p.swing : 50u;
         tc.theme_dusk = p.theme_dusk & 1u;
         tc.master_tone = p.master_tone <= 2u ? p.master_tone : 1u;
+        tc.delay_mode = p.delay_mode < TC_DLY_COUNT ? p.delay_mode : 0u;
+        tc.auto_sub = p.auto_sub & 1u;
         tc.dust = tc.dust_tgt = p.dust <= 127u ? p.dust : 48u;
         tc.dust_q8 = (uint16_t)tc.dust << 8;
         for (i = 0; i < 4u; i++) {
@@ -218,6 +221,8 @@ static void tc_settings_load(void)
     tc.swing = 50;
     tc.theme_dusk = 0;
     tc.master_tone = 1;
+    tc.delay_mode = 0;
+    tc.auto_sub = 0;
     tc.dust = tc.dust_tgt = 48;
     tc.dust_q8 = (uint16_t)(48u << 8);
     tc_apply_world_defaults(0);
@@ -250,6 +255,8 @@ static void tc_settings_save(void)
     p.swing      = tc.swing;
     p.theme_dusk = tc.theme_dusk & 1u;
     p.master_tone = tc.master_tone <= 2u ? tc.master_tone : 1u;
+    p.delay_mode = tc.delay_mode < TC_DLY_COUNT ? tc.delay_mode : 0u;
+    p.auto_sub = tc.auto_sub & 1u;
     p.dust = tc.dust_tgt;
     for (i = 0; i < 4u; i++) p.scenes[i] = tc_scenes[i];
     /* Click-free fade out around flash erase/program */
@@ -556,7 +563,7 @@ static void tc_ui_input(void)
             {
                 const tc_world_t *nw = &TC_WORLDS[tc.world];
                 char wb[24];
-                str_cpy(wb, TC_FAM_NAMES[nw->family % 5u], sizeof wb);
+                str_cpy(wb, TC_FAM_NAMES[nw->family % 6u], sizeof wb);
                 tc_cat_str(wb, sizeof wb, " ");
                 {
                     uint32_t wn = (uint32_t)tc.world + 1u;
@@ -571,7 +578,13 @@ static void tc_ui_input(void)
             }
         }
         if (e_alg) {
-            if (cur_btns & (1u << panel.btn[B_ARP])) {
+            if (tc.view == TC_VIEW_EDIT) {
+                int32_t dm = (int32_t)tc.delay_mode + e_alg;
+                while (dm < 0) dm += (int32_t)TC_DLY_COUNT;
+                while (dm >= (int32_t)TC_DLY_COUNT) dm -= (int32_t)TC_DLY_COUNT;
+                tc.delay_mode = (uint8_t)dm;
+                tc_ui.dirty = 1;
+            } else if (cur_btns & (1u << panel.btn[B_ARP])) {
                 tc.arp_mode = (uint8_t)(((int32_t)tc.arp_mode + e_alg + (int32_t)TC_ARP_COUNT * 4) % (int32_t)TC_ARP_COUNT);
                 tc_ui.arp_used_enc = 1;
                 char ab[18]; str_cpy(ab, "ARP ", sizeof ab); tc_cat_str(ab, sizeof ab, TC_ARP_NAMES[tc.arp_mode]);
@@ -585,7 +598,10 @@ static void tc_ui_input(void)
             }
         }
         if (e_sel) {
-            if (tc.build_held) {
+            if (tc.view == TC_VIEW_EDIT) {
+                tc.auto_sub ^= 1u;
+                tc_ui.dirty = 1;
+            } else if (tc.build_held) {
                 tc.build_bars = (tc.build_bars == 2u) ? 4u : 2u;
                 tc_ui.dirty = 1;
             } else {
@@ -841,7 +857,7 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w, const tc_pa
     {
         int32_t fy = 31 - strip_y;
         if (fy > -16 && fy < 64) {
-            uint8_t fam = w->family < 5u ? w->family : 0u;
+            uint8_t fam = w->family < 6u ? w->family : 0u;
             uint16_t fc = tc_fam_col(pal, fam);
             cv_rrect(8, fy, 42, 13, 4, fc, pal->bg);
             cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], pal->cream, fc);
@@ -922,10 +938,23 @@ static void tc_draw_edit_strip(int32_t strip_y, const tc_pal_t *pal)
     cv_rrect(8, y0, 224, 120, 10, pal->card, pal->bg);
     cv_frame(8, y0, 224, 120, pal->bdr);
     cv_text_on(18, y0 + 8, &AF_M, "SCULPT", pal->ink, pal->card);
-    cv_text_r(222, y0 + 10, &AF_S, "EDIT / HOME", pal->stone, pal->card);
+    {
+        char db[14];
+        uint16_t d_bg = tc.delay_mode ? pal->k1 : pal->bg;
+        uint16_t d_fg = tc.delay_mode ? pal->cream : pal->stone;
+        str_cpy(db, "DLY:", sizeof db);
+        tc_cat_str(db, sizeof db, TC_DLY_NAMES[tc.delay_mode % TC_DLY_COUNT]);
+        cv_rrect(92, y0 + 7, 74, 15, 4, d_bg, pal->card);
+        cv_text_c(129, y0 + 8, &AF_S, db, d_fg, d_bg);
+
+        uint16_t s_bg = tc.auto_sub ? pal->k4 : pal->bg;
+        uint16_t s_fg = tc.auto_sub ? pal->cream : pal->stone;
+        cv_rrect(170, y0 + 7, 52, 15, 4, s_bg, pal->card);
+        cv_text_c(196, y0 + 8, &AF_S, tc.auto_sub ? "SUB:-1" : "SUB:OF", s_fg, s_bg);
+    }
     cv_rect(18, y0 + 27, 204, 1, pal->bdr);
     for (k = 0; k < 4u; k++) {
-        int32_t ry = y0 + 36 + (int32_t)k * 20;
+        int32_t ry = y0 + 34 + (int32_t)k * 18;
         if (ry < -18 || ry > 68) continue;
         cv_text_on(18, ry, &AF_S, SL[k], pal->ink, pal->card);
         int32_t bw = (int32_t)((SV[k] * 116u) / 127u);
@@ -935,6 +964,7 @@ static void tc_draw_edit_strip(int32_t strip_y, const tc_pal_t *pal)
         fmt_int(vb, (int32_t)((SV[k] * 100u + 63u) / 127u));
         cv_text_r(222, ry, &AF_S, vb, pal->stone, pal->card);
     }
+    cv_text_c(120, y0 + 104, &AF_S, "ALG:DLY  SEL:SUB  EDIT/HOME", pal->stone, pal->card);
 }
 
 static void tc_draw_groove_strip(int32_t strip_y, const tc_pal_t *pal)

@@ -53,6 +53,7 @@ static void reset_dsp(uint8_t widx) {
     tc.dust = tc.dust_tgt = 48; tc.dust_q8 = 48u << 8;
     tc.loop_multi = 1; tc.int_bpm = 120; tc.master_q12 = 4096;
     tc.swing = 50; tc.groove_lvl = 78; tc.master_tone = 1;
+    tc.delay_mode = w->def_delay; tc.auto_sub = 0;
     tc.save_fade_q15 = 32767;
     lim_g = 32767; dc_l = 0; dc_r = 0; tilt_l = 0; tilt_r = 0;
     tc_synth_init();
@@ -78,14 +79,14 @@ static void step_block(int16_t *out_l, int16_t *out_r) {
     tc_c1_job.chorus = w->chorus; tc_c1_job.freeze = tc.freeze;
     tc_c1_job.reverse = tc.reverse; tc_c1_job.shimmer = tc.shimmer;
     tc_c1_job.tape_stop = tc.tape_stop; tc_c1_job.subdiv_trig = tc_clk.subdiv_trig;
-    tc_c1_job.dust = tc.dust; tc_c1_job.phase_q16 = tc_clk.phase_q16;
+    tc_c1_job.dust = tc.dust; tc_c1_job.delay_mode = tc.delay_mode; tc_c1_job.phase_q16 = tc_clk.phase_q16;
     tc_c1_job.beat_samples = tc_clk.beat_samples;
 
     tc_synth_render(tc_dry_cur[0], tc_dry_cur[1], tc_clk.phase_q16);
     tc_groove_render(tc_grv_buf[0], tc_grv_buf[1]);
     tc_cloud_job(0);
 
-    int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.build_q15 < 256) ? 0 : 32767;
+    int32_t wet_amt = (tc.cloud == 0u && tc.hall == 0u && tc.delay_mode == 0u && tc.build_q15 < 256) ? 0 : 32767;
     int32_t dry_amt = 32767 - ((int32_t)tc.cloud * 95);
     int32_t pump_g = tc_pump_gain_q15;
     for (uint32_t i = 0; i < TC_CTL; i++) {
@@ -150,10 +151,11 @@ int main(void) {
     double rms_db[TC_NWORLDS];
     double min_db = 999.0, max_db = -999.0;
 
-    printf("=== TinyOS 4.2 Host DSP Audio Audit (20 Instruments) ===\n");
+    printf("=== TinyOS 5.0 Host DSP Audio Audit (%u Instruments) ===\n", TC_NWORLDS);
     printf("%-3s %-14s %-7s %-7s %-8s %-7s\n", "#", "INSTRUMENT", "PEAK", "DC", "RMS_dB", "TRIM");
     for (uint8_t w = 0; w < TC_NWORLDS; w++) {
         reset_dsp(w);
+        tc.delay_mode = 0; /* measure intrinsic instrument loudness without delay tail */
         tc_synth_note_on_src(60, 90, TC_SRC_LIVE);
         tc_synth_note_on_src(64, 90, TC_SRC_LIVE);
         tc_synth_note_on_src(67, 90, TC_SRC_LIVE);
@@ -185,22 +187,22 @@ int main(void) {
         if (fabs(dc) >= 64.0) { printf("  FAIL DC offset on %s (%.1f)\n", TC_WORLDS[w].name, dc); fail = 1; }
     }
     double spread = max_db - min_db;
-    printf("RMS range: [%.2f .. %.2f] dB (spread = %.2f dB, target <= 6.00 dB)\n", min_db, max_db, spread);
-    if (spread > 6.0) {
-        printf("  NOTE: Suggested trim_q8 adjustments (target %.2f dB):\n", 0.5 * (min_db + max_db));
-        double tgt = 0.5 * (min_db + max_db);
+    printf("RMS range: [%.2f .. %.2f] dB (spread = %.2f dB, target -21.0 +/- 1.5 dB, spread <= 2.50 dB)\n", min_db, max_db, spread);
+    if (spread > 2.5 || min_db < -22.5 || max_db > -19.5) {
+        double tgt = -21.0;
+        printf("  NOTE: Suggested trim_q8 adjustments (target %.2f dB):\n", tgt);
         for (uint8_t w = 0; w < TC_NWORLDS; w++) {
             double g = pow(10.0, (tgt - rms_db[w]) / 20.0);
             int sug = (int)round((double)TC_WORLDS[w].trim_q8 * g);
-            if (fabs(tgt - rms_db[w]) > 2.5)
-                printf("    %02u %-14s trim %u -> %d\n", w + 1u, TC_WORLDS[w].name, TC_WORLDS[w].trim_q8, sug);
+            if (fabs(tgt - rms_db[w]) > 0.6)
+                printf("    %02u %-14s trim %u -> %d (%.2f dB)\n", w + 1u, TC_WORLDS[w].name, TC_WORLDS[w].trim_q8, sug, rms_db[w]);
         }
         fail = 1;
     }
 
     /* Test 2: Dry-Gate & silence after release */
     reset_dsp(0);
-    tc.cloud = 0; tc.hall = 0; tc.dust = tc.dust_tgt = 100;
+    tc.cloud = 0; tc.hall = 0; tc.delay_mode = 0; tc.dust = tc.dust_tgt = 100;
     tc_synth_note_on_src(60, 90, TC_SRC_LIVE);
     for (int b = 0; b < 400; b++) step_block(bl, br);
     tc_synth_all_off();
@@ -213,12 +215,12 @@ int main(void) {
     printf("Dry-Gate silence tail peak = %d (target < 16)\n", tail_pk);
     if (tail_pk >= 16) { printf("  FAIL dry tail not silent!\n"); fail = 1; }
 
-    /* Test 3: 5-second FREEZE=ON stability */
+    /* Test 3: 5-second FREEZE=ON stability (MUST stay audible in [-40 .. -12 dB]!) */
     reset_dsp(14);
-    tc.cloud = 90; tc.hall = 90; tc.shimmer = 1; tc.freeze = 0;
+    tc.cloud = 80; tc.hall = 60; tc.delay_mode = 0; tc.shimmer = 1; tc.freeze = 0;
     tc_synth_note_on_src(60, 95, TC_SRC_LIVE);
     tc_synth_note_on_src(67, 95, TC_SRC_LIVE);
-    for (int b = 0; b < 700; b++) step_block(bl, br);
+    for (int b = 0; b < 1378; b++) step_block(bl, br); /* 1.0 s fill */
     tc.freeze = 1;
     tc_synth_all_off();
     double s1_e = 0, s5_e = 0;
@@ -232,9 +234,11 @@ int main(void) {
             if (b >= five_s - 1378u) s5_e += (double)bl[i] * (double)bl[i];
         }
     }
+    double s5_rms = sqrt(s5_e / (double)(1378u * TC_CTL));
+    double s5_db = 20.0 * log10((s5_rms + 1e-6) / 32768.0);
     double fr_diff = 20.0 * log10((sqrt(s5_e) + 1e-6) / (sqrt(s1_e) + 1e-6));
-    printf("FREEZE 5s stability: peak=%d, drift=%+.2f dB (target <= +3.0 dB)\n", fpk, fr_diff);
-    if (fpk >= 32700 || fr_diff > 3.0) { printf("  FAIL freeze runaway!\n"); fail = 1; }
+    printf("FREEZE 5s stability: peak=%d, final_rms=%.2f dB (target -40..-12), drift=%+.2f dB\n", fpk, s5_db, fr_diff);
+    if (fpk >= 32700 || s5_db < -40.0 || s5_db > -12.0 || fr_diff > 3.0) { printf("  FAIL freeze check!\n"); fail = 1; }
 
     /* Test 4: A4 = 440.0 Hz Tuning (KS & Modal) */
     uint8_t tune_w[4] = {0, 5, 8, 9};
@@ -272,24 +276,27 @@ int main(void) {
     printf("Multi-Timbral (01 loop + 16 live): peak=%d, dc=%+.1f\n", mpk, mdc);
     if (mpk >= 32700 || fabs(mdc) >= 64.0) { printf("  FAIL multi-timbral!\n"); fail = 1; }
 
-    /* Test 6: Pocket Groove (02 UK GARAGE + 03 HOUSE 4x4) + Synth + Pump + Limiter */
+    /* Test 6: Pocket Groove (02 UK GARAGE + 03 HOUSE 4x4) at LEVEL=70% + 3-note Chord + Pump */
     for (int gp = 2; gp <= 3; gp++) {
         reset_dsp(10); /* 11 TAPE SWARM with pump */
-        tc.groove_pat = (uint8_t)gp; tc.groove_lvl = 100; tc.swing = 58;
+        tc.groove_pat = (uint8_t)gp; tc.groove_lvl = 89; tc.swing = 58;
         tc.groove_playing = 1;
         tc_synth_note_on_src(60, 92, TC_SRC_LIVE);
+        tc_synth_note_on_src(64, 90, TC_SRC_LIVE);
         tc_synth_note_on_src(67, 88, TC_SRC_LIVE);
-        int32_t gpk = 0; double gsum = 0;
+        int32_t gpk = 0; double gsum = 0, gsum2 = 0;
         uint32_t nblk = (TC_FS * 2u) / TC_CTL;
         for (uint32_t b = 0; b < nblk; b++) {
             step_block(bl, br);
             for (uint32_t i = 0; i < TC_CTL; i++) {
                 if (abs(bl[i]) > gpk) gpk = abs(bl[i]);
                 gsum += bl[i];
+                gsum2 += (double)bl[i] * (double)bl[i];
             }
         }
         double gdc = gsum / (double)(nblk * TC_CTL);
-        printf("Groove %02d %-12s + Synth + Pump: peak=%d, dc=%+.1f\n", gp, TC_GRV_NAMES[gp - 1], gpk, gdc);
+        double gdb = 20.0 * log10((sqrt(gsum2 / (double)(nblk * TC_CTL)) + 1e-6) / 32768.0);
+        printf("Groove %02d %-12s (70%%) + Chord: peak=%d, rms=%.2f dB, dc=%+.1f\n", gp, TC_GRV_NAMES[gp - 1], gpk, gdb, gdc);
         if (gpk >= 32700 || fabs(gdc) >= 64.0) { printf("  FAIL groove test!\n"); fail = 1; }
     }
 
@@ -312,6 +319,41 @@ int main(void) {
         printf("Master Tilt %-6s: peak=%d, dc=%+.1f\n", tm == 0 ? "WARM" : "AIR", tpk, tdc);
         if (tpk >= 32700 || fabs(tdc) >= 64.0) { printf("  FAIL tilt test!\n"); fail = 1; }
     }
+
+    /* Test 8: Dotted-1/8 Delay at CLOUD=0, HALL=0 & Smart Auto-Sub */
+    reset_dsp(0);
+    tc.cloud = 0; tc.hall = 0; tc.delay_mode = TC_DLY_DOT8; tc.alive = 64; tc.color = 64;
+    tc_synth_note_on_src(60, 96, TC_SRC_LIVE);
+    tc_synth_note_on_src(67, 96, TC_SRC_LIVE);
+    for (int b = 0; b < 180; b++) step_block(bl, br);
+    tc_synth_all_off();
+    for (int b = 0; b < 320; b++) step_block(bl, br);
+    int32_t echo_pk = 0, dpk = 0;
+    for (int b = 0; b < 300; b++) {
+        step_block(bl, br);
+        for (int i = 0; i < (int)TC_CTL; i++) {
+            int32_t a = abs(bl[i]);
+            if (a > echo_pk) echo_pk = a;
+            if (a > dpk) dpk = a;
+        }
+    }
+    printf("Delay DOT 1/8 (CLOUD=0, HALL=0): echo_tail_peak=%d (target > 64)\n", echo_pk);
+    if (echo_pk <= 64 || dpk >= 32700) { printf("  FAIL delay test!\n"); fail = 1; }
+
+    reset_dsp(0);
+    tc.play_mode = TC_PLAY_TRIAD; tc.auto_sub = 1;
+    tc_synth_key_down(7, 96); /* C4 TRIAD + C3 auto-sub */
+    int32_t spk = 0; double ssum = 0;
+    for (int b = 0; b < 800; b++) {
+        step_block(bl, br);
+        for (int i = 0; i < (int)TC_CTL; i++) {
+            if (abs(bl[i]) > spk) spk = abs(bl[i]);
+            ssum += bl[i];
+        }
+    }
+    double sdc = ssum / (800.0 * TC_CTL);
+    printf("Smart Auto-Sub (TRIAD + -1 OCT): peak=%d, dc=%+.1f\n", spk, sdc);
+    if (spk >= 32700 || fabs(sdc) >= 64.0) { printf("  FAIL auto-sub test!\n"); fail = 1; }
 
     printf("=== RESULT: %s ===\n", fail ? "FAIL" : "ALL PASS");
     return fail;

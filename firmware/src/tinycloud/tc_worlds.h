@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * TinyOS 4.2 — Sound-World Machine & Travel Studio (M-VAVE FM-1)
- * 20 Curated Boutique Instruments (4 Families x 5) across 5 Fixed-Point Topologies. */
+ * TinyOS 5.0 — Sound-World Machine & Travel Studio (M-VAVE FM-1)
+ * 24 Curated Boutique Instruments (6 Families) across 6 Fixed-Point Topologies. */
 #pragma once
 
 #define TC_FS           44118u
 #define TC_CTL          32u
 #define TC_HALF_FRAMES  128u
 #define TC_ARP_COUNT    5u
-#define TC_NWORLDS      20u
+#define TC_NWORLDS      24u
 #define TC_NVOICE       8u
 #define TC_NGRAINS      8u
 #define TC_CLOUD_N      65536u
@@ -20,23 +20,29 @@ enum { TC_PLAY_SINGLE = 0, TC_PLAY_TRIAD = 1, TC_PLAY_OCT5 = 2, TC_PLAY_WIDE = 3
 enum { TC_VIEW_JAM = 0, TC_VIEW_EDIT = 1, TC_VIEW_SCENES = 2, TC_VIEW_GROOVE = 3 };
 enum { TC_SRC_LIVE = 0, TC_SRC_LOOP = 1, TC_SRC_ARP = 2, TC_SRC_MIDI = 3 };
 
-/* 5 Fixed-Point DSP Topologies */
+/* 6 Fixed-Point DSP Topologies */
 enum {
     TOPO_STRING_KS    = 0,
     TOPO_TINE_EP      = 1,
     TOPO_WAVETABLE    = 2,
     TOPO_ANALOG_BLEP  = 3,
-    TOPO_MODAL_MALLET = 4
+    TOPO_MODAL_MALLET = 4,
+    TOPO_VOCAL_CHOP   = 5
 };
 
-/* Studio Instrument Families (4 families, 5 header badges) */
+/* Studio Instrument Families (6 header badges) */
 enum {
     TC_FAM_KEYS  = 0,
     TC_FAM_PLUCK = 1,
     TC_FAM_ATMOS = 2,
     TC_FAM_BASS  = 3,
-    TC_FAM_LEAD  = 4
+    TC_FAM_LEAD  = 4,
+    TC_FAM_VOX   = 5
 };
+
+/* Tempo-Synced Stereo Delay Modes (0 B extra .pool) */
+enum { TC_DLY_OFF = 0, TC_DLY_DOT8 = 1, TC_DLY_QTR = 2, TC_DLY_PING = 3, TC_DLY_COUNT = 4 };
+static const char *const TC_DLY_NAMES[TC_DLY_COUNT] = {"OFF", "DOT 1/8", "1/4", "PING"};
 
 /* Expressive Aftertouch Role per Instrument */
 enum {
@@ -105,8 +111,8 @@ static const tc_pal_t TC_PAL_DUSK = {
 #define TC_COL_GOLD     RGB(198, 139, 44)
 #define TC_COL_CREAM    RGB(250, 247, 240)
 
-static const char *const TC_FAM_NAMES[5] = {"KEYS", "PLUCK", "ATMOS", "BASS", "LEAD"};
-static const uint16_t TC_FAM_COLORS[5] = {TC_COL_K1, TC_COL_K2, TC_COL_EMER, TC_COL_K4, TC_COL_GOLD};
+static const char *const TC_FAM_NAMES[6] = {"KEYS", "PLUCK", "ATMOS", "BASS", "LEAD", "VOX"};
+static const uint16_t TC_FAM_COLORS[6] = {TC_COL_K1, TC_COL_K2, TC_COL_EMER, TC_COL_K4, TC_COL_GOLD, TC_COL_VERM};
 static inline uint16_t tc_fam_col(const tc_pal_t *p, uint8_t fam)
 {
     switch (fam) {
@@ -114,7 +120,8 @@ static inline uint16_t tc_fam_col(const tc_pal_t *p, uint8_t fam)
     case TC_FAM_PLUCK: return p->k2;
     case TC_FAM_ATMOS: return p->emer;
     case TC_FAM_BASS:  return p->k4;
-    default:           return p->gold;
+    case TC_FAM_LEAD:  return p->gold;
+    default:           return p->verm;
     }
 }
 static inline uint16_t tc_world_accent(const tc_pal_t *p, uint8_t fam)
@@ -147,6 +154,7 @@ typedef struct {
     uint8_t def_frz;          /* default Freeze switch */
     uint8_t def_rev;          /* default Reverse switch */
     uint8_t def_shm;          /* default Shimmer switch */
+    uint8_t def_delay;        /* default Stereo Delay mode (TC_DLY_*) */
     uint16_t mode_ratio[4];   /* 4 Modal ratios in Q8 (256 = 1.0x) */
     uint16_t mode_decay[4];   /* 4 Modal decays Q15 (32500..32762) */
     uint16_t mode_gain[4];    /* 4 Modal relative mix Q8 */
@@ -164,7 +172,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "FELT PIANO", TC_FAM_KEYS, TOPO_STRING_KS, WT_TAPE_STRINGS, WT_CHOIR_OOH,
         TC_AT_FILTER, 0, 28, 0, 0, 28, 1,
-        58, 19, 19, 0,   20, 28, 32, 6,    0, 0, 0,
+        58, 19, 19, 0,   20, 28, 32, 6,    0, 0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32724, 32670, 32610}, {240, 120, 48, 24},
         2400, 32746, 362, 82, 86, TC_COL_K1
     },
@@ -172,7 +180,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "REED RHODES", TC_FAM_KEYS, TOPO_TINE_EP, WT_TINE_BELL, WT_WARM_SAW,
         TC_AT_FILTER, 0, 64, 0, 0, 24, 0,
-        66, 48, 42, 0,   20, 48, 52, 56,   0, 0, 0,
+        66, 48, 42, 0,   20, 48, 52, 56,   0, 0, 0, 0,
         {256, 706, 1802, 512}, {32754, 32710, 32620, 32730}, {240, 110, 60, 40},
         3200, 32744, 157, 72, 74, TC_COL_K1
     },
@@ -180,7 +188,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "WARM WURLI", TC_FAM_KEYS, TOPO_TINE_EP, WT_WURLI_REED, WT_WARM_SAW,
         TC_AT_FILTER, 0, 44, 0, 0, 20, 0,
-        68, 44, 34, 0,   18, 66, 46, 62,   0, 0, 0,
+        68, 44, 34, 0,   18, 66, 46, 62,   0, 0, 0, 0,
         {256, 768, 1536, 512}, {32750, 32700, 32610, 32720}, {240, 120, 60, 40},
         3600, 32740, 174, 68, 70, TC_COL_K1
     },
@@ -188,7 +196,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "MELLO FLUTE", TC_FAM_KEYS, TOPO_WAVETABLE, WT_MELLO_FLUTE, WT_HOLLOW_WOOD,
         TC_AT_VIBRATO, 0, 34, 0, 0, 16, 0,
-        54, 52, 60, 0,   18, 44, 62, 30,   0, 0, 0,
+        54, 52, 60, 0,   18, 44, 62, 30,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32720, 32680, 32620}, {240, 90, 40, 20},
         340, 32748, 225, 78, 88, TC_COL_K1
     },
@@ -196,7 +204,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "PUMP ORGAN", TC_FAM_KEYS, TOPO_WAVETABLE, WT_PUMP_ORGAN, WT_SOFT_BRASS,
         TC_AT_BELLOWS, 0, 40, 0, 0, 36, 0,
-        60, 46, 54, 12,  26, 38, 62, 24,   0, 0, 0,
+        60, 46, 54, 12,  26, 38, 62, 24,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32752, 32730, 32690, 32640}, {230, 120, 70, 40},
         480, 32742, 263, 74, 82, TC_COL_K1
     },
@@ -206,7 +214,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "NYLON HARP", TC_FAM_PLUCK, TOPO_STRING_KS, WT_GLASS_BOW, WT_TINE_BELL,
         TC_AT_FILTER, 0, 36, 0, 0, 0, 1,
-        78, 46, 72, 0,   20, 84, 68, 10,   0, 1, 1,
+        78, 46, 72, 0,   20, 84, 68, 10,   0, 1, 1, 0,
         {256, 512, 1019, 1280}, {32748, 32720, 32674, 32620}, {220, 140, 90, 45},
         3900, 32738, 392, 86, 76, TC_COL_K2
     },
@@ -214,7 +222,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "KALIMBA BOX", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_HOLLOW_WOOD, WT_KALIMBA_TINE,
         TC_AT_FILTER, 0, 26, 0, 0, 12, 1,
-        72, 36, 56, 0,   16, 58, 64, 8,    0, 0, 0,
+        72, 36, 56, 0,   16, 58, 64, 8,    0, 0, 0, 0,
         {256, 512, 1480, 2120}, {32748, 32690, 32590, 32500}, {245, 118, 64, 36},
         4400, 32730, 408, 74, 64, TC_COL_K2
     },
@@ -222,7 +230,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "MICRO MOSAIC", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_HOLLOW_WOOD, WT_TINE_BELL,
         TC_AT_FILTER, 0, 22, 1, 0, 18, 0,
-        74, 62, 68, 18,  22, 64, 58, 12,   0, 0, 0,
+        74, 62, 68, 18,  22, 64, 58, 12,   0, 0, 0, 0,
         {256, 706, 1029, 1480}, {32712, 32620, 32520, 32420}, {220, 140, 74, 46},
         4200, 32708, 433, 76, 42, TC_COL_K2
     },
@@ -230,7 +238,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "VIBRA TREM", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_TINE_BELL, WT_GLASS_BOW,
         TC_AT_FILTER, 0, 32, 0, 0, 20, 1,
-        68, 52, 58, 0,   24, 48, 66, 82,   0, 0, 1,
+        68, 52, 58, 0,   24, 48, 66, 82,   0, 0, 1, 0,
         {256, 1024, 768, 1536}, {32755, 32714, 32682, 32620}, {235, 96, 62, 38},
         2600, 32748, 439, 72, 74, TC_COL_K2
     },
@@ -238,7 +246,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "HANG DRUM", TC_FAM_PLUCK, TOPO_MODAL_MALLET, WT_GLASS_BOW, WT_CHOIR_OOH,
         TC_AT_FILTER, 0, 42, 0, 0, 22, 1,
-        64, 44, 64, 0,   16, 42, 76, 18,   0, 0, 0,
+        64, 44, 64, 0,   16, 42, 76, 18,   0, 0, 0, 0,
         {256, 512, 768, 1075}, {32758, 32732, 32702, 32645}, {245, 132, 82, 54},
         2900, 32752, 433, 80, 84, TC_COL_K2
     },
@@ -248,7 +256,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "TAPE SWARM", TC_FAM_ATMOS, TOPO_ANALOG_BLEP, WT_WARM_SAW, WT_TAPE_STRINGS,
         TC_AT_FILTER, 0, 78, 0, 0, 44, 0,
-        54, 76, 62, 54,  48, 28, 64, 22,   0, 0, 0,
+        54, 76, 62, 54,  48, 28, 64, 22,   0, 0, 0, 0,
         {256, 256, 512, 768}, {32750, 32750, 32750, 32750}, {200, 170, 90, 45},
         210, 32752, 342, 76, 94, TC_COL_EMER
     },
@@ -256,7 +264,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "CHOIR MIST", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_CHOIR_OOH, WT_CHOIR_AAH,
         TC_AT_BELLOWS, 0, 76, 0, 0, 28, 0,
-        52, 58, 72, 12,  36, 22, 84, 24,   0, 0, 0,
+        52, 58, 72, 12,  36, 22, 84, 24,   0, 0, 0, 0,
         {256, 384, 512, 768}, {32756, 32740, 32710, 32680}, {190, 120, 70, 40},
         130, 32756, 364, 82, 106, TC_COL_EMER
     },
@@ -264,7 +272,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "TAPE STRINGS", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_TAPE_STRINGS, WT_BOWED_CELLO,
         TC_AT_BELLOWS, 0, 88, 0, 0, 32, 0,
-        58, 68, 66, 18,  28, 36, 76, 32,   0, 0, 0,
+        58, 68, 66, 18,  28, 36, 76, 32,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32756, 32742, 32718, 32686}, {200, 130, 80, 40},
         165, 32754, 531, 80, 100, TC_COL_EMER
     },
@@ -272,7 +280,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "VINYL ORGAN", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_VINYL_ORGAN, WT_PUMP_ORGAN,
         TC_AT_VIBRATO, 0, 72, 0, 0, 24, 0,
-        50, 82, 64, 16,  30, 34, 72, 46,   0, 0, 0,
+        50, 82, 64, 16,  30, 34, 72, 46,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32754, 32734, 32702, 32660}, {215, 118, 70, 40},
         260, 32748, 291, 76, 96, TC_COL_EMER
     },
@@ -280,7 +288,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "DRONE GLASS", TC_FAM_ATMOS, TOPO_WAVETABLE, WT_GLASS_BOW, WT_TINE_BELL,
         TC_AT_FILTER, 0, 60, 0, 0, 48, 0,
-        48, 70, 86, 0,   38, 18, 88, 28,   0, 0, 1,
+        48, 70, 86, 0,   38, 18, 88, 28,   0, 0, 1, 0,
         {256, 384, 512, 1024}, {32760, 32760, 32756, 32740}, {220, 160, 120, 60},
         76, 32761, 212, 94, 118, TC_COL_EMER
     },
@@ -290,7 +298,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "DEEP PULSE", TC_FAM_BASS, TOPO_ANALOG_BLEP, WT_WARM_SAW, WT_REESE_GRIT,
         TC_AT_FILTER, 44, 0, 0, 1, 120, 0,
-        52, 38, 18, 46,  42, 62, 26, 8,    0, 0, 0,
+        52, 38, 18, 46,  42, 62, 26, 8,    0, 0, 0, 0,
         {256, 128, 256, 512}, {32730, 32730, 32730, 32730}, {240, 220, 90, 30},
         1500, 32724, 201, 44, 50, TC_COL_K4
     },
@@ -298,7 +306,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "REESE WARM", TC_FAM_BASS, TOPO_ANALOG_BLEP, WT_REESE_GRIT, WT_WARM_SAW,
         TC_AT_FILTER, 56, 62, 0, 0, 90, 0,
-        46, 74, 28, 36,  52, 32, 32, 16,   0, 0, 0,
+        46, 74, 28, 36,  52, 32, 32, 16,   0, 0, 0, 0,
         {256, 128, 384, 512}, {32738, 32738, 32730, 32720}, {240, 200, 100, 40},
         1100, 32728, 346, 48, 56, TC_COL_K4
     },
@@ -306,7 +314,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "LOFI LEAD", TC_FAM_LEAD, TOPO_ANALOG_BLEP, WT_WARM_SAW, WT_SOFT_BRASS,
         TC_AT_VIBRATO, 68, 38, 0, 0, 22, 0,
-        66, 60, 48, 0,   30, 54, 56, 40,   0, 0, 0,
+        66, 60, 48, 0,   30, 54, 56, 40,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32744, 32720, 32690, 32640}, {240, 120, 60, 30},
         1350, 32736, 385, 70, 68, TC_COL_GOLD
     },
@@ -314,7 +322,7 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "FLUTE LEAD", TC_FAM_LEAD, TOPO_WAVETABLE, WT_AIR_FLUTE, WT_MELLO_FLUTE,
         TC_AT_VIBRATO, 62, 40, 0, 0, 12, 0,
-        64, 52, 54, 0,   16, 48, 64, 48,   0, 0, 0,
+        64, 52, 54, 0,   16, 48, 64, 48,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32750, 32726, 32690, 32640}, {235, 110, 56, 28},
         420, 32742, 234, 74, 82, TC_COL_GOLD
     },
@@ -322,9 +330,43 @@ static const tc_world_t TC_WORLDS[TC_NWORLDS] = {
     {
         "BOWED CELLO", TC_FAM_LEAD, TOPO_WAVETABLE, WT_BOWED_CELLO, WT_WARM_SAW,
         TC_AT_BELLOWS, 52, 48, 0, 0, 34, 0,
-        56, 56, 60, 0,   24, 38, 72, 36,   0, 0, 0,
+        56, 56, 60, 0,   24, 38, 72, 36,   0, 0, 0, 0,
         {256, 512, 768, 1024}, {32756, 32740, 32710, 32670}, {235, 130, 72, 40},
         180, 32752, 271, 78, 92, TC_COL_GOLD
+    },
+
+    /* ===== VOX (21..24) — Dual-Formant Vocal Chop Engine ===== */
+    /* 21 ACTUAL VOX — Rhythmic airy vocal chops + DOT 1/8 delay & shimmer */
+    {
+        "ACTUAL VOX", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_AAH, WT_CHOIR_OOH,
+        TC_AT_FILTER, 42, 54, 0, 1, 20, 0,
+        64, 56, 52, 28,  22, 58, 62, 24,   0, 0, 1, TC_DLY_DOT8,
+        {256, 512, 768, 1024}, {32750, 32724, 32686, 32630}, {240, 120, 60, 30},
+        1800, 32732, 320, 74, 72, TC_COL_VERM
+    },
+    /* 22 BREATH CHOP — Intimate whispered vocal syllables + warm formant glide */
+    {
+        "BREATH CHOP", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_OOH, WT_AIR_FLUTE,
+        TC_AT_FILTER, 68, 42, 0, 0, 12, 0,
+        48, 46, 48, 0,   18, 86, 64, 28,   0, 0, 0, TC_DLY_QTR,
+        {256, 512, 768, 1024}, {32752, 32720, 32670, 32620}, {235, 110, 56, 28},
+        900, 32740, 340, 70, 78, TC_COL_VERM
+    },
+    /* 23 BURIAL HUM — Dark nocturnal vocal bed for DUSK & UK Garage */
+    {
+        "BURIAL HUM", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_OOH, WT_TAPE_STRINGS,
+        TC_AT_BELLOWS, 56, 78, 0, 0, 68, 0,
+        26, 64, 72, 24,  34, 44, 82, 20,   0, 0, 0, TC_DLY_OFF,
+        {256, 384, 512, 768}, {32756, 32740, 32710, 32680}, {220, 140, 80, 40},
+        160, 32756, 360, 84, 104, TC_COL_VERM
+    },
+    /* 24 SKY FORMANT — Bright floating vocal harmony + ping-pong shimmer */
+    {
+        "SKY FORMANT", TC_FAM_VOX, TOPO_VOCAL_CHOP, WT_CHOIR_AAH, WT_GLASS_BOW,
+        TC_AT_BELLOWS, 38, 70, 0, 0, 16, 0,
+        88, 54, 68, 0,   26, 42, 78, 32,   0, 0, 1, TC_DLY_PING,
+        {256, 512, 768, 1024}, {32756, 32736, 32702, 32660}, {230, 130, 74, 38},
+        420, 32752, 320, 82, 92, TC_COL_VERM
     },
 };
 
@@ -369,6 +411,8 @@ typedef struct {
     volatile uint8_t swing;        /* 50..68% MPC-style swing (Groove + Arp) */
     volatile uint8_t theme_dusk;   /* 0=DAYLIGHT, 1=DUSK */
     volatile uint8_t master_tone;  /* 0=WARM, 1=STUDIO, 2=AIR */
+    volatile uint8_t delay_mode;   /* 0=OFF, 1=DOT 1/8, 2=1/4, 3=PING */
+    volatile uint8_t auto_sub;     /* 0=OFF, 1=-1 OCT mono sub in TRIAD/WIDE */
     volatile int32_t batt_raw;     /* slow IIR battery ADC reading (0 = unknown) */
     volatile uint8_t arp_on;       /* 0/1 */
     volatile uint8_t arp_mode;     /* 0=ROLL, 1=BROKEN, 2=PULSE, 3=DRIFT, 4=EUCLID */
@@ -447,6 +491,7 @@ typedef struct {
     uint8_t subdiv_trig;
     uint8_t ext_playing;
     uint8_t dust;
+    uint8_t delay_mode;
     int16_t at_q15;
     int16_t build_q15;
     uint32_t phase_q16;
@@ -495,7 +540,7 @@ static const tc_scene_t TC_FACTORY_SCENES[4] = {
 static tc_scene_t tc_scenes[4];
 
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433432u /* "TC42" */
+#define TC_PERSIST_MAGIC 0x54433530u /* "TC50" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -512,6 +557,7 @@ typedef struct {
     uint8_t led_guide, dust, loop_multi;
     uint8_t groove_pat, groove_lvl, swing;
     uint8_t theme_dusk, master_tone;
+    uint8_t delay_mode, auto_sub;
     tc_scene_t scenes[4];
 } tc_persist_t;
 

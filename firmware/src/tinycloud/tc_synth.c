@@ -170,6 +170,12 @@ typedef struct {
     int32_t  thump_lp1;
     int32_t  thump_lp2;
     uint32_t thump_ph;
+    uint8_t  sub_active;
+    uint8_t  sub_gate;
+    uint8_t  sub_vel;
+    uint32_t sub_ph;
+    uint32_t sub_inc;
+    int32_t  sub_env;
     const int16_t *sin_tbl;
     const int16_t (*wt_bank)[256];
     int16_t (*ks_buf)[512];
@@ -189,12 +195,22 @@ static int32_t  tc_thump_amp;
 static int32_t  tc_thump_lp1;
 static int32_t  tc_thump_lp2;
 static uint32_t tc_thump_ph;
+static struct {
+    uint8_t  active;
+    uint8_t  gate;
+    uint8_t  vel;
+    uint32_t ph;
+    uint32_t inc;
+    uint32_t target_inc;
+    int32_t  env;
+} tc_sub;
 
 static void tc_synth_init(void)
 {
     memset(tc_v, 0, sizeof tc_v);
     memset(tc_ks_buf, 0, sizeof tc_ks_buf);
     memset(tc_key_held_mask, 0, sizeof tc_key_held_mask);
+    memset(&tc_sub, 0, sizeof tc_sub);
     tc_trem_ph = 0;
     tc_last_mono_inc = 0;
     tc_vl_centroid = 0;
@@ -249,7 +265,7 @@ static void tc_synth_hold_off(void)
     }
     if (any_rel) tc_trigger_keyoff_thump(max_v);
     for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { any_phys = 1; break; }
-    if (!any_phys) tc_arp_clear();
+    if (!any_phys) { tc_arp_clear(); tc_sub.gate = 0; }
 }
 
 static void tc_synth_hold_toggle(void)
@@ -332,7 +348,7 @@ static void tc_trigger_voice_world(uint8_t note, uint8_t vel, uint8_t owner_key,
     v->tine_env = 32767;
 
     v->target_inc = TC_NOTE_INC[n];
-    if (w->glide > 0u && tc.play_mode == TC_PLAY_SINGLE && tc_last_mono_inc > 0u)
+    if (w->glide > 0u && (tc.play_mode == TC_PLAY_SINGLE || w->topo == TOPO_VOCAL_CHOP) && tc_last_mono_inc > 0u)
         v->inc = tc_last_mono_inc;
     else
         v->inc = v->target_inc;
@@ -596,6 +612,15 @@ static void tc_synth_key_down(uint8_t key, uint8_t vel)
     }
 
     tc_set_chord_label((uint8_t)root, qname);
+    if (tc.auto_sub && (tc.play_mode == TC_PLAY_TRIAD || tc.play_mode == TC_PLAY_WIDE)) {
+        int32_t sn = root - 12;
+        if (sn < 28) sn = 28;
+        tc_sub.target_inc = TC_NOTE_INC[sn];
+        if (!tc_sub.active) tc_sub.inc = tc_sub.target_inc;
+        tc_sub.active = 1;
+        tc_sub.gate = 1;
+        tc_sub.vel = vel ? vel : 96u;
+    }
     if (tc.arp_on && n_notes) {
         tc_arp_set_chord(chord_n, vel, n_notes);
         return;
@@ -632,7 +657,7 @@ static void tc_synth_key_up(uint8_t key)
     }
     if (any_rel) tc_trigger_keyoff_thump(max_v);
     for (i = 0; i < 27u; i++) if (tc_key_held_mask[i]) { any = 1; break; }
-    if (!any) tc_arp_clear();
+    if (!any) { tc_arp_clear(); tc_sub.gate = 0; }
 }
 
 static void tc_synth_drain_events(void)
@@ -650,6 +675,7 @@ static void tc_synth_drain_events(void)
         case TC_EV_WORLD_RESET:
             tc.hold_on = 0;
             tc.hold_key_mask = 0;
+            tc_sub.gate = 0;
             tc_arp_clear();
             tc_synth_all_off_src((1u << TC_SRC_LIVE) | (1u << TC_SRC_ARP) | (1u << TC_SRC_MIDI));
             break;
@@ -857,6 +883,24 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 int32_t sat = tc_softclip((v->svf_lp * (17500 + (v->groove ? 8000 : 1800))) >> 14);
                 sig_a = (((sat * v->env) >> 15) * vel_g) >> 16;
                 sig_a = (sig_a * tr_g) >> 15;
+            } else if (topo == TOPO_VOCAL_CHOP) {
+                /* Dual-Formant Vocal Chop (Ah->Eh->Oh->Oo via v->m_f[0..3], ZERO divides) */
+                v->ph[0] += inc_eff + (uint32_t)((int32_t)(inc_eff >> 14) * (da + vib));
+                v->ph_sub += (inc_eff >> 1);
+                int32_t glot = (tc_sin_q15(v->ph[0], v_wta) >> 1) + (tc_sin_q15(v->ph[0], b->sin_tbl) >> 2);
+                int32_t breath = ((tc_rng_step(&b->rng) >> 10) * (12 + (mallet >> 1))) >> 4;
+                int32_t sub = (tc_sin_q15(v->ph_sub, b->sin_tbl) * (int32_t)v->v_sub_lvl) >> 8;
+                int32_t exc = tc_clamp16(glot + breath);
+                int32_t f1 = v->m_f[0], f2 = v->m_f[1], q1 = v->m_f[2], q2 = v->m_f[3];
+                int32_t hp1 = exc - v->m_s1[0] - ((v->m_s1[1] * q1) >> 15);
+                v->m_s1[1] = tc_clamp16(v->m_s1[1] + ((f1 * hp1) >> 15));
+                v->m_s1[0] = tc_clamp16(v->m_s1[0] + ((f1 * v->m_s1[1]) >> 15));
+                int32_t hp2 = exc - v->m_s2[0] - ((v->m_s2[1] * q2) >> 15);
+                v->m_s2[1] = tc_clamp16(v->m_s2[1] + ((f2 * hp2) >> 15));
+                v->m_s2[0] = tc_clamp16(v->m_s2[0] + ((f2 * v->m_s2[1]) >> 15));
+                int32_t vox = tc_softclip((v->m_s1[1] + ((v->m_s2[1] * 24000) >> 15) + (sub >> 1)) >> 1);
+                int32_t vs = (((vox * v->env) >> 15) * vel_g) >> 16;
+                sig_a = (((vs * bellows_g) >> 15) * tr_g) >> 15;
             } else {
                 v->ph[0] += inc_eff;
                 int32_t ex = 0;
@@ -897,8 +941,29 @@ static TC_HOT_TC void tc_synth_render_hot(int16_t out_l[TC_CTL], int16_t out_r[T
                 pl = tc_clamp16(24000 + pm);
                 pr = tc_clamp16(24000 - pm);
             }
-            out_l[s] = (int16_t)tc_clamp16((int32_t)out_l[s] + ((sig * pl) >> 18));
-            out_r[s] = (int16_t)tc_clamp16((int32_t)out_r[s] + ((sig * pr) >> 18));
+            out_l[s] = (int16_t)tc_clamp16((int32_t)out_l[s] + ((sig * pl) >> 16));
+            out_r[s] = (int16_t)tc_clamp16((int32_t)out_r[s] + ((sig * pr) >> 16));
+        }
+    }
+
+    /* Smart Auto-Sub-Bass (-1 OCT mono warm sine under TRIAD/WIDE chords) */
+    if (b->sub_active) {
+        int32_t sv = (int32_t)b->sub_vel * 256;
+        uint32_t si = (uint32_t)(((uint64_t)b->sub_inc * (uint32_t)(spd > 0 ? spd : 0)) >> 12);
+        for (s = 0; s < (int32_t)TC_CTL; s++) {
+            if (b->sub_gate) {
+                b->sub_env += 64;
+                if (b->sub_env > 32767) b->sub_env = 32767;
+            } else {
+                b->sub_env = (b->sub_env * 32724) >> 15;
+                if (b->sub_env < 12) { b->sub_active = 0; b->sub_env = 0; break; }
+            }
+            b->sub_ph += si;
+            int32_t s1 = tc_sin_q15(b->sub_ph, b->sin_tbl);
+            int32_t s2 = tc_sin_q15(b->sub_ph << 1, b->sin_tbl) >> 3;
+            int32_t ss = ((((s1 + s2) * b->sub_env) >> 15) * sv) >> 18;
+            out_l[s] = (int16_t)tc_clamp16((int32_t)out_l[s] + ss);
+            out_r[s] = (int16_t)tc_clamp16((int32_t)out_r[s] + ss);
         }
     }
 
@@ -936,12 +1001,32 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
             v->v_trem   = tc.trem;
         }
         uint8_t gl = TC_WORLDS[v->world_id % TC_NWORLDS].glide;
-        if (gl > 0u && tc.play_mode == TC_PLAY_SINGLE && v->inc != v->target_inc) {
+        if (gl > 0u && (tc.play_mode == TC_PLAY_SINGLE || v->topo == TOPO_VOCAL_CHOP) && v->inc != v->target_inc) {
             int32_t diff = (int32_t)(v->target_inc - v->inc);
             int32_t sh = 2 + (gl >> 5);
             int32_t step = diff >> sh;
             if (step == 0) v->inc = v->target_inc;
             else v->inc = (uint32_t)((int32_t)v->inc + step);
+        }
+        if (v->topo == TOPO_VOCAL_CHOP) {
+            /* Vowel morph Ah -> Eh -> Oh -> Oo (COLOR + Aftertouch + optional groove) */
+            static const int16_t VF1[4] = {3403, 2472, 2658, 1400};
+            static const int16_t VF2[4] = {5077, 8548, 3914, 4054};
+            int32_t vm = ((int32_t)v->v_color * 24) + (tc.at_q15 >> 5)
+                       + (v->groove ? ((int32_t)(phase_q16 >> 8) * 3) : 0);
+            if (vm < 0) vm = 0;
+            if (vm > 3072) vm = 3072;
+            uint32_t idx = (uint32_t)(vm >> 10);
+            if (idx > 2u) idx = 2u;
+            int32_t fr = vm & 1023;
+            v->m_f[0] = VF1[idx] + (((VF1[idx + 1u] - VF1[idx]) * fr) >> 10);
+            v->m_f[1] = VF2[idx] + (((VF2[idx + 1u] - VF2[idx]) * fr) >> 10);
+            int32_t q1 = 6800 + ((127 - (int32_t)v->v_mallet) * 32);
+            int32_t q2 = 7400 + ((127 - (int32_t)v->v_mallet) * 36);
+            if (q1 < 5800) q1 = 5800; if (q1 > 12000) q1 = 12000;
+            if (q2 < 6200) q2 = 6200; if (q2 > 13000) q2 = 13000;
+            v->m_f[2] = q1;
+            v->m_f[3] = q2;
         }
         if (v->topo == TOPO_ANALOG_BLEP) {
             uint32_t dt20 = v->inc >> 12;
@@ -949,6 +1034,10 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
             v->dt20 = dt20;
             v->blep_inv = (1u << 24) / dt20;
         }
+    }
+    if (tc_sub.active && tc_sub.inc != tc_sub.target_inc) {
+        int32_t d = (int32_t)(tc_sub.target_inc - tc_sub.inc) >> 3;
+        tc_sub.inc = d ? (uint32_t)((int32_t)tc_sub.inc + d) : tc_sub.target_inc;
     }
 
     tc_synth_blk_t blk;
@@ -961,6 +1050,12 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     blk.thump_lp1 = tc_thump_lp1;
     blk.thump_lp2 = tc_thump_lp2;
     blk.thump_ph = tc_thump_ph;
+    blk.sub_active = tc_sub.active;
+    blk.sub_gate = tc_sub.gate;
+    blk.sub_vel = tc_sub.vel;
+    blk.sub_ph = tc_sub.ph;
+    blk.sub_inc = tc_sub.inc;
+    blk.sub_env = tc_sub.env;
     blk.sin_tbl = TC_SIN;
     blk.wt_bank = cr_res_ok ? TC_WT : 0;
     blk.ks_buf = tc_ks_buf;
@@ -972,4 +1067,7 @@ static void tc_synth_render(int16_t out_l[TC_CTL], int16_t out_r[TC_CTL], uint32
     tc_thump_lp1 = blk.thump_lp1;
     tc_thump_lp2 = blk.thump_lp2;
     tc_thump_ph  = blk.thump_ph;
+    tc_sub.active = blk.sub_active;
+    tc_sub.ph     = blk.sub_ph;
+    tc_sub.env    = blk.sub_env;
 }
