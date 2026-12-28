@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.4"
+#define FELUCCA_VERSION "TinyOS 3.5"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -77,7 +77,8 @@ static uint8_t fx_lowcut;
 #include "usb.c"
 #include "midi_uart.c"
 
-/* ----------------------------------------------------- TinyOS 3.2 ----- */
+/* ----------------------------------------------------- TinyOS 3.5 ----- */
+#include "tinycloud/tc_tables.h"
 #include "tinycloud/tc_worlds.h"
 #include "tinycloud/tc_clock.c"
 #include "tinycloud/tc_synth.c"
@@ -178,6 +179,7 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_c1_job.cloud       = tc.cloud;
     tc_c1_job.pump        = tc.pump;
     tc_c1_job.hall        = tc.hall;
+    tc_c1_job.chorus      = TC_WORLDS[tc.world % TC_NWORLDS].chorus;
     tc_c1_job.freeze      = tc.freeze;
     tc_c1_job.reverse     = tc.reverse;
     tc_c1_job.shimmer     = tc.shimmer;
@@ -426,7 +428,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "3.4", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "3.5", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();

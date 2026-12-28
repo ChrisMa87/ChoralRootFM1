@@ -85,7 +85,7 @@ static uint8_t tc_mut_range(uint32_t lo, uint32_t hi)
 /* Controlled musical MUTATE: safe guardrails so result is never mute, dark or harsh */
 static void tc_mutate(void)
 {
-    int is_bass = (tc.world == 7u);
+    int is_bass = (TC_WORLDS[tc.world % TC_NWORLDS].family == TC_FAM_BASS);
     tc.morph_active = 0;
     tc.color  = tc_mut_range(34u, 104u);
     tc.alive  = tc_mut_range(24u, 98u);
@@ -710,6 +710,17 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
     tc_aura_ring(cx, cy, cloud_r, r_mid, 2);
     tc_aura_ring(cx, cy, cloud_r - 12 > 8 ? cloud_r - 12 : 8, TC_COL_CARD, 1);
 
+    /* Compact Studio Family badge in top-left of Aura strip */
+    {
+        int32_t fy = 31 - strip_y;
+        if (fy > -16 && fy < 64) {
+            uint8_t fam = w->family < 5u ? w->family : 0u;
+            uint16_t fc = TC_FAM_COLORS[fam];
+            cv_rrect(8, fy, 42, 13, 4, fc, TC_COL_BG);
+            cv_text_c(29, fy + 1, &AF_S, TC_FAM_NAMES[fam], TC_COL_CREAM, fc);
+        }
+    }
+
     /* Organic grain sparkles orbiting inside the Aura well */
     uint32_t k;
     for (k = 0; k < TC_NGRAINS; k++) {
@@ -773,7 +784,7 @@ static void tc_draw_aura_strip(int32_t strip_y, const tc_world_t *w)
 
 static void tc_draw_edit_strip(int32_t strip_y)
 {
-    static const char *const SL[4] = {"LAYER", "MALLET", "HALL", "TREM"};
+    static const char *const SL[4] = {"LAYER", "CHAR", "HALL", "MOTION"};
     uint16_t SC[4] = {TC_COL_K1, TC_COL_K2, TC_COL_K3, TC_COL_K4};
     uint8_t  SV[4] = {tc.layer, tc.mallet, tc.hall, tc.trem};
     int32_t y0 = 32 - strip_y;
@@ -901,9 +912,13 @@ static void tc_ui_draw(void)
     /* Strip 0: Slim Ceramic Header (y=0..27, 28 px) */
     cv_begin(240, 28, TC_COL_BG);
     cv_rrect(8, 10, 6, 6, 3, w->accent, TC_COL_BG);
-    b[0] = (char)('0' + (tc.world + 1u));
-    b[1] = ' ';
-    b[2] = 0;
+    {
+        uint32_t wn = (uint32_t)tc.world + 1u;
+        b[0] = (char)('0' + (wn / 10u));
+        b[1] = (char)('0' + (wn % 10u));
+        b[2] = ' ';
+        b[3] = 0;
+    }
     tc_cat_str(b, sizeof b, w->name);
     cv_text_on(18, 6, &AF_S, b, TC_COL_INK, TC_COL_BG);
 
@@ -980,7 +995,7 @@ static void tc_ui_draw(void)
     {
         int is_ed = (tc.view == TC_VIEW_EDIT);
         static const char *const KL_JAM[4]  = {"COLOR", "ALIVE", "CLOUD", "PUMP"};
-        static const char *const KL_ED[4]   = {"LAYER", "MALLET", "HALL", "TREM"};
+        static const char *const KL_ED[4]   = {"LAYER", "CHAR", "HALL", "MOTION"};
         const char *const *KL = is_ed ? KL_ED : KL_JAM;
         uint16_t KC[4] = {TC_COL_K1, TC_COL_K2, TC_COL_K3, TC_COL_K4};
         uint8_t  KV[4] = {

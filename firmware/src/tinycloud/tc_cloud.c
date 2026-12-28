@@ -55,6 +55,7 @@ static struct {
     uint32_t fdn_w[4];
     int32_t  fdn_lp[4];
     uint32_t mod_ph;
+    uint32_t ch_ph;
     int32_t  fb_l, fb_r;
     int16_t  prev_up_l, prev_up_r;
     int32_t  frz_gain_q15;
@@ -158,6 +159,7 @@ typedef struct {
     int32_t hall_mix;
     int32_t lp_coef;
     int32_t dust_gain;
+    int32_t chorus_mix;
     const uint16_t *hann;   /* NULL if !cr_res_ok */
     const uint16_t *pre_len;
     const uint16_t *fdn_len;
@@ -294,6 +296,22 @@ static TC_HOT_TC void tc_cloud_dsp_hot(const tc_cl_blk_t *p)
         int32_t ol = tc_clamp16(((gl * (32767 - (h_mix >> 1))) + (hl * h_mix)) >> 15);
         int32_t or_ = tc_clamp16(((gr * (32767 - (h_mix >> 1))) + (hr * h_mix)) >> 15);
 
+        /* Subtle stereo ensemble / chorus taps reusing existing Cloud ring (0 B extra .pool!) */
+        tc_cl.ch_ph += 13500u;
+        if (p->chorus_mix > 0 && tc_cl.frz_gain_q15 > 4096) {
+            uint32_t t0 = (tc_cl.ch_ph >> 20) & 255u;
+            int32_t lfo_l = (int32_t)(t0 < 128u ? t0 : 255u - t0) - 64;
+            uint32_t t1 = ((tc_cl.ch_ph >> 20) + 128u) & 255u;
+            int32_t lfo_r = (int32_t)(t1 < 128u ? t1 : 255u - t1) - 64;
+            uint32_t dl_tap = (uint32_t)(325 + lfo_l);
+            uint32_t dr_tap = (uint32_t)(410 + lfo_r);
+            int32_t cl_s = tc_cloud_buf[0][(tc_cl.wr + TC_CLOUD_N - dl_tap) & TC_CLOUD_MASK];
+            int32_t cr_s = tc_cloud_buf[1][(tc_cl.wr + TC_CLOUD_N - dr_tap) & TC_CLOUD_MASK];
+            int32_t cm = (p->chorus_mix * tc_cl.frz_gain_q15) >> 15;
+            ol  = tc_clamp16(ol  + ((cl_s * cm) >> 15));
+            or_ = tc_clamp16(or_ + ((cr_s * cm) >> 15));
+        }
+
         /* Procedural breathing DUST (follows audio envelope; exact 0 in silence!) */
         {
             int32_t al = dl < 0 ? -dl : dl;
@@ -399,6 +417,12 @@ static void tc_cloud_job(uint32_t unused)
     } else {
         int32_t dgn = ((int32_t)j->dust * 18) + ((int32_t)j->alive * 3);
         p.dust_gain = dgn > 2600 ? 2600 : dgn;
+    }
+    if (j->chorus == 0u) {
+        p.chorus_mix = 0;
+    } else {
+        int32_t cm = ((int32_t)j->chorus * 110) + ((int32_t)j->alive * 24);
+        p.chorus_mix = cm > 15000 ? 15000 : cm;
     }
     p.hann = cr_res_ok ? TC_HANN : 0;
     p.pre_len = TC_PREAP_LEN;
