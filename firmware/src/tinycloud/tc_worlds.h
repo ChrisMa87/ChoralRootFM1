@@ -172,6 +172,13 @@ typedef struct {
     volatile uint32_t last_knob_ms;/* active highlight timer */
     volatile uint8_t ui_dirty_cc;
     volatile uint8_t cc_world_req; /* 0 = none, 1..8 */
+    volatile uint8_t cc_scene_req; /* 0 = none, 1..4 */
+    volatile uint8_t scene_idx;    /* active scene 0..3 (A..D) */
+    volatile uint8_t morph_active; /* 1 while 1-bar smooth morph runs */
+    volatile uint32_t morph_pos;   /* samples elapsed */
+    volatile uint32_t morph_len;   /* samples total (1 MPC bar, fallback 2s) */
+    uint8_t morph_start[8];        /* color, alive, cloud, pump, layer, mallet, hall, trem */
+    uint8_t morph_tgt[8];
     volatile int16_t at_q15;       /* combined smoothed aftertouch 0..32767 */
     volatile int16_t key_at_q15;
     volatile int16_t midi_at_q15;
@@ -247,8 +254,32 @@ typedef struct {
 } tc_gvis_t;
 static volatile tc_gvis_t tc_grain_vis[TC_NGRAINS];
 
+/* Song-Scene (A-D) for 1-Bar MPC Smooth-Morph */
+typedef struct {
+    char name[10];
+    uint8_t world;
+    uint8_t color, alive, cloud, pump;
+    uint8_t layer, mallet, hall, trem;
+    uint8_t arp_on, arp_mode, play_mode;
+    uint8_t freeze, reverse, shimmer;
+    uint8_t rsv;
+} tc_scene_t;
+
+static const tc_scene_t TC_FACTORY_SCENES[4] = {
+    /* A · INTIMATE: FELT CLOUD, soft mallet, lush hall, no pump */
+    {"INTIMATE", 0, 56, 44, 78, 0,   36, 22, 74, 14,  0, 0, TC_PLAY_CHORD, 0, 0, 0, 0},
+    /* B · ROLLING: VIBRA TREM + ARP ROLL ON + warm shimmer halo */
+    {"ROLLING",  2, 68, 54, 64, 24,  28, 48, 70, 78,  1, 0, TC_PLAY_CHORD, 0, 0, 1, 0},
+    /* C · DROP PUMP: TAPE SWARM + bold MPC quarter-note pump */
+    {"DROP PUMP",3, 60, 76, 68, 86,  112,26, 72, 20,  0, 0, TC_PLAY_CHORD, 0, 0, 0, 0},
+    /* D · MIST FREEZE: CHOIR MIST + cloud/shimmer/freeze wash */
+    {"MIST FRZ", 4, 50, 62, 92, 12,  118,18, 92, 24,  0, 1, TC_PLAY_CHORD, 1, 0, 1, 0},
+};
+
+static tc_scene_t tc_scenes[4];
+
 /* Persistent default record (stored in OBJ_SETTINGS) */
-#define TC_PERSIST_MAGIC 0x54433331u /* "TC31" */
+#define TC_PERSIST_MAGIC 0x54433333u /* "TC33" */
 typedef struct {
     uint32_t magic;
     uint8_t world;
@@ -261,7 +292,8 @@ typedef struct {
     uint8_t int_bpm;
     uint8_t color, alive, cloud, pump;
     uint8_t layer, mallet, hall, trem;
-    uint8_t at_curve, build_bars, loop_bars, rsv;
+    uint8_t at_curve, build_bars, loop_bars, scene_idx;
+    tc_scene_t scenes[4];
 } tc_persist_t;
 
 /* Forward declarations */
@@ -279,3 +311,4 @@ static void tc_looper_play_tap(void);
 static void tc_arp_set_chord(const uint8_t *notes, uint8_t vel, uint8_t n);
 static void tc_arp_clear(void);
 static void tc_apply_world_defaults(uint8_t w);
+static void tc_scene_trigger(uint8_t idx);

@@ -60,9 +60,52 @@ static void tc_apply_world_defaults(uint8_t widx)
     tc_ui.dirty = 1;
 }
 
+static void tc_scene_trigger(uint8_t idx)
+{
+    if (idx >= 4u) idx = 0;
+    const tc_scene_t *s = &tc_scenes[idx];
+    tc.morph_start[0] = tc.color;  tc.morph_start[1] = tc.alive;
+    tc.morph_start[2] = tc.cloud;  tc.morph_start[3] = tc.pump;
+    tc.morph_start[4] = tc.layer;  tc.morph_start[5] = tc.mallet;
+    tc.morph_start[6] = tc.hall;   tc.morph_start[7] = tc.trem;
+    tc.morph_tgt[0] = s->color;  tc.morph_tgt[1] = s->alive;
+    tc.morph_tgt[2] = s->cloud;  tc.morph_tgt[3] = s->pump;
+    tc.morph_tgt[4] = s->layer;  tc.morph_tgt[5] = s->mallet;
+    tc.morph_tgt[6] = s->hall;   tc.morph_tgt[7] = s->trem;
+    uint32_t mlen = tc_clk.beat_samples * 4u; /* exactly 1 MPC bar */
+    if (mlen < 44100u) mlen = 88200u;         /* ~2s safe fallback */
+    if (mlen > 176400u) mlen = 176400u;
+    tc.morph_len = mlen;
+    tc.morph_pos = 0;
+    tc.scene_idx = idx;
+    tc.world = s->world < TC_NWORLDS ? s->world : 0u;
+    tc.arp_on = s->arp_on & 1u;
+    tc.arp_mode = s->arp_mode & 3u;
+    tc.play_mode = s->play_mode < TC_PLAY_COUNT ? s->play_mode : TC_PLAY_CHORD;
+    tc.freeze = s->freeze & 1u;
+    tc.reverse = s->reverse & 1u;
+    tc.shimmer = s->shimmer & 1u;
+    RING_PUBLISH();
+    tc.morph_active = 1;
+    tc_ui.dirty = 1;
+}
+
+static void tc_scene_store_cur(uint8_t idx)
+{
+    if (idx >= 4u) return;
+    tc_scene_t *s = &tc_scenes[idx];
+    s->world = tc.world;
+    s->color = tc.color; s->alive = tc.alive; s->cloud = tc.cloud; s->pump = tc.pump;
+    s->layer = tc.layer; s->mallet = tc.mallet; s->hall = tc.hall; s->trem = tc.trem;
+    s->arp_on = tc.arp_on; s->arp_mode = tc.arp_mode; s->play_mode = tc.play_mode;
+    s->freeze = tc.freeze; s->reverse = tc.reverse; s->shimmer = tc.shimmer;
+}
+
 static void tc_settings_load(void)
 {
     tc_persist_t p;
+    uint32_t i;
+    for (i = 0; i < 4u; i++) tc_scenes[i] = TC_FACTORY_SCENES[i];
     if (flash_ok && !cr_safe && st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p &&
         p.magic == TC_PERSIST_MAGIC && p.world < TC_NWORLDS && p.play_mode < TC_PLAY_COUNT &&
         p.key_root < 12u && p.key_minor <= 1u && p.octave >= -2 && p.octave <= 2 &&
@@ -86,6 +129,10 @@ static void tc_settings_load(void)
         tc.at_curve   = p.at_curve <= 2u ? p.at_curve : 1u;
         tc.build_bars = p.build_bars == 4u ? 4u : 2u;
         tc.loop_bars  = (p.loop_bars == 2u || p.loop_bars == 4u || p.loop_bars == 8u) ? p.loop_bars : 0u;
+        tc.scene_idx  = p.scene_idx < 4u ? p.scene_idx : 0u;
+        for (i = 0; i < 4u; i++) {
+            if (p.scenes[i].world < TC_NWORLDS) tc_scenes[i] = p.scenes[i];
+        }
         tc_clock_set_int_bpm(tc.int_bpm);
         return;
     }
@@ -99,13 +146,16 @@ static void tc_settings_load(void)
     tc.at_curve = 1;
     tc.build_bars = 2;
     tc.loop_bars = 0;
+    tc.scene_idx = 0;
     tc_apply_world_defaults(0);
 }
 
 static void tc_settings_save(void)
 {
     tc_persist_t p;
+    uint32_t i;
     if (!flash_ok || cr_safe) { tc_toast("NO FLASH"); return; }
+    tc_scene_store_cur(tc.scene_idx);
     memset(&p, 0, sizeof p);
     p.magic = TC_PERSIST_MAGIC;
     p.world = tc.world;
@@ -119,13 +169,15 @@ static void tc_settings_save(void)
     p.color = tc.color; p.alive = tc.alive; p.cloud = tc.cloud; p.pump = tc.pump;
     p.layer = tc.layer; p.mallet = tc.mallet; p.hall = tc.hall; p.trem = tc.trem;
     p.at_curve = tc.at_curve; p.build_bars = tc.build_bars; p.loop_bars = tc.loop_bars;
+    p.scene_idx = tc.scene_idx;
+    for (i = 0; i < 4u; i++) p.scenes[i] = tc_scenes[i];
     /* Click-free fade out around flash erase/program */
     tc.save_fade_q15 = 0;
     fm1_delay_ms(16);
     st_why = ST_WHY_GSAVE;
     int rc = st_save(OBJ_SETTINGS, &p, sizeof p);
     tc.save_fade_q15 = 32767;
-    tc_toast(rc == 0 ? "DEFAULT SAVED" : "SAVE ERR");
+    tc_toast(rc == 0 ? "SCENE & DEF SAVED" : "SAVE ERR");
 }
 
 static inline int32_t tc_clamp_u7(int32_t v)
@@ -145,6 +197,11 @@ static void tc_ui_input(void)
         uint8_t wr = (uint8_t)(tc.cc_world_req - 1u);
         tc.cc_world_req = 0;
         tc_apply_world_defaults(wr);
+    }
+    if (tc.cc_scene_req) {
+        uint8_t sr = (uint8_t)(tc.cc_scene_req - 1u);
+        tc.cc_scene_req = 0;
+        tc_scene_trigger(sr);
     }
 
     /* Hold GLO (~400 ms) reveals SYSTEM card */
@@ -225,6 +282,10 @@ static void tc_ui_input(void)
             case B_PLAY: tc_ev_push(TC_EV_LOOP_PLAY_TAP, 0, 0); tc_ui.dirty = 1; break;
             case B_EDIT:
                 tc.view = (tc.view == TC_VIEW_EDIT) ? TC_VIEW_JAM : TC_VIEW_EDIT;
+                tc_ui.dirty = 1;
+                break;
+            case B_SAVE:
+                tc.view = (tc.view == TC_VIEW_SCENES) ? TC_VIEW_JAM : TC_VIEW_SCENES;
                 tc_ui.dirty = 1;
                 break;
             case B_OCTDN:
@@ -330,7 +391,17 @@ static void tc_ui_input(void)
                 tc_ui.dirty = 1;
             }
         }
-        if (tc.view == TC_VIEW_EDIT) {
+        if (tc.view == TC_VIEW_SCENES) {
+            if (e_sel) {
+                int32_t si = (int32_t)tc.scene_idx + e_sel;
+                while (si < 0) si += 4;
+                tc_scene_trigger((uint8_t)(si & 3));
+            }
+            if (e_k1) tc_scene_trigger(0);
+            if (e_k2) tc_scene_trigger(1);
+            if (e_k3) tc_scene_trigger(2);
+            if (e_k4) tc_scene_trigger(3);
+        } else if (tc.view == TC_VIEW_EDIT) {
             if (e_k1) { tc.layer  = (uint8_t)tc_clamp_u7((int32_t)tc.layer  + e_k1 * 4); tc.last_knob = 0; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1; }
             if (e_k2) { tc.mallet = (uint8_t)tc_clamp_u7((int32_t)tc.mallet + e_k2 * 4); tc.last_knob = 1; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1; }
             if (e_k3) { tc.hall   = (uint8_t)tc_clamp_u7((int32_t)tc.hall   + e_k3 * 4); tc.last_knob = 2; tc.last_knob_ms = fm1_ms; tc_ui.dirty = 1; }
@@ -351,6 +422,12 @@ static void tc_ui_input(void)
     for (k = 0; k < 27u; k++) {
         uint32_t bit = 1u << k;
         if (rise & bit) {
+            /* In SCENES view, C4(7)/D4(9)/E4(11)/F4(12) trigger A/B/C/D 1-Bar Smooth-Morph */
+            if (tc.view == TC_VIEW_SCENES && (k == 7u || k == 9u || k == 11u || k == 12u)) {
+                uint8_t sc = (k == 7u) ? 0u : (k == 9u ? 1u : (k == 11u ? 2u : 3u));
+                tc_scene_trigger(sc);
+                continue;
+            }
             tc_ui.note_wait[k] = 1;
             tc_ui.note_sent[k] = 0;
             tc_ui.note_t0[k] = fm1_ms;
@@ -419,7 +496,7 @@ static void tc_ui_leds(void)
     TC_BTN_LED(B_OCTUP, tc.octave > 0, 1);
     TC_BTN_LED(B_HOME,  (fm1_in.buttons & (1u << panel.btn[B_HOME])) != 0, 1);
     TC_BTN_LED(B_GLO,   tc_ui.glo_hold, 1);
-    TC_BTN_LED(B_SAVE,  tc_ui.save_done, 1);
+    TC_BTN_LED(B_SAVE,  tc.view == TC_VIEW_SCENES || tc_ui.save_done, 1);
 
     const uint8_t *sc = tc.key_minor ? TC_SCALE_MIN : TC_SCALE_MAJ;
     for (k = 0; k < 27u; k++) {
@@ -605,6 +682,41 @@ static void tc_draw_system_strip(int32_t strip_y)
     cv_text_c(120, y0 + 98, &AF_S, "K1 BPM / K2 AT / K3 BLD / K4 LOOP", TC_COL_STONE, TC_COL_CARD);
 }
 
+static void tc_draw_scenes_strip(int32_t strip_y)
+{
+    static const char *const SL[4] = {"A", "B", "C", "D"};
+    uint16_t SC[4] = {TC_COL_K1, TC_COL_GOLD, TC_COL_K2, TC_COL_EMER};
+    int32_t y0 = 32 - strip_y;
+    uint32_t k;
+
+    cv_rrect(8, y0, 224, 120, 10, TC_COL_CARD, TC_COL_BG);
+    cv_frame(8, y0, 224, 120, TC_COL_BDR);
+    cv_text_on(18, y0 + 8, &AF_M, "SCENES", TC_COL_INK, TC_COL_CARD);
+    cv_text_r(222, y0 + 10, &AF_S, "C4-F4 / HOLD SAVE", TC_COL_STONE, TC_COL_CARD);
+    for (k = 0; k < 4u; k++) {
+        int32_t tx = 16 + (int32_t)(k & 1u) * 106;
+        int32_t ty = y0 + 30 + (int32_t)(k >> 1) * 38;
+        int act = (tc.scene_idx == k);
+        uint16_t bg = act ? SC[k] : TC_COL_BG;
+        uint16_t fg = act ? TC_COL_CREAM : TC_COL_INK;
+        if (ty < -38 || ty > 68) continue;
+        cv_rrect(tx, ty, 100, 32, 6, bg, TC_COL_CARD);
+        cv_text_on(tx + 8, ty + 3, &AF_S, SL[k], fg, bg);
+        cv_text_on(tx + 22, ty + 3, &AF_S, tc_scenes[k].name, fg, bg);
+        cv_text_on(tx + 8, ty + 17, &AF_S, TC_WORLDS[tc_scenes[k].world % TC_NWORLDS].name, act ? TC_COL_CREAM : TC_COL_STONE, bg);
+    }
+    /* Live 1-Bar Morph Progress Bar */
+    int32_t my = y0 + 108;
+    if (my > -12 && my < 68) {
+        cv_rect(16, my, 208, 5, TC_COL_BG);
+        if (tc.morph_active && tc.morph_len > 0u) {
+            int32_t mw = (int32_t)((tc.morph_pos * 208u) / tc.morph_len);
+            if (mw > 208) mw = 208;
+            cv_rect(16, my, mw, 5, SC[tc.scene_idx & 3u]);
+        }
+    }
+}
+
 static void tc_ui_draw(void)
 {
     /* Calm ~28 Hz refresh rate so SPI DMA never competes with audio */
@@ -663,9 +775,10 @@ static void tc_ui_draw(void)
     int32_t sy;
     for (sy = 28; sy <= 92; sy += 64) {
         cv_begin(240, 64, TC_COL_BG);
-        if (tc_ui.glo_hold)           tc_draw_system_strip(sy);
+        if (tc_ui.glo_hold)               tc_draw_system_strip(sy);
         else if (tc.view == TC_VIEW_EDIT) tc_draw_edit_strip(sy);
-        else                          tc_draw_aura_strip(sy, w);
+        else if (tc.view == TC_VIEW_SCENES) tc_draw_scenes_strip(sy);
+        else                              tc_draw_aura_strip(sy, w);
         cv_blit(0, (uint32_t)sy);
     }
 

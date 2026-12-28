@@ -30,6 +30,8 @@ typedef struct {
     uint16_t bpm_x10;         /* instant BPM x 10 (e.g. 925 = 92.5 BPM) */
     uint16_t bpm_display;     /* integer BPM with hysteresis for flicker-free UI */
     uint8_t  cc_prev_sw[4];   /* edge-guard state for CC 21..24 */
+    uint8_t  cc_prev_arp;     /* rising-edge guard for CC 26 */
+    uint8_t  cc_prev_scene;   /* band edge-guard for CC 27 */
     uint8_t  sustain;         /* CC 64 sustain pedal */
     uint8_t  midi_rx_flash;   /* brief UI indicator */
 } tc_clock_t;
@@ -209,38 +211,48 @@ static void tc_midi_cc(uint8_t cc, uint8_t val)
     case 20: {
         uint8_t w = val == 0u ? 0u : (val <= TC_NWORLDS ? (uint8_t)(val - 1u) : (uint8_t)((val * TC_NWORLDS) / 128u));
         if (w >= TC_NWORLDS) w = TC_NWORLDS - 1u;
-        tc.cc_world_req = (uint8_t)(w + 1u);
-        tc.ui_dirty_cc = 1;
+        if (w != tc.world) {
+            tc.cc_world_req = (uint8_t)(w + 1u);
+            tc.ui_dirty_cc = 1;
+        }
         break;
     }
     case 21: /* Freeze (edge-guarded) */
-        if (on != tc_clk.cc_prev_sw[0]) {
-            tc_clk.cc_prev_sw[0] = on;
-            tc.freeze = on;
-            tc.ui_dirty_cc = 1;
-        }
+        if (on != tc_clk.cc_prev_sw[0]) { tc_clk.cc_prev_sw[0] = on; tc.freeze = on; tc.ui_dirty_cc = 1; }
         break;
     case 22: /* Reverse (edge-guarded) */
-        if (on != tc_clk.cc_prev_sw[1]) {
-            tc_clk.cc_prev_sw[1] = on;
-            tc.reverse = on;
-            tc.ui_dirty_cc = 1;
-        }
+        if (on != tc_clk.cc_prev_sw[1]) { tc_clk.cc_prev_sw[1] = on; tc.reverse = on; tc.ui_dirty_cc = 1; }
         break;
     case 23: /* Shimmer (edge-guarded) */
-        if (on != tc_clk.cc_prev_sw[2]) {
-            tc_clk.cc_prev_sw[2] = on;
-            tc.shimmer = on;
-            tc.ui_dirty_cc = 1;
-        }
+        if (on != tc_clk.cc_prev_sw[2]) { tc_clk.cc_prev_sw[2] = on; tc.shimmer = on; tc.ui_dirty_cc = 1; }
         break;
     case 24: /* Tape Stop (edge-guarded momentary) */
-        if (on != tc_clk.cc_prev_sw[3]) {
-            tc_clk.cc_prev_sw[3] = on;
-            tc.tape_stop = on;
+        if (on != tc_clk.cc_prev_sw[3]) { tc_clk.cc_prev_sw[3] = on; tc.tape_stop = on; tc.ui_dirty_cc = 1; }
+        break;
+    case 25: /* Continuous Build-Up Riser (0..127 -> 0..32767) */
+        tc.build_cc_q15 = (int16_t)(((int32_t)val * 32767) / 127);
+        tc.ui_dirty_cc = 1;
+        break;
+    case 26: /* Arp On/Off (rising-edge toggle) */
+        if (on && !tc_clk.cc_prev_arp) {
+            tc.arp_on ^= 1u;
+            tc.ui_dirty_cc = 1;
+        }
+        tc_clk.cc_prev_arp = on;
+        break;
+    case 27: { /* Scene A-D 1-Bar Smooth-Morph (band edge-guarded) */
+        uint8_t sc = (uint8_t)(val >> 5); /* 0..3 */
+        if (sc != tc_clk.cc_prev_scene) {
+            tc_clk.cc_prev_scene = sc;
+            tc.cc_scene_req = (uint8_t)(sc + 1u);
             tc.ui_dirty_cc = 1;
         }
         break;
+    }
+    case 28: tc.layer  = val; tc.ui_dirty_cc = 1; break;
+    case 29: tc.mallet = val; tc.ui_dirty_cc = 1; break;
+    case 30: tc.hall   = val; tc.ui_dirty_cc = 1; break;
+    case 31: tc.trem   = val; tc.ui_dirty_cc = 1; break;
     case 64:
         tc_clk.sustain = on;
         break;

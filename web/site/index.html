@@ -12,9 +12,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChoralRoot FM-1</title>
-<meta name="description" content="ChoralRoot FM-1 : a chord instrument firmware for the M-VAVE FM-1, after the Telepathic Orchid. One hand plays roots, the other shapes chords. Version {{VERSION}}, GPL-3.0.">
-<meta name="theme-color" content="#080808">
+<title>TinyOS 3.3 — M-VAVE FM-1</title>
+<meta name="description" content="TinyOS 3.3: Daylight Ceramic Sound-World Machine firmware for the M-VAVE FM-1. Version {{VERSION}}, GPL-3.0.">
+<meta name="theme-color" content="#F4F0E8">
 <link rel="preload" href="InterTight.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 </head>
@@ -22,8 +22,8 @@
 
 <header class="title">
   <div class="wrap">
-    <h1><span>ChoralRoot</span> <span>FM-1</span></h1>
-    <p class="lede">A chord instrument for the M-VAVE FM-1 inspired by the Telepathic Orchid ORC—1.</p>
+    <h1><span>TinyOS</span> <span>3.3</span></h1>
+    <p class="lede">Sound-World Machine for the M-VAVE FM-1 — 8 Dual-Layer Worlds, Granular Cloud, FDN Studio Hall & MPC Sync.</p>
     <p class="ver">Version {{VERSION}}: <a href="#new">what is new</a>. GPL-3.0.</p>
   </div>
   <div class="stripes" aria-hidden="true"><i class="s-red"></i><i class="s-orange"></i><i class="s-cream"></i></div>
@@ -85,7 +85,7 @@
       </div>
       {{SMK}}
     </div>
-    <p>The installer talks to the FM-1 over Web MIDI. The firmware it runs now (stock, Felucca, Melodee or ChoralRoot) stages the update loader, the loader writes the whole image, then the FM-1 restarts and reports {{PRODUCT}}. An update saves a backup first and keeps your settings, sounds and loops. Charge the FM-1 fully first: it writes on its battery, and the installer cannot read its charge. Plug it straight into the computer (no hub), keep the computer awake and leave the cable alone until the installer says Done. If an update is cut off anyway, <a href="#recovery">Recovery</a> has the way back.</p>
+    <p>The installer talks to the FM-1 over Web MIDI. The firmware it runs now (stock, Felucca, Melodee or TinyOS) stages the update loader, the loader writes the whole image, then the FM-1 restarts and reports {{PRODUCT}}. Charge the FM-1 fully first and plug it straight into the computer (no hub). If an update is cut off anyway, <a href="#recovery">Recovery</a> has the way back.</p>
     <p>On the command line, from the source: <code class="cmd">pip3 install mido python-rtmidi</code>, then <code class="cmd">python3 tools/fm1_install.py <span class="nw">{{PKG}}</span></code>. <code>--info</code> prints the connected FM-1's identity.</p>
     <nav class="toc" aria-label="Sections">
       <a href="#playing">Playing</a>

@@ -22,7 +22,7 @@
 #define FELUCCA_ID "FM-1_920"
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "TinyOS 3.2"
+#define FELUCCA_VERSION "TinyOS 3.3"
 #endif
 
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
@@ -121,6 +121,30 @@ static void tc_audio_block(int32_t *out, uint32_t n)
     tc_midi_drain_isr();
     tc_synth_drain_events();
     tc_clock_step_block(n);
+
+    /* 1-Bar MPC Scene Smooth-Morph */
+    if (tc.morph_active) {
+        tc.morph_pos += n;
+        if (tc.morph_pos >= tc.morph_len) {
+            tc.color  = tc.morph_tgt[0]; tc.alive  = tc.morph_tgt[1];
+            tc.cloud  = tc.morph_tgt[2]; tc.pump   = tc.morph_tgt[3];
+            tc.layer  = tc.morph_tgt[4]; tc.mallet = tc.morph_tgt[5];
+            tc.hall   = tc.morph_tgt[6]; tc.trem   = tc.morph_tgt[7];
+            tc.morph_active = 0;
+        } else {
+            uint32_t q = (tc.morph_pos * 256u) / tc.morph_len;
+            #define TC_MORPH_CH(dst, i) do { \
+                int32_t a_ = tc.morph_start[i], b_ = tc.morph_tgt[i]; \
+                (dst) = (uint8_t)(a_ + (((b_ - a_) * (int32_t)q) >> 8)); \
+            } while (0)
+            TC_MORPH_CH(tc.color,  0); TC_MORPH_CH(tc.alive,  1);
+            TC_MORPH_CH(tc.cloud,  2); TC_MORPH_CH(tc.pump,   3);
+            TC_MORPH_CH(tc.layer,  4); TC_MORPH_CH(tc.mallet, 5);
+            TC_MORPH_CH(tc.hall,   6); TC_MORPH_CH(tc.trem,   7);
+            #undef TC_MORPH_CH
+        }
+        tc.ui_dirty_cc = 1;
+    }
 
     /* One-Finger Build-Up Riser (SEQ hold over 2/4 bars; 16 ms click-free drop!) */
     if (tc.build_held) {
@@ -394,7 +418,7 @@ static void tc_splash(void)
     cv_text_c(120, 24, &AF_L, "TINYOS", TC_COL_INK, TC_COL_BG);
     cv_blit(0, 96);
     cv_begin(240, 40, TC_COL_BG);
-    cv_text_c(120, 6, &AF_S, "3.2", TC_COL_STONE, TC_COL_BG);
+    cv_text_c(120, 6, &AF_S, "3.3", TC_COL_STONE, TC_COL_BG);
     if (cr_safe) cv_text_c(120, 22, &AF_S, "SAFE MODE", TC_COL_VERM, TC_COL_BG);
     cv_blit(0, 160);
     lcd_sync();
