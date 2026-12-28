@@ -2,1198 +2,200 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>TinyOS 2.0 — Studio OS &amp; Akai MPC Controller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TinyOS 2.1 — Studio Cockpit Vorschau</title>
 <style>
   :root {
-    --bg: #111114; --panel: #1b1b20; --line: #2d2d36; --text: #f4f1e8; --mid: #8e8e98;
-    --blue: #2b50c8; --orange: #f07a1a; --white: #f6f3ea; --green: #2fb37a;
-    --yellow: #f2b705; --red: #e03a2f; --magenta: #e04bd8; --purple: #b48cff;
+    --bg: #0f1013; --card: #1a1c22; --line: #2b2e38;
+    --ink: #f3ede2; --muted: #8d8a84;
+    --k1: #4ea8de; --k2: #f48c06; --k3: #e9e4da; --k4: #52b788;
+    --coral: #e76f51; --sync: #43aa8b;
   }
-  * { box-sizing: border-box; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  body { margin: 0; background: radial-gradient(circle at 50% 0%, #1d1d26, var(--bg) 65%); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 18px 14px 36px; }
-  h1 { margin: 0 0 4px; font-size: 19px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
-  .sub { color: var(--mid); font-size: 12.5px; margin-bottom: 14px; text-align: center; max-width: 780px; }
-  .shell { background: #1e1e24; border: 1px solid #32323c; border-radius: 24px; padding: 20px; box-shadow: 0 26px 70px rgba(0,0,0,.6); display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; max-width: 1060px; }
-  .screen-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .bezel { background: #070709; padding: 13px; border-radius: 16px; border: 2px solid #30303a; box-shadow: inset 0 0 18px rgba(0,0,0,.9); }
-  canvas { width: 360px; height: 360px; display: block; border-radius: 6px; image-rendering: pixelated; background: #000; }
-  .controls { display: flex; flex-direction: column; gap: 11px; width: 490px; max-width: 100%; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  button { background: #26262f; color: var(--text); border: 1px solid #3c3c48; border-radius: 9px; padding: 7px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: transform .06s, background .12s; }
-  button:hover { background: #32323f; }
-  button:active { transform: scale(.97); }
-  button.active { background: var(--blue); border-color: #6b8cff; color: #fff; }
-  button.t-tape.active { background: var(--red); border-color: #ff7c72; color: #fff; }
-  button.t-lfo.active { background: var(--purple); border-color: #dfcbff; color: #0b0b0e; }
-  button.t-lab.active { background: var(--yellow); border-color: #ffe380; color: #0b0b0e; }
-  button.t-play.active { background: var(--green); border-color: #79e5b4; color: #0b0b0e; }
-  button.accent { background: var(--orange); border-color: #ff9c4a; color: #0c0c0f; }
-  button.spark { background: var(--yellow); border-color: #ffe072; color: #0c0c0f; }
-  button.dice { background: var(--magenta); border-color: #ff8df8; color: #0c0c0f; }
-  button.rec-on { background: var(--red); border-color: #ff9088; color: #fff; animation: pulse 1s infinite; }
-  button.midi-on { background: var(--green); border-color: #7eeab7; color: #0a0a0d; }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.55} }
-  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .knob-card { background: #141418; border: 1px solid var(--line); border-radius: 12px; padding: 9px 7px; text-align: center; border-top: 3px solid var(--blue); }
-  .knob-card.k1 { border-top-color: var(--orange); }
-  .knob-card.k2 { border-top-color: var(--white); }
-  .knob-card.k3 { border-top-color: var(--green); }
-  .knob-label { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; margin-bottom: 3px; }
-  .k0 .knob-label { color: #6c93ff; } .k1 .knob-label { color: var(--orange); }
-  .k2 .knob-label { color: var(--white); } .k3 .knob-label { color: var(--green); }
-  .knob-val { font-size: 14px; font-weight: 800; margin-bottom: 6px; min-height: 19px; }
-  input[type=range] { width: 100%; accent-color: var(--orange); cursor: pointer; }
-  .chords { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
-  .chord-btn { padding: 10px 4px; font-size: 12px; border-radius: 10px; background: #22222b; border: 1px solid #353543; }
-  .chord-btn.playing { background: var(--green); color: #08120c; border-color: #7be8b6; }
-  .section-lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--mid); font-weight: 700; margin: 2px 0 -4px; }
-  .hint { font-size: 11px; color: var(--mid); line-height: 1.5; background: #141419; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); }
-  code { background: #262630; padding: 1px 5px; border-radius: 4px; color: var(--white); }
+  * { box-sizing: border-box; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; }
+  body { margin: 0; background: #090a0c; color: var(--ink); display: flex; flex-direction: column; align-items: center; padding: 24px 16px; gap: 18px; }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .02em; }
+  .sub { margin: 0; font-size: 13px; color: var(--muted); }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; justify-content: center; align-items: flex-start; }
+  .tft-bezel { background: #14151a; padding: 14px; border-radius: 16px; border: 1px solid #2b2e38; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+  canvas { display: block; width: 360px; height: 360px; image-rendering: pixelated; border-radius: 6px; background: var(--bg); }
+  .panel { width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { background: #121318; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.act { background: var(--k1); color: var(--bg); border-color: var(--k1); }
+  button.tape.act { background: var(--coral); border-color: var(--coral); }
+  button.feel.act { background: var(--sync); border-color: var(--sync); }
+  button.fx.act, button.env.act { background: var(--k2); border-color: var(--k2); }
+  button.lfo.act { background: var(--k4); border-color: var(--k4); }
+  button.dice.act { background: var(--k3); border-color: var(--k3); }
+  .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--k1); }
+  .kgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kbox { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font-size: 11px; }
 </style>
 </head>
 <body>
-<h1>TinyOS 2.0 · OP-1 Studio</h1>
-<div class="sub">1:1 Live-Simulation &amp; USB-MIDI Desktop Controller für deinen M-VAVE FM-1 · 8 OP-1 FX Engines, 20 Signature Presets, Smart Chord-Dice, Endless Chord-Sequencer &amp; MPC Kit-Exporter.</div>
-
-<div class="shell">
-  <div class="screen-wrap">
-    <div class="bezel"><canvas id="lcd" width="240" height="240"></canvas></div>
-    <div class="row">
-      <button id="bJam" class="accent" onclick="toggleJam()">▶ AUTO JAM</button>
-      <button id="bArp" onclick="toggleArp()">ARP: OFF</button>
-      <button id="bRec" onclick="toggleRec()">🔴 REC .WAV</button>
-      <button id="bKit" class="spark" onclick="exportMpcKit()">📦 MPC KIT (.WAV+.XPM)</button>
-    </div>
-    <div class="row">
-      <button id="bMidi" onclick="connectMidi()">🎹 WEB MIDI IN/OUT</button>
-      <button id="bSend" onclick="toggleSendFm1()">📡 SEND TO FM-1: OFF</button>
-    </div>
-  </div>
-
-  <div class="controls">
-    <div class="section-lbl">1:1 Silkscreen Studio-Welten + Endless Chord-Sequencer &amp; Smart Chord-Dice</div>
-    <div class="row">
-      <button id="w0" class="active" onclick="setWorld(0)">HOME · SYN</button>
-      <button id="w1" class="accent" onclick="setWorld(1)">ENV</button>
-      <button id="w2" class="accent" onclick="openFxEngine()">FX</button>
-      <button id="w3" class="t-tape" onclick="setWorld(3)">TAPE</button>
-      <button id="w4" class="t-lfo" onclick="setWorld(4)">LFO</button>
-      <button id="w5" class="t-lab" onclick="setWorld(5)">LAB</button>
-      <button id="w6" class="t-play" onclick="setWorld(6)">ARP · PLAY</button>
-      <button id="w10" class="t-play" onclick="setWorld(10)">SEL · SCALE</button>
-      <button id="bSeq" class="t-play" onclick="toggleEndless()">▶ ENDLESS</button>
-      <button id="bGrv" onclick="cycleGroove()">🥁 GRV: B-BAP</button>
-      <button class="dice" onclick="doChordDice()">🎲 CHORD DICE</button>
-      <button id="bHold" onclick="toggleHold()">🔒 HOLD</button>
-      <button onclick="cycleEnvShape()">📐 SHAPE</button>
-      <button class="spark" onclick="doSpark()">⚡ SPARK</button>
-      <button class="dice" onclick="doDice()">🎲 ENG DICE</button>
-      <button id="bUndo" onclick="undoDice()">↩ UNDO</button>
-    </div>
-
-    <div class="section-lbl">8 OP-1 FX Engines &amp; 20 Signature Presets (CC 102–109)</div>
-    <div class="row" id="fxQuickBar">
-      <button id="fxE0" class="active" onclick="selectFxEng(0,true)">OFF</button>
-      <button id="fxE1" onclick="selectFxEng(1,true)">🐄 CWO</button>
-      <button id="fxE2" onclick="selectFxEng(2,true)">🧪 NITRO</button>
-      <button id="fxE3" onclick="selectFxEng(3,true)">☎ PHONE</button>
-      <button id="fxE4" onclick="selectFxEng(4,true)">🥊 PUNCH</button>
-      <button id="fxE5" onclick="selectFxEng(5,true)">〰 SPRING</button>
-      <button id="fxE6" onclick="selectFxEng(6,true)">🌀 PHASE</button>
-      <button id="fxE7" onclick="selectFxEng(7,true)">🗣 FORMNT</button>
-      <button id="fxE8" onclick="selectFxEng(8,true)">🌊 ENSMB</button>
-      <button id="bFxOn" onclick="toggleFxEng()">BYPASS</button>
-      <button onclick="stepPreset(-1)">◀ PRESET</button>
-      <button id="bPrst" class="accent" onclick="stepPreset(1)">★ 1/20 Dilla Rhodes ▶</button>
-    </div>
-
-    <div class="section-lbl">4 Scene Snapshots (Smooth 300ms Crossfade Morph · CC 9)</div>
-    <div class="row">
-      <button id="sc0" class="active" onclick="loadScene(0)">A · Punch Soul</button>
-      <button id="sc1" onclick="loadScene(1)">B · Cosmic Phase</button>
-      <button id="sc2" class="load2" onclick="loadScene(2)">C · Acid HalfTime</button>
-      <button id="sc3" onclick="loadScene(3)">D · Spring Cloud</button>
-      <button class="accent" onclick="saveScene()">💾 SAVE</button>
-    </div>
-
-    <div class="section-lbl" id="knobBanner">4 Farbcodierte OP-1 Knobs — SYN WORLD</div>
-    <div class="knobs">
-      <div class="knob-card k0"><div class="knob-label" id="kl0">TONE</div><div class="knob-val" id="v0">75%</div><input id="k0" type="range" min="0" max="100" value="75" oninput="setKnob(0,this.value)"></div>
-      <div class="knob-card k1"><div class="knob-label" id="kl1">MORPH</div><div class="knob-val" id="v1">35%</div><input id="k1" type="range" min="0" max="100" value="35" oninput="setKnob(1,this.value)"></div>
-      <div class="knob-card k2"><div class="knob-label" id="kl2">DIRT</div><div class="knob-val" id="v2">0%</div><input id="k2" type="range" min="0" max="100" value="0" oninput="setKnob(2,this.value)"></div>
-      <div class="knob-card k3"><div class="knob-label" id="kl3">SPACE</div><div class="knob-val" id="v3">28%</div><input id="k3" type="range" min="0" max="100" value="28" oninput="setKnob(3,this.value)"></div>
-    </div>
-
-    <div class="row" style="justify-content:space-between">
-      <div class="section-lbl" style="margin:0">MPC Chord Packs (Tasten 1–8)</div>
-      <div class="row">
-        <button id="pPack0" class="active" onclick="setPack(0)">Lo-Fi Tape</button>
-        <button id="pPack1" onclick="setPack(1)">Dilla Soul</button>
-        <button id="pPack2" onclick="setPack(2)">Deep House</button>
-        <button id="pPack3" onclick="setPack(3)">Ambient Cin</button>
+  <h1>TinyOS 2.1 — Warm-Studio Cockpit (240×240 IPS Vorschau)</h1>
+  <p class="sub">Klicke die 1-Tap-Tasten, Voicings oder halte die Tape-Pads (F3–B3), um den echten Look zu prüfen.</p>
+  <div class="wrap">
+    <div class="tft-bezel"><canvas id="c" width="240" height="240"></canvas></div>
+    <div class="panel">
+      <div>
+        <div class="lbl">1-Tap Decks (FM-1 Tasten)</div>
+        <div class="row" id="tabs"></div>
+      </div>
+      <div>
+        <div class="lbl">Voicing Style (ALGORITHM in JAM / K1 in FEEL)</div>
+        <div class="row" id="vsts"></div>
+      </div>
+      <div>
+        <div class="lbl">Akkord testen (Live-Klaviatur in JAM)</div>
+        <div class="row" id="chords"></div>
+      </div>
+      <div>
+        <div class="lbl">Sync &amp; Tape-Pads (F3–B3)</div>
+        <div class="row">
+          <button id="bExt" onclick="st.ext=!st.ext;this.classList.toggle('act',st.ext);draw()">EXT Clock (92 BPM)</button>
+          <button id="bPad" onclick="st.held=st.held?0:67;this.classList.toggle('act',!!st.held);draw()">Halte F3+F#3+B3</button>
+        </div>
+      </div>
+      <div class="kgrid">
+        <div class="kbox" style="border-top:2px solid var(--k1)">K1 <input type="range" min="0" max="100" value="48" oninput="st.k[0]=+this.value;hot(0)"></div>
+        <div class="kbox" style="border-top:2px solid var(--k2)">K2 <input type="range" min="0" max="100" value="34" oninput="st.k[1]=+this.value;hot(1)"></div>
+        <div class="kbox" style="border-top:2px solid var(--k3)">K3 <input type="range" min="0" max="100" value="46" oninput="st.k[2]=+this.value;hot(2)"></div>
+        <div class="kbox" style="border-top:2px solid var(--k4)">K4 <input type="range" min="0" max="100" value="52" oninput="st.k[3]=+this.value;hot(3)"></div>
       </div>
     </div>
-    <div class="chords" id="chordBtns"></div>
-
-    <div class="hint">
-      <b>OP-1 Studio OS v5.0:</b> 1:1 Hardware-Mapping: <b>HOME</b>=<code>SYN</code> · <b>ENV</b>=<code>ENV</code> · <b>FX</b>=<code>FX</code> · <b>LFO</b>=<code>LFO</code> · <b>ARP</b>=<code>PLAY</code> · <b>SEL</b>=Scale Wheel! Im <code>PLAY</code>-Tab: <b>REC</b>=Step-Capture, <b>SAVE</b>=Endless Sequencer, <b>ALGO</b>=Progs + 🎲 <b>Smart Chord-Dice</b>! Dazu <b>8 Stereo FX</b> inkl. <code>FORMNT</code> &amp; <code>ENSMB</code>!
-    </div>
   </div>
-</div>
-
 <script>
-const C = {
-  bg: "#000000", surf: "#1c1c20", line: "#3a3a42", mid: "#8c8c96", dim: "#5a5a64",
-  white: "#f6f3ea", red: "#e03a2f", blue: "#2b50c8", yellow: "#f2b705",
-  orange: "#f07a1a", green: "#2fb37a", grey: "#6e6e76", magenta: "#e04bd8", purple: "#b48cff"
-};
-const KCOL = [C.blue, C.orange, C.white, C.green];
-const TABS = ["SYN", "ENV", "FX", "TAPE", "LFO", "LAB", "PLAY"];
-const TABCOL = [C.blue, C.orange, "#f29611", C.red, C.purple, C.yellow, C.green];
-const TOYS = ["TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"];
-const TOYCOL = [C.orange, C.blue, C.green, C.yellow, C.magenta, C.white, C.purple, C.red];
-const STUT_TXT = ["off", "1/8", "1/16", "1/32", "1/64", "PUMP", "CHOP", "HALF", "REV", "OCT+", "PHONE", "SWIRL"];
-const ENV_SHAPES = ["CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"];
-const ESHP_VAL = [null, [0,26,0,24], [0,36,48,22], [4,58,66,46], [42,68,86,72], [74,72,92,86], [56,80,100,96]];
-const SCALES = ["Major", "Minor", "Dorian", "Mixolydian", "Min Pent", "Hirajoshi"];
-const SMASKS = [0xAB5, 0x5AD, 0x6AD, 0x6B5, 0x4A9, 0x293];
-const LRATE_TXT = ["off", "8bar", "4bar", "2bar", "1bar", "1/2", "1/4", "1/8", "1/16"];
-const LSHAPE_TXT = ["SINE", "DRIFT", "STEP", "BRTH", "PULS"];
-const LDEST_TXT = ["TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL", "FX K1"];
-const FX_NAMES = ["OFF", "CWO", "NITRO", "PHONE", "PUNCH", "SPRNG", "PHASE", "FRMNT", "ENSMB"];
-const FX_SHORT = ["", "CWO", "NTR", "PHN", "PNC", "SPR", "PHS", "FRM", "ENS"];
-const SEQ_GRV = ["WHOLE", "HALF", "B-BAP", "HOUSE", "BROKN", "FLOW"];
-const FX_KNOBS = [
-  ["FREQ","DLY","FDBK","MIX"], ["CUT","RES","ENV","TYPE"], ["TONE","GLCH","CRSH","MIX"],
-  ["PNCH","SUB","GLUE","MIX"], ["TENS","DCAY","SHKE","MIX"], ["RATE","DPTH","FDBK","MIX"],
-  ["VOWL","SHFT","RESO","MIX"], ["RATE","DPTH","SPRD","MIX"]
+const C = { bg:"#0f1013", card:"#1a1c22", line:"#2b2e38", ink:"#f3ede2", muted:"#8d8a84", k1:"#4ea8de", k2:"#f48c06", k3:"#e9e4da", k4:"#52b788", coral:"#e76f51", sync:"#43aa8b" };
+const KCOL = [C.k1, C.k2, C.k3, C.k4];
+const TABS = ["JAM","ENV","FX","TAPE","LFO","DICE","FEEL"];
+const TCOL = [C.k1, C.k2, C.k2, C.coral, C.k4, C.k3, C.sync];
+const VST = ["CLOSE","DROP2","OPEN","SHELL"];
+const CHORDS = [
+  { r:"Eb", q:"maj", s:"9", n:[3,7,10,14,17], rk:3 },
+  { r:"F", q:"m", s:"11", n:[5,8,12,15,17], rk:5 },
+  { r:"C", q:"", s:"sus2", n:[0,2,7,12], rk:0 },
+  { r:"A", q:"m", s:"9", n:[9,12,16,19,23], rk:9 }
 ];
-const FX_DEFS = [[38,46,62,58],[62,64,72,15],[52,24,58,72],[74,48,56,82],[48,68,36,54],[34,78,52,62],[36,52,68,86],[38,66,78,62]];
-const FX_COLS = [C.mid, C.orange, C.green, C.blue, C.red, C.yellow, C.purple, C.blue, C.green];
+const st = { tab:0, vs:1, ci:0, ext:true, bpm:92, beat:true, k:[48,34,46,52], hot:-1, hotT:0, held:0, scene:0, ph:0 };
+const ctx = document.getElementById("c").getContext("2d");
 
-const ENGINES = [
-  { name: "FM6", preset: "TINE EP", w1: "sine", w2: "triangle", ratio: 2.0, det: 0.004 },
-  { name: "P5", preset: "PROPHET", w1: "sawtooth", w2: "sawtooth", ratio: 1.0, det: 0.011 },
-  { name: "GRAIN", preset: "CLOUD", w1: "triangle", w2: "sine", ratio: 2.0, det: 0.018 },
-  { name: "FM TONE", preset: "GLASS", w1: "sine", w2: "square", ratio: 3.0, det: 0.006 },
-  { name: "VA", preset: "BOC KEYS", w1: "sawtooth", w2: "triangle", ratio: 0.5, det: 0.014 },
-  { name: "CZ-1", preset: "CZ BRASS", w1: "square", w2: "sawtooth", ratio: 1.0, det: 0.009 },
-  { name: "WHEEL", preset: "ORGAN", w1: "square", w2: "sine", ratio: 2.0, det: 0.003 },
-];
-const PRESETS = [
-  { name: "Dilla Rhodes",  eng: 0, m: [46,34,58,48], env: [2,48,56,54], gld: 0,  fx: 4, fp: [66,44,62,82], stut: 0,  toy: 0, lfo: [0,0,1] },
-  { name: "BoC Cassette",  eng: 4, m: [38,64,78,68], env: [16,64,80,74],gld: 14, fx: 3, fp: [58,18,36,46], stut: 0,  toy: 0, lfo: [2,44,1] },
-  { name: "CWO Dub Cow",   eng: 3, m: [64,56,42,62], env: [0,38,48,36], gld: 0,  fx: 1, fp: [42,48,68,64], stut: 0,  toy: 3, lfo: [0,0,0] },
-  { name: "Acid Nitro",    eng: 4, m: [76,86,52,34], env: [0,34,42,24], gld: 24, fx: 2, fp: [46,76,84,15], stut: 0,  toy: 7, lfo: [6,32,0] },
-  { name: "Surf Spring",   eng: 1, m: [74,54,24,58], env: [2,42,64,44], gld: 0,  fx: 5, fp: [54,74,44,62], stut: 0,  toy: 2, lfo: [0,0,0] },
-  { name: "Cosmic Phase",  eng: 0, m: [68,72,20,82], env: [10,62,74,76],gld: 10, fx: 6, fp: [28,84,64,68], stut: 0,  toy: 1, lfo: [3,36,0] },
-  { name: "SP-303 Soul",   eng: 4, m: [42,44,76,42], env: [6,54,72,46], gld: 8,  fx: 4, fp: [54,62,76,86], stut: 0,  toy: 0, lfo: [0,0,1] },
-  { name: "Glass Cloud",   eng: 2, m: [88,78,14,92], env: [28,70,86,90],gld: 12, fx: 5, fp: [38,78,22,52], stut: 9,  toy: 4, lfo: [2,42,3] },
-  { name: "Cyber Phone",   eng: 3, m: [72,68,56,46], env: [4,44,68,42], gld: 0,  fx: 3, fp: [64,42,68,76], stut: 0,  toy: 6, lfo: [5,38,2] },
-  { name: "Neo-Soul Gld",  eng: 4, m: [54,62,32,76], env: [18,60,74,78],gld: 38, fx: 6, fp: [24,68,48,54], stut: 0,  toy: 1, lfo: [2,34,0] },
-  { name: "HalfTime Sub",  eng: 1, m: [40,48,62,36], env: [0,46,78,38], gld: 18, fx: 2, fp: [56,58,68,12], stut: 7,  toy: 5, lfo: [0,0,0] },
-  { name: "Dub Organ",     eng: 6, m: [62,52,46,70], env: [0,40,88,32], gld: 0,  fx: 5, fp: [46,68,32,56], stut: 11, toy: 2, lfo: [4,28,0] },
-  { name: "CZ-1 Dream",    eng: 5, m: [74,82,22,86], env: [22,66,82,84],gld: 8,  fx: 1, fp: [22,68,56,44], stut: 0,  toy: 4, lfo: [2,40,3] },
-  { name: "Glitch Toy",    eng: 2, m: [86,92,48,48], env: [0,24,0,22],  gld: 0,  fx: 1, fp: [68,28,74,66], stut: 2,  toy: 3, lfo: [7,56,2] },
-  { name: "Velvet Swell",  eng: 4, m: [56,88,24,94], env: [68,74,92,92],gld: 22, fx: 6, fp: [18,88,58,64], stut: 0,  toy: 6, lfo: [1,48,3] },
-  { name: "MPC PumpStab",  eng: 3, m: [78,66,44,52], env: [0,36,48,22], gld: 0,  fx: 4, fp: [86,52,68,92], stut: 5,  toy: 7, lfo: [0,0,4] },
-  { name: "Talkbox Vowl",  eng: 0, m: [62,74,38,48], env: [2,46,72,42], gld: 0,  fx: 7, fp: [36,52,72,88], stut: 0,  toy: 3, lfo: [4,36,0] },
-  { name: "BBD Ensemble",  eng: 4, m: [66,78,22,82], env: [16,64,80,74],gld: 10, fx: 8, fp: [34,68,84,66], stut: 0,  toy: 1, lfo: [2,28,0] },
-  { name: "Robot Choir",   eng: 5, m: [70,68,30,72], env: [12,58,78,64],gld: 6,  fx: 7, fp: [62,46,76,84], stut: 0,  toy: 6, lfo: [5,48,3] },
-  { name: "Wide JunoPad",  eng: 0, m: [58,84,28,88], env: [32,70,88,82],gld: 14, fx: 8, fp: [42,76,92,72], stut: 0,  toy: 2, lfo: [3,32,1] },
-];
-const PACK_NAMES = ["Lo-Fi Tape", "Dilla Soul", "Deep House", "Ambient Cin"];
-const PACKS = [
-  [
-    { name: "Fmaj9",  notes: [41, 52, 57, 60, 67] }, { name: "Em11",   notes: [40, 55, 59, 62, 69] },
-    { name: "Dm9",    notes: [38, 53, 57, 60, 64] }, { name: "G13b9",  notes: [43, 53, 59, 64, 68] },
-    { name: "Cmaj9",  notes: [36, 52, 55, 59, 62] }, { name: "A7#9",   notes: [45, 55, 61, 64, 72] },
-    { name: "Dm11",   notes: [38, 53, 57, 60, 67] }, { name: "G9sus4", notes: [43, 53, 57, 60, 62] },
-  ],
-  [
-    { name: "Bbm9",    notes: [46, 56, 60, 61, 65] }, { name: "Eb13",   notes: [39, 55, 61, 65, 72] },
-    { name: "Abmaj9",  notes: [44, 55, 60, 63, 70] }, { name: "Db13#",  notes: [37, 53, 59, 63, 67] },
-    { name: "Gm11",    notes: [43, 53, 58, 60, 65] }, { name: "C7alt",  notes: [36, 52, 58, 63, 68] },
-    { name: "Fm9",     notes: [41, 56, 60, 63, 67] }, { name: "Bb13s",  notes: [46, 56, 60, 63, 67] },
-  ],
-  [
-    { name: "Am9",   notes: [45, 55, 59, 60, 64] }, { name: "Dm9",   notes: [38, 53, 57, 60, 64] },
-    { name: "Em9",   notes: [40, 55, 59, 62, 66] }, { name: "Fmaj9", notes: [41, 52, 57, 60, 67] },
-    { name: "Bm11",  notes: [47, 57, 62, 64, 66] }, { name: "E7#9",  notes: [40, 56, 62, 67, 71] },
-    { name: "Am11",  notes: [45, 55, 60, 62, 64] }, { name: "G13",   notes: [43, 53, 59, 64, 69] },
-  ],
-  [
-    { name: "Cm+9",    notes: [36, 55, 62, 63, 67] }, { name: "AbM7#",  notes: [44, 55, 60, 62, 67] },
-    { name: "Ebsus2",  notes: [39, 53, 58, 63, 70] }, { name: "Bb+9",   notes: [46, 58, 60, 62, 69] },
-    { name: "Fm9",     notes: [41, 56, 60, 63, 67] }, { name: "Dbmaj9", notes: [37, 53, 56, 60, 63] },
-    { name: "Gm11",    notes: [43, 55, 58, 60, 65] }, { name: "Csus2",  notes: [36, 55, 60, 62, 67] },
-  ],
-];
-
-const st = {
-  world: 0, toy: 0, eng: 0, pack: 0, scene: 0, fxTab: 0, fxOn: true, fx: [32, 46, 58, 74], bassMode: 1, bassOn: true, bassLvl: 72,
-  fxEng: 0, fxEngOn: false, fxP: [38, 46, 62, 58], fxMeter: 0,
-  arp: false, jam: false, hold: false, sendFm1: false,
-  seqRun: false, seqGroove: 2, seqPos: 0, seqSteps: [0,1,2,3,4,5,6,7],
-  m: [75, 35, 0, 28], eff: [75, 35, 0, 28],
-  env: [8, 55, 70, 48], envShape: 0, glide: 18, envPh: 0,
-  tonic: 0, scaleIdx: 0, keyOn: true,
-  undoSnap: null,
-  morphTgt: [75, 35, 0, 28], morphRem: 0,
-  p: [0, 0, 0, 0], lfo: [0, 45, 1, 4], lfoPh: 0, lfoDrift: 0, lfoStep: 0, lfoCur: 0,
-  play: [0, 0, 1, 35], /* VOIC, BASS, PERF, FX */
-  tapeSpd: 255, pkl: 0, pkr: 0, focus: 4, hotKnob: -1, hotUntil: 0,
-  phase: 0, level: 0, hit: 0, spark: 0, blink: 0, seed: 17,
-  chordIdx: 0, sounding: false, arpPos: -1, toast: "", toastUntil: 0, toastCol: C.yellow,
-  vibe: 0, wave: new Float32Array(240), recording: false,
-  scenes: [
-    { m: [58, 42, 44, 42], p: [0, 0, 0, 0],  lfo: [0, 40, 1, 4], fxEng: 4, fxOn: true, fxP: [74,48,56,82], toy: 0 },
-    { m: [84, 72, 22, 76], p: [0, 0, 0, 0],  lfo: [3, 48, 0, 4], fxEng: 6, fxOn: true, fxP: [34,78,52,62], toy: 1 },
-    { m: [68, 54, 52, 34], p: [7, 0, 38, 0], lfo: [0, 40, 2, 0], fxEng: 2, fxOn: true, fxP: [52,72,82,15], toy: 7 },
-    { m: [46, 82, 36, 92], p: [0, 0, 0, 92], lfo: [2, 64, 1, 5], fxEng: 5, fxOn: true, fxP: [48,72,34,58], toy: 6 },
-  ],
-};
-
-let actx, masterGain, stutterGain, filter, phoneFlt, panner, drive, delay, delayFb, delayWet, analyser, wowOsc, wowGain, recNode;
-let activeOscs = [], recL = [], recR = [], midiOuts = [];
-
-function sendCC(cc, v127) {
-  if (!st.sendFm1 || !midiOuts.length) return;
-  const msg = [0xB0, cc & 127, Math.max(0, Math.min(127, Math.round(v127)))];
-  midiOuts.forEach(o => { try { o.send(msg); } catch (_) {} });
+function rr(x,y,w,h,r,fill,bdr) {
+  ctx.beginPath(); ctx.roundRect(x,y,w,h,r);
+  if (fill) { ctx.fillStyle=fill; ctx.fill(); }
+  if (bdr) { ctx.strokeStyle=bdr; ctx.lineWidth=1; ctx.stroke(); }
 }
+function txt(s,x,y,sz,col,al="left",b=true) {
+  ctx.fillStyle=col; ctx.font=`${b?700:500} ${sz}px ui-sans-serif, system-ui`; ctx.textAlign=al; ctx.fillText(s,x,y);
+}
+function hot(i){ st.hot=i; st.hotT=Date.now()+600; draw(); }
+function dockLabels(){
+  if(st.tab===0) return [["TONE",st.k[0]+"%"],["MORPH",st.k[1]+"%"],["DIRT",st.k[2]+"%"],["SPACE",st.k[3]+"%"]];
+  if(st.tab===1) return [["ATK",st.k[0]+"%"],["DEC",st.k[1]+"%"],["SUS",st.k[2]+"%"],["REL",st.k[3]+"%"]];
+  if(st.tab===2) return [["PNCH",st.k[0]+"%"],["SUB",st.k[1]+"%"],["GLUE",st.k[2]+"%"],["MIX",st.k[3]+"%"]];
+  if(st.tab===3) return [["HEAD",st.held&1?"1/8":"off"],["BRAKE",st.held&4?"100%":"run"],["CRUSH",st.k[2]+"%"],["FREEZ",st.held&64?"INF":"off"]];
+  if(st.tab===4) return [["RATE","1/4"],["DEPTH",st.k[1]+"%"],["SHAPE","DRIFT"],["DEST","FX K1"]];
+  if(st.tab===5) return [["KEY","Eb"],["GENR","TINY-D"],["ROLL","DICE"],["VOIC",VST[st.vs]]];
+  return [["VOIC",VST[st.vs]],["STRM",st.k[1]+"%"],["HUMN",st.k[2]+"%"],["GRV","B-BAP"]];
+}
+function voicingNotes(ch){
+  const a = [...ch.n];
+  if(st.vs===1 && a.length>=4) a[a.length-2]-=12;
+  if(st.vs===2 && a.length>=3) { a[1]+=12; }
+  if(st.vs===3) return [a[0], a[1], a[a.length-1]];
+  return a.map(x=>((x%24)+24)%24);
+}
+function draw(){
+  ctx.fillStyle=C.bg; ctx.fillRect(0,0,240,240);
+  // Header
+  rr(6,4,38,18,4,TCOL[st.tab]); txt(TABS[st.tab],25,16,9,C.bg,"center");
+  txt("Tiny Felt EP",50,17,11,C.ink,"left",false);
+  rr(164,4,70,18,9,C.card,st.ext?C.sync:C.line);
+  ctx.beginPath(); ctx.arc(174,13,st.beat?3.5:2.2,0,Math.PI*2); ctx.fillStyle=st.beat?(st.ext?C.sync:C.k2):C.line; ctx.fill();
+  txt(st.ext?`${st.bpm} EXT`:"120 INT",228,16,10,st.ext?C.sync:C.muted,"right");
+  ctx.fillStyle=C.line; ctx.fillRect(0,26,240,1);
 
-function ensureAudio() {
-  if (actx) { if (actx.state === "suspended") actx.resume(); return; }
-  actx = new (window.AudioContext || window.webkitAudioContext)();
-  masterGain = actx.createGain(); masterGain.gain.value = 0.24;
-  stutterGain = actx.createGain(); stutterGain.gain.value = 1.0;
-  filter = actx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 3800;
-  phoneFlt = actx.createBiquadFilter(); phoneFlt.type = "lowpass"; phoneFlt.frequency.value = 18000;
-  panner = actx.createStereoPanner ? actx.createStereoPanner() : null;
-  drive = actx.createWaveShaper();
-  delay = actx.createDelay(1.0); delay.delayTime.value = 0.30;
-  delayFb = actx.createGain(); delayFb.gain.value = 0.35;
-  delayWet = actx.createGain(); delayWet.gain.value = 0.24;
-  analyser = actx.createAnalyser(); analyser.fftSize = 512;
-  wowOsc = actx.createOscillator(); wowOsc.frequency.value = 2.6;
-  wowGain = actx.createGain(); wowGain.gain.value = 0;
-  wowOsc.connect(wowGain); wowOsc.start();
-  recNode = actx.createScriptProcessor(2048, 2, 2);
-  recNode.onaudioprocess = (e) => {
-    const il = e.inputBuffer.getChannelData(0), ir = e.inputBuffer.getChannelData(1);
-    const ol = e.outputBuffer.getChannelData(0), or = e.outputBuffer.getChannelData(1);
-    let ml = 0, mr = 0;
-    for (let i = 0; i < il.length; i++) {
-      ol[i] = il[i]; or[i] = ir[i];
-      if (Math.abs(il[i]) > ml) ml = Math.abs(il[i]);
-      if (Math.abs(ir[i]) > mr) mr = Math.abs(ir[i]);
-    }
-    st.pkl = Math.min(255, Math.round(ml * 360));
-    st.pkr = Math.min(255, Math.round(mr * 360));
-    if (st.recording) { recL.push(new Float32Array(il)); recR.push(new Float32Array(ir)); }
-  };
-  filter.connect(phoneFlt); phoneFlt.connect(drive); drive.connect(stutterGain);
-  if (panner) { stutterGain.connect(panner); panner.connect(masterGain); } else stutterGain.connect(masterGain);
-  stutterGain.connect(delay); delay.connect(delayFb); delayFb.connect(delay); delay.connect(delayWet); delayWet.connect(masterGain);
-  masterGain.connect(recNode); recNode.connect(analyser); analyser.connect(actx.destination);
-  updateAudio();
-}
-function makeCurve(amt) {
-  const n = 256, c = new Float32Array(n), k = 1 + amt * 26;
-  for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; c[i] = Math.tanh(x * k) / Math.tanh(k); }
-  return c;
-}
-function updateAudio() {
-  if (!actx) return;
-  const t = st.eff[0] / 100, m = st.eff[1] / 100, d = st.eff[2] / 100, sp = st.eff[3] / 100;
-  const brk = st.p[1] / 100, crsh = st.p[2] / 100, frz = st.p[3] / 100, head = st.p[0];
-  let pitchMul = Math.max(0.06, st.tapeSpd / 255);
-  if (head === 7) pitchMul *= 0.5;   /* HALF -1 Oct */
-  if (head === 9) pitchMul *= 2.0;   /* OCT+ Shimmer */
-  let fxe = st.fxEngOn ? st.fxEng : 0;
-  filter.frequency.setTargetAtTime((240 + Math.pow(t, 2.0) * 9000) * (1 - brk * 0.65) * (head === 7 ? 0.55 : 1), actx.currentTime, 0.025);
-  filter.Q.setTargetAtTime(0.9 + m * 8.5, actx.currentTime, 0.025);
-  if (fxe === 2) {
-    const nt = st.fxP[3]; phoneFlt.type = nt < 34 ? "lowpass" : nt < 67 ? "bandpass" : nt < 86 ? "highpass" : "notch";
-    phoneFlt.frequency.setTargetAtTime(200 + Math.pow(st.fxP[0] / 100, 1.8) * 6500, actx.currentTime, 0.02);
-    phoneFlt.Q.setTargetAtTime(1.0 + (st.fxP[1] / 100) * 14.0, actx.currentTime, 0.02);
-  } else if (fxe === 3 || head === 10) {
-    phoneFlt.type = "bandpass";
-    phoneFlt.frequency.setTargetAtTime(fxe === 3 ? (500 + st.fxP[0] * 18) : 1150, actx.currentTime, 0.02);
-    phoneFlt.Q.setTargetAtTime(fxe === 3 ? (2.2 + st.fxP[2] * 0.03) : 2.6, actx.currentTime, 0.02);
-  } else if (fxe === 7) {
-    const vF = [730, 530, 270, 570, 300], vi = Math.min(4, Math.floor((st.fxP[0] * 5) / 101));
-    const sh = Math.pow(2, (st.fxP[1] - 50) / 100);
-    phoneFlt.type = "bandpass";
-    phoneFlt.frequency.setTargetAtTime(Math.max(180, Math.min(4500, vF[vi] * sh)), actx.currentTime, 0.025);
-    phoneFlt.Q.setTargetAtTime(2.5 + (st.fxP[2] / 100) * 9.0, actx.currentTime, 0.025);
-  } else { phoneFlt.type = "lowpass"; phoneFlt.frequency.setTargetAtTime(19000, actx.currentTime, 0.02); phoneFlt.Q.setTargetAtTime(0.7, actx.currentTime, 0.02); }
-  drive.curve = makeCurve(Math.max(d, crsh * 1.1, head === 10 ? 0.45 : 0, fxe === 4 ? (st.fxP[2] * 0.008) : 0, fxe === 3 ? (st.fxP[2] * 0.009) : 0));
-  const cwoS = fxe === 1 || fxe === 5 || fxe === 8;
-  delay.delayTime.setTargetAtTime(fxe === 1 ? (0.015 + st.fxP[1] * 0.0022) : fxe === 5 ? (0.025 + st.fxP[0] * 0.0008) : fxe === 8 ? (0.012 + st.fxP[2] * 0.00018) : 0.30, actx.currentTime, 0.03);
-  delayWet.gain.setTargetAtTime(Math.min(0.92, sp * 0.55 + frz * 0.45 + (cwoS ? st.fxP[3] * 0.0045 : 0)), actx.currentTime, 0.04);
-  delayFb.gain.setTargetAtTime(frz >= 0.75 ? 0.96 : Math.min(0.88, 0.14 + sp * 0.52 + frz * 0.35 + (fxe === 8 ? 0.18 : cwoS ? st.fxP[fxe===1?2:1] * 0.005 : 0)), actx.currentTime, 0.04);
-  wowGain.gain.setTargetAtTime(d > 0.18 ? (d - 0.18) * 16 : (fxe === 6 || fxe === 8 ? (st.fxP[1] * 0.22) : 0), actx.currentTime, 0.05);
-  activeOscs.forEach(o => {
-    const det = (o.idx % 2 ? 1 : -1) * (ENGINES[st.eng].det + m * 0.015);
-    o.osc.frequency.setTargetAtTime(o.baseFreq * (1 + det) * pitchMul, actx.currentTime, 0.025);
+  if(st.tab===0){ // JAM
+    for(let i=0;i<4;i++){ ctx.fillStyle=i===st.scene?C.k2:C.line; ctx.fillRect(10+i*11,39,8,4); }
+    ctx.beginPath(); ctx.arc(62,41,2.8,0,Math.PI*2); ctx.fillStyle=C.k2; ctx.fill();
+    txt("PROPHET",72,44,10,C.muted,"left",false);
+    rr(174,33,56,16,4,C.card,C.line); txt(VST[st.vs],202,44,9,C.k1,"center");
+    const ch=CHORDS[st.ci];
+    txt(ch.r+ch.q,112,96,42,C.ink,"center"); txt(ch.s,168,78,18,C.coral,"left");
+    const notes=new Set(voicingNotes(ch));
+    const W=[0,2,4,5,7,9,11,12,14,16,17,19,21,23], B=[1,3,6,8,10,13,15,18,20,22], BX=[25,40,70,85,100,130,145,175,190,205];
+    W.forEach((s,i)=>{ const on=notes.has(s), col=!on?C.card:s===ch.rk?C.k2:C.k1; rr(15+i*15,118,14,44,2,col,on?col:C.line); });
+    B.forEach((s,i)=>{ const on=notes.has(s), col=!on?C.bg:s===ch.rk?C.k2:C.k1; rr(BX[i],118,9,27,2,col,on?col:C.line); });
+  } else if(st.tab===3){ // TAPE 7-Pad HUD
+    rr(8,32,224,24,5,C.card,C.line); txt("HEAD",16,48,9,C.muted,"left",false); txt(st.held&1?"1/8":"off",50,48,10,st.held?C.coral:C.ink,"left"); txt("F3-B3 PADS",224,48,9,C.muted,"right",false);
+    const PK=["F3","F#3","G3","G#3","A3","A#3","B3"], PL=["1/8","1/16","BRK","HLF","REV","OCT","FRZ"];
+    for(let i=0;i<4;i++){ const on=!!(st.held&(1<<i)); rr(8+i*57,62,53,48,6,on?C.coral:C.card,on?C.coral:C.line); txt(PK[i],34+i*57,77,8,on?C.bg:C.muted,"center",false); txt(PL[i],34+i*57,97,13,on?C.bg:C.ink,"center"); }
+    for(let i=0;i<3;i++){ const p=i+4, on=!!(st.held&(1<<p)); rr(8+i*76,114,72,48,6,on?C.coral:C.card,on?C.coral:C.line); txt(PK[p],44+i*76,129,8,on?C.bg:C.muted,"center",false); txt(PL[p],44+i*76,149,13,on?C.bg:C.ink,"center"); }
+  } else if(st.tab===6){ // FEEL
+    txt("Eb Major",10,44,10,C.ink,"left"); rr(156,33,74,16,4,C.sync); txt("B-BAP",193,44,9,C.bg,"center");
+    const SDY=[[68,76,84,92],[56,74,84,96],[50,68,86,102],[62,88,88,88]][st.vs];
+    rr(8,54,71,82,6,C.card,C.line); txt("SPREAD",43,66,8,C.muted,"center",false);
+    for(let i=0;i<(st.vs===3?2:4);i++){ ctx.fillStyle=i===0?C.k2:C.k1; ctx.fillRect(22,16+SDY[i],42,4); }
+    txt(VST[st.vs],43,129,9,C.k1,"center");
+    rr(84,54,71,82,6,C.card,C.line); txt("STRUM",119,66,8,C.muted,"center",false);
+    for(let i=0;i<5;i++){ ctx.fillStyle=C.k2; ctx.fillRect(Math.min(144,98+i*(2+st.k[1]/14)),110-i*7,3,10+i*4); }
+    txt(st.k[1]+"%",119,129,9,C.k2,"center");
+    rr(160,54,71,82,6,C.card,C.line); txt("HUMAN",195,66,8,C.muted,"center",false);
+    ctx.fillStyle=C.line; ctx.fillRect(195,74,1,44);
+    for(let i=0;i<5;i++){ ctx.beginPath(); ctx.arc(195+(((i*37)%9)-4)*st.k[2]/22,78+i*9,2.8,0,Math.PI*2); ctx.fillStyle=C.k3; ctx.fill(); }
+    txt(st.k[2]+"%",195,129,9,C.k3,"center");
+    for(let i=0;i<8;i++){ const a=i===2; rr(8+i*28,145,25,14,3,a?C.sync:C.card,a?C.sync:C.line); }
+  } else if(st.tab===2){ // FX
+    rr(8,32,224,134,8,C.card,C.line);
+    for(let i=0;i<8;i++){ ctx.beginPath(); ctx.arc(20+i*18,46,i===3?3.6:2,0,Math.PI*2); ctx.fillStyle=i===3?C.k2:C.line; ctx.fill(); }
+    rr(182,38,42,16,4,C.k2); txt("ON",203,49,9,C.bg,"center");
+    txt("PUNCH",120,82,24,C.ink,"center");
+    ctx.fillStyle=C.line; ctx.fillRect(20,124,200,1);
+    ctx.beginPath(); ctx.strokeStyle=C.k2; ctx.lineWidth=2;
+    for(let i=0;i<16;i++){ const x=20+i*13, y=124-Math.sin(st.ph+i*(0.3+st.k[0]/140))*(8+st.k[1]/7); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
+    ctx.fillStyle=C.bg; ctx.fillRect(20,152,200,4); ctx.fillStyle=C.k4; ctx.fillRect(20,152,130,4);
+  } else if(st.tab===1){ // ENV
+    rr(8,32,224,134,8,C.card,C.line); rr(16,40,68,15,4,C.k2); txt("KEYS",50,51,9,C.bg,"center"); rr(156,40,68,15,4,C.bg); txt("GLD 0%",190,51,9,C.muted,"center");
+    const xs=[20,26+st.k[0]*0.48,32+st.k[0]*0.48+st.k[1]*0.46,160,210], ys=[148,68,148-st.k[2]*0.76,148-st.k[2]*0.76,148];
+    ctx.beginPath(); ctx.strokeStyle=C.ink; ctx.lineWidth=2.2; xs.forEach((x,i)=>i?ctx.lineTo(x,ys[i]):ctx.moveTo(x,ys[i])); ctx.stroke();
+    for(let i=0;i<4;i++){ ctx.beginPath(); ctx.arc(xs[i+1],ys[i+1],4,0,Math.PI*2); ctx.fillStyle=KCOL[i]; ctx.fill(); }
+  } else if(st.tab===4){ // LFO
+    rr(8,32,224,134,8,C.card,C.line); rr(16,40,62,15,4,C.k4); txt("LFO ON",47,51,9,C.bg,"center"); txt("FX K1",222,51,10,C.k4,"right");
+    ctx.fillStyle=C.line; ctx.fillRect(18,104,204,1);
+    ctx.beginPath(); ctx.strokeStyle=C.k4; ctx.lineWidth=2;
+    for(let i=0;i<=20;i++){ const x=20+i*10, y=104-(Math.sin(st.ph+i*0.32)*0.7+Math.sin(st.ph+i*0.9)*0.3)*30; i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
+  } else { // DICE
+    rr(8,34,110,62,6,C.card,C.line); txt("KEY & SCALE",18,50,8,C.muted,"left",false); txt("Eb Maj",18,76,16,C.k1,"left");
+    rr(122,34,110,62,6,C.card,C.line); txt("GENRE",132,50,8,C.muted,"left",false); txt("TINY-D",132,76,17,C.k2,"left");
+    rr(8,102,224,60,6,C.card,C.line);
+    ["A","B","C","D"].forEach((l,i)=>{ rr(16+i*53,110,48,22,4,i===st.scene?C.k2:C.bg); txt(l,40+i*53,125,12,i===st.scene?C.bg:C.muted,"center"); });
+    txt("K3+: ROLL · K3-: SPARK",72,150,9,C.k3,"center"); txt(VST[st.vs],196,150,9,C.k4,"center");
+  }
+  // Dock
+  ctx.fillStyle=C.line; ctx.fillRect(0,171,240,1);
+  const dk=dockLabels(), now=Date.now();
+  dk.forEach(([l,v],i)=>{
+    const x=4+i*59, kc=KCOL[i], isHot=(st.hot===i && now<st.hotT);
+    rr(x,174,56,62,6,C.card,isHot?kc:C.line);
+    if(isHot){ ctx.strokeStyle=kc; ctx.lineWidth=2; ctx.strokeRect(x+1,175,54,60); }
+    ctx.fillStyle=kc; ctx.fillRect(x+8,177,40,3);
+    txt(l,x+28,193,9,isHot?kc:C.muted,"center");
+    txt(v,x+28,214,12,C.ink,"center");
+    ctx.fillStyle=C.line; ctx.fillRect(x+6,226,44,3);
+    ctx.fillStyle=kc; ctx.fillRect(x+6,226,Math.round(44*st.k[i]/100),3);
   });
 }
-function stopChord() {
-  if (!actx) return;
-  const now = actx.currentTime;
-  activeOscs.forEach(o => { try { o.g.gain.setTargetAtTime(0.0001, now, 0.04); o.osc.stop(now + 0.15); } catch (_) {} });
-  activeOscs = []; st.sounding = false;
-  document.querySelectorAll(".chord-btn").forEach(b => b.classList.remove("playing"));
-}
-function triggerChord(idx, durSec = 0) {
-  ensureAudio(); stopChord();
-  st.chordIdx = idx % PACKS[st.pack].length; st.sounding = true; st.hit = 255; st.seed = (st.seed + 41) & 255;
-  const eng = ENGINES[st.eng], ch = PACKS[st.pack][st.chordIdx], now = actx.currentTime;
-  const isRev = st.p[0] === 8;
-  const atk = isRev ? 0.52 : (0.008 + Math.pow(st.env[0] / 100, 1.8) * 1.2);
-  const susLvl = Math.max(0.15, st.env[2] / 100);
-  const rel = durSec > 0 ? durSec : (0.25 + (st.env[3] / 100) * 2.6 + (st.eff[3] / 100) * 0.9 + (st.p[3] / 100) * 2.5);
-  st.envPh = 8;
-  ch.notes.forEach((n, i) => {
-    const f = 440 * Math.pow(2, (n + st.play[0] - 69) / 12);
-    [0, 1].forEach(layer => {
-      const osc = actx.createOscillator(), g = actx.createGain();
-      osc.type = layer === 0 ? eng.w1 : eng.w2;
-      const bf = f * (layer === 1 ? eng.ratio : 1);
-      osc.frequency.value = st.glide ? bf * (0.96) : bf;
-      if (st.glide) osc.frequency.linearRampToValueAtTime(bf, now + 0.02 + st.glide * 0.003);
-      wowGain.connect(osc.frequency);
-      const lvl = (layer === 0 ? 0.16 : 0.07 + (st.eff[1] / 100) * 0.09);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(lvl, now + atk);
-      g.gain.linearRampToValueAtTime(Math.max(0.0002, lvl * susLvl), now + atk + 0.06 + (st.env[1] / 100) * 0.7);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + atk + rel);
-      osc.connect(g); g.connect(filter); osc.start(now); osc.stop(now + atk + rel + 0.15);
-      activeOscs.push({ osc, g, baseFreq: bf, idx: i * 2 + layer });
-    });
-  });
-  updateAudio();
-  document.querySelectorAll(".chord-btn").forEach((b, j) => b.classList.toggle("playing", j === st.chordIdx));
-}
-function toast(msg, col = C.yellow) { st.toast = msg; st.toastCol = col; st.toastUntil = performance.now() + 1350; }
-function setWorld(w) {
-  st.world = w; st.hit = 160;
-  for (let i = 0; i <= 10; i++) { const el = document.getElementById("w" + i); if (el) el.classList.toggle("active", i === w); }
-  syncKnobUI();
-}
-function selectFxEng(eng, loadDef) {
-  st.fxEng = eng % 9; st.fxEngOn = (st.fxEng !== 0);
-  if (loadDef && st.fxEng > 0) st.fxP = [...FX_DEFS[st.fxEng - 1]];
-  for (let i = 0; i < 9; i++) { const e = document.getElementById("fxE" + i); if (e) e.classList.toggle("active", i === st.fxEng); }
-  const b = document.getElementById("bFxOn"); if (b) { b.textContent = st.fxEngOn ? "FX ON" : "BYPASS"; b.classList.toggle("active", st.fxEngOn); }
-  sendCC(102, Math.round(st.fxEng * 127 / 8));
-  syncKnobUI(); updateAudio(); toast("FX · " + FX_NAMES[st.fxEng], st.fxEng ? C.orange : C.mid);
-}
-function openFxEngine() {
-  if (st.world === 2) selectFxEng((st.fxEng + 1) % 9, true);
-  setWorld(2);
-}
-function toggleFxEng() {
-  if (!st.fxEng) { selectFxEng(1, true); return; }
-  st.fxEngOn = !st.fxEngOn;
-  const b = document.getElementById("bFxOn"); if (b) { b.textContent = st.fxEngOn ? "FX ON" : "BYPASS"; b.classList.toggle("active", st.fxEngOn); }
-  syncKnobUI(); updateAudio(); toast("FX · " + (st.fxEngOn ? FX_NAMES[st.fxEng] : "BYPASS"), st.fxEngOn ? C.orange : C.mid);
-}
-function loadSignaturePreset(idx, fullLoad = true, jitter = false) {
-  st.vibe = (idx + PRESETS.length) % PRESETS.length;
-  const pr = PRESETS[st.vibe];
-  if (fullLoad) {
-    st.eng = pr.eng; st.toy = pr.toy; st.p[0] = pr.stut; st.lfo = [pr.lfo[0], pr.lfo[1], pr.lfo[2], 4];
-    st.env = [...pr.env]; st.glide = pr.gld;
-  }
-  st.fxEng = pr.fx; st.fxEngOn = pr.fx > 0; st.fxP = [...pr.fp];
-  for (let i = 0; i < 9; i++) { const e = document.getElementById("fxE" + i); if (e) e.classList.toggle("active", i === st.fxEng); }
-  const bf = document.getElementById("bFxOn"); if (bf) { bf.textContent = st.fxEngOn ? "FX ON" : "BYPASS"; bf.classList.toggle("active", st.fxEngOn); }
-  const bp = document.getElementById("bPrst"); if (bp) bp.textContent = "★ " + (st.vibe + 1) + "/20 " + pr.name + " ▶";
-  st.morphRem = 0;
-  st.m = pr.m.map(x => Math.max(4, Math.min(98, x + (jitter ? Math.floor(Math.random() * 17) - 8 : 0))));
-  st.eff = [...st.m]; st.spark = 240; st.hit = 255;
-  sendCC(107, st.vibe * 8 + 4);
-  syncKnobUI(); updateAudio(); toast("★ " + pr.name, C.yellow);
-  if (fullLoad && st.sounding) triggerChord(st.chordIdx);
-}
-function stepPreset(d) { loadSignaturePreset(st.vibe + d, true, false); }
-function openFxRack() {
-  if (st.world === 7) st.fxTab = (st.fxTab + 1) % 6;
-  setWorld(7);
-}
-function cycleEnvShape() {
-  st.envShape = (st.envShape % 6) + 1;
-  st.env = [...ESHP_VAL[st.envShape]];
-  st.spark = 180; st.hit = 200; syncKnobUI(); toast("ENV · " + ENV_SHAPES[st.envShape], C.orange);
-}
-function toggleHold() {
-  st.hold = !st.hold;
-  document.getElementById("bHold").classList.toggle("spark", st.hold);
-  toast(st.hold ? "🔒 HOLD ON" : "HOLD OFF", st.hold ? C.yellow : C.mid);
-}
-function syncKnobUI() {
-  const b = document.getElementById("knobBanner");
-  const fxNames = ["MIX","REV","CHO","DLY","DRV","FLT"];
-  const fi = st.fxEng ? (st.fxEng - 1) % 8 : 0;
-  const fxLbl = FX_KNOBS[fi];
-  const nitroTypes = ["LP","BP","HP","NTCH"];
-  const nti = st.fxP[3] < 34 ? 0 : st.fxP[3] < 67 ? 1 : st.fxP[3] < 86 ? 2 : 3;
-  const fxTxt = st.fxP.map((x, k) => (st.fxEng === 2 && k === 3) ? nitroTypes[nti] : (st.fxEng === 2 && k === 2) ? ((x >= 50 ? "+" : "") + (x - 50)) : x + "%");
-  const sets = [
-    { t: "4 OP-1 Knobs — 1 · SYN (Sound Sculpt)", l: ["TONE","MORPH","DIRT","SPACE"], max: [100,100,100,100], v: st.m, txt: st.eff.map(x => Math.round(x)+"%") },
-    { t: "4 OP-1 Knobs — 2 · ENV (ADSR + Glide + Shape)", l: ["ATK","DEC","SUS","REL"], max: [100,100,100,100], v: st.env, txt: st.env.map(x => x+"%") },
-    { t: "4 OP-1 Knobs — 3 · FX ENGINE (" + FX_NAMES[st.fxEng] + " · klick 3 · FX ENG für nächsten!)", l: fxLbl, max: [100,100,100,100], v: st.fxP, txt: fxTxt },
-    { t: "4 OP-1 Knobs — 4 · TAPE (Tape-Head & Punch-In FX)", l: ["HEAD","BRAKE","CRUSH","FREEZ"], max: [11,100,100,100], v: st.p,
-      txt: [STUT_TXT[st.p[0]], st.p[1]>=95?"STOP":!st.p[1]?"run":st.p[1]+"%", st.p[2]+"%", st.p[3]>=75?"INF":!st.p[3]?"off":st.p[3]+"%"] },
-    { t: "4 OP-1 Knobs — 5 · LFO (Living Element Modulator)", l: ["RATE","DEPTH","SHAPE","DEST"], max: [8,100,4,6], v: st.lfo,
-      txt: [LRATE_TXT[st.lfo[0]], st.lfo[1]+"%", LSHAPE_TXT[st.lfo[2]], LDEST_TXT[st.lfo[3]]] },
-    { t: "4 OP-1 Knobs — 6 · LAB (Scenes · Toys · Presets · Dice/Undo)", l: ["SCENE","TOY","PRST",st.undoSnap?"UNDO":"DICE"], max: [3,7,19,10], v: [st.scene, st.toy, st.vibe, 5],
-      txt: [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/20", st.undoSnap?"UNDO":"ROLL"] },
-    { t: "4 OP-1 Knobs — 7 · PLAY (TinyOS Performance)", l: ["VOIC","BASS","PERF","FX"], max: [12,2,1,100], v: [st.play[0]+6, st.play[1]+1, st.arp?1:0, st.play[3]],
-      txt: [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"] },
-    { t: "4 OP-1 Knobs — FX RACK (" + fxNames[st.fxTab] + " — klick 🎛 FX RACK für nächsten FX!)", l: ["PAR 1","PAR 2","PAR 3","SEND"], max: [100,100,100,100], v: st.fx,
-      txt: st.fx.map(x => x+"%") },
-    { t: "4 OP-1 Knobs — TOMBOLA ARP Stage", l: ["MODE","RATE","GATE","VOIC"], max: [1,8,200,12], v: [st.arp?1:0, 4, 140, st.play[0]+6],
-      txt: [st.arp?"ARP":"off", "1/8", "70%", (st.play[0]>=0?"+":"")+st.play[0]] },
-    { t: "4 OP-1 Knobs — SUB WOOFER Bass Stage", l: ["MODE","REG","ON/OFF","LEVEL"], max: [3,6,1,100], v: [st.bassMode, st.play[1]+2, st.bassOn?1:0, st.bassLvl],
-      txt: [["CHORD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"] },
-    { t: "4 OP-1 Knobs — SCALE WHEEL (Root · Scale · Play · KeyMode)", l: ["ROOT","SCALE","MODE","KEY"], max: [11,5,1,1], v: [st.tonic, st.scaleIdx, 0, st.keyOn?1:0],
-      txt: [["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][st.tonic], SCALES[st.scaleIdx].slice(0,5), "CHRD", st.keyOn?"ON":"OFF"] },
-  ][st.world];
-  b.textContent = sets.t;
-  for (let i = 0; i < 4; i++) {
-    document.getElementById("kl"+i).textContent = sets.l[i];
-    const el = document.getElementById("k"+i); el.max = sets.max[i]; el.value = sets.v[i];
-    document.getElementById("v"+i).textContent = sets.txt[i];
-  }
-}
-function setKnob(i, val) {
-  val = parseInt(val, 10); st.focus = i; st.hotKnob = i; st.hotUntil = performance.now() + 900;
-  if (st.world === 0) {
-    st.morphRem = 0; st.m[i] = val; st.eff[i] = val; sendCC(12 + i, val * 127 / 100);
-  } else if (st.world === 1) {
-    st.env[i] = val; st.envShape = 0;
-  } else if (st.world === 2) {
-    if (!st.fxEng) selectFxEng(1, true);
-    st.fxEngOn = true; st.fxP[i] = val; sendCC(103 + i, val * 127 / 100);
-  } else if (st.world === 3) {
-    st.p[i] = val; sendCC(114 + i, i === 0 ? Math.round(val * 127 / 11) : val * 127 / 100);
-  } else if (st.world === 4) {
-    st.lfo[i] = val; if (!st.lfo[0]) st.eff = [...st.m];
-  } else if (st.world === 5) {
-    if (i === 0) loadScene(val);
-    else if (i === 1) { st.toy = val; st.hit = 200; }
-    else if (i === 2) loadSignaturePreset(val, true, false);
-    else { if (val > 5) doDice(); else if (st.undoSnap) undoDice(); else doSpark(); }
-  } else if (st.world === 6) {
-    if (i === 0) st.play[0] = val - 6;
-    else if (i === 1) st.play[1] = val - 1;
-    else if (i === 2) { st.arp = !!val; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); }
-    else { st.play[3] = val; st.m[3] = val; st.eff[3] = val; }
-  } else if (st.world === 7) {
-    st.fx[i] = val; st.m[i === 3 ? 3 : 1] = val; st.eff[i === 3 ? 3 : 1] = val;
-  } else if (st.world === 8) {
-    if (i === 0) { st.arp = !!val; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); }
-    else if (i === 3) st.play[0] = val - 6;
-  } else if (st.world === 9) {
-    if (i === 0) st.bassMode = val;
-    else if (i === 1) st.play[1] = val - 2;
-    else if (i === 2) st.bassOn = !!val;
-    else st.bassLvl = val;
-  } else {
-    if (i === 0) st.tonic = val;
-    else if (i === 1) st.scaleIdx = val;
-    else if (i === 3) st.keyOn = !!val;
-  }
-  syncKnobUI(); updateAudio();
-}
-function loadScene(idx) {
-  st.scene = idx & 3;
-  const sc = st.scenes[st.scene];
-  st.toy = sc.toy; st.morphTgt = [...sc.m]; st.morphRem = 20;
-  st.p = [...sc.p]; st.lfo = [...sc.lfo];
-  st.fxEng = sc.fxEng || 0; st.fxEngOn = !!sc.fxOn; st.fxP = [...(sc.fxP || [38,46,62,58])];
-  st.hit = 230; st.spark = 180;
-  for (let i = 0; i < 4; i++) document.getElementById("sc"+i).classList.toggle("active", i === st.scene);
-  for (let i = 0; i < 9; i++) { const e = document.getElementById("fxE" + i); if (e) e.classList.toggle("active", i === st.fxEng); }
-  syncKnobUI(); updateAudio(); sendCC(9, st.scene * 32 + 16);
-  toast("Scene " + String.fromCharCode(65 + st.scene), KCOL[st.scene]);
-}
-function saveScene() {
-  st.scenes[st.scene] = { m: [...st.m], p: [...st.p], lfo: [...st.lfo], fxEng: st.fxEng, fxOn: st.fxEngOn, fxP: [...st.fxP], toy: st.toy };
-  st.spark = 220; toast("Scene " + String.fromCharCode(65 + st.scene) + " Saved!", C.yellow);
-}
-function snapUndo() {
-  st.undoSnap = { eng: st.eng, vibe: st.vibe, m: [...st.m], p: [...st.p], fxEng: st.fxEng, fxOn: st.fxEngOn, fxP: [...st.fxP] };
-}
-function undoDice() {
-  if (!st.undoSnap) return;
-  st.eng = st.undoSnap.eng; st.vibe = st.undoSnap.vibe;
-  st.m = [...st.undoSnap.m]; st.eff = [...st.m]; st.p = [...st.undoSnap.p];
-  st.fxEng = st.undoSnap.fxEng || 0; st.fxEngOn = !!st.undoSnap.fxOn; st.fxP = [...(st.undoSnap.fxP || [38,46,62,58])];
-  st.undoSnap = null; syncKnobUI(); updateAudio(); toast("↩ Undo Dice!", C.blue);
-}
-function doSpark(saveUndo = true) {
-  if (saveUndo) snapUndo();
-  loadSignaturePreset(st.vibe + 1 + Math.floor(Math.random() * (PRESETS.length - 1)), false, true);
-  sendCC(118, 127);
-}
-function doDice() {
-  snapUndo();
-  st.eng = (st.eng + 1 + Math.floor(Math.random() * (ENGINES.length - 1))) % ENGINES.length;
-  doSpark(false); sendCC(119, 127);
-  toast("🎲 " + ENGINES[st.eng].name + " · " + PRESETS[st.vibe].name, C.magenta);
-  if (st.sounding) triggerChord(st.chordIdx);
-}
-function doReset() {
-  st.morphRem = 0; st.p = [0,0,0,0]; st.lfo[0] = 0; st.fxEng = 0; st.fxEngOn = false; st.m = [75,35,0,25]; st.eff = [...st.m];
-  syncKnobUI(); updateAudio(); toast("✨ OP-1 Clean Reset", C.white);
-}
-function toggleArp() { st.arp = !st.arp; document.getElementById("bArp").textContent = "ARP: " + (st.arp?"ON":"OFF"); document.getElementById("bArp").classList.toggle("active", st.arp); }
-let jamTimer = null, arpTimer = null, seqTimer = null;
-function toggleEndless() {
-  ensureAudio(); st.seqRun = !st.seqRun;
-  const b = document.getElementById("bSeq");
-  if (b) { b.textContent = st.seqRun ? "⏹ ENDLESS" : "▶ ENDLESS"; b.classList.toggle("active", st.seqRun); }
-  sendCC(108, st.seqRun ? 127 : 0);
-  if (st.seqRun) {
-    if (jamTimer) { clearInterval(jamTimer); st.jam = false; }
-    st.seqPos = 0; triggerChord(st.seqSteps[0]);
-    const ms = [1800, 900, 480, 450, 520, 260][st.seqGroove % 6];
-    seqTimer = setInterval(() => { st.seqPos = (st.seqPos + 1) % 8; triggerChord(st.seqSteps[st.seqPos], ms * 0.00075); }, ms);
-    toast("Endless · " + SEQ_GRV[st.seqGroove], C.green);
-  } else { clearInterval(seqTimer); stopChord(); toast("Endless · STOP", C.mid); }
-}
-function cycleGroove() {
-  st.seqGroove = (st.seqGroove + 1) % SEQ_GRV.length;
-  const b = document.getElementById("bGrv"); if (b) b.textContent = "🥁 GRV: " + SEQ_GRV[st.seqGroove];
-  if (st.seqRun) { toggleEndless(); toggleEndless(); }
-  toast("Groove · " + SEQ_GRV[st.seqGroove], C.green);
-}
-function doChordDice() {
-  setPack((st.pack + 1) % PACKS.length);
-  st.spark = 220; st.hit = 220; sendCC(109, 127);
-  toast("🎲 DICE · " + PACK_NAMES[st.pack], C.yellow);
-  if (st.sounding) triggerChord(st.chordIdx);
-}
-function toggleJam() {
-  ensureAudio(); st.jam = !st.jam;
-  const b = document.getElementById("bJam"); b.textContent = st.jam ? "⏹ STOP JAM" : "▶ AUTO JAM"; b.classList.toggle("active", st.jam);
-  if (st.jam) { let idx = 0; triggerChord(0); jamTimer = setInterval(() => { idx = (idx + 1) % 8; triggerChord(idx); }, 1875); }
-  else { clearInterval(jamTimer); stopChord(); }
-}
-arpTimer = setInterval(() => { if (st.arp && st.sounding) { st.arpPos = (st.arpPos + 1) % PACKS[st.pack][st.chordIdx].notes.length; st.hit = 170; } else st.arpPos = -1; }, 160);
-
-function encodeWav(chunksL, chunksR, sr) {
-  let len = 0; chunksL.forEach(c => len += c.length);
-  const buf = new ArrayBuffer(44 + len * 4), v = new DataView(buf);
-  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  ws(0,"RIFF"); v.setUint32(4,36+len*4,true); ws(8,"WAVE"); ws(12,"fmt "); v.setUint32(16,16,true);
-  v.setUint16(20,1,true); v.setUint16(22,2,true); v.setUint32(24,sr,true); v.setUint32(28,sr*4,true);
-  v.setUint16(32,4,true); v.setUint16(34,16,true); ws(36,"data"); v.setUint32(40,len*4,true);
-  let off = 44;
-  for (let c = 0; c < chunksL.length; c++) {
-    const cl = chunksL[c], cr = chunksR[c];
-    for (let i = 0; i < cl.length; i++) {
-      v.setInt16(off, Math.max(-1, Math.min(1, cl[i])) * 32767, true); off += 2;
-      v.setInt16(off, Math.max(-1, Math.min(1, cr[i])) * 32767, true); off += 2;
-    }
-  }
-  return { blob: new Blob([buf], { type: "audio/wav" }), frames: len };
-}
-function dlBlob(blob, filename) {
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
-}
-function toggleRec() {
-  ensureAudio(); const b = document.getElementById("bRec");
-  if (!st.recording) { recL = []; recR = []; st.recording = true; b.classList.add("rec-on"); b.textContent = "⏹ STOP & SAVE"; toast("🔴 MPC Recording...", C.red); }
-  else {
-    st.recording = false; b.classList.remove("rec-on"); b.textContent = "🔴 REC .WAV";
-    const { blob } = encodeWav(recL, recR, actx.sampleRate);
-    dlBlob(blob, "FM1_OP1_" + PACK_NAMES[st.pack].replace(/\s+/g,"_") + ".wav");
-    toast("💾 Stereo .WAV gespeichert!", C.green);
-  }
-}
-
-/* Akai MPC Drum Program (.xpm XML) + Pre-Sliced 8-Chord Stereo .WAV Kit Exporter! */
-let kitTimer = null;
-function exportMpcKit() {
-  ensureAudio(); if (kitTimer) return;
-  if (st.recording) toggleRec();
-  const btn = document.getElementById("bKit");
-  btn.classList.add("rec-on"); btn.textContent = "⏳ RECORDING 8 CHORDS...";
-  const pName = "FM1_OP1_" + PACK_NAMES[st.pack].replace(/\s+/g, "_");
-  recL = []; recR = []; st.recording = true;
-  let step = 0;
-  triggerChord(0, 1.35);
-  kitTimer = setInterval(() => {
-    step++;
-    if (step < 8) { triggerChord(step, 1.35); }
-    else {
-      clearInterval(kitTimer); kitTimer = null; st.recording = false; stopChord();
-      btn.classList.remove("rec-on"); btn.textContent = "📦 MPC KIT (.WAV+.XPM)";
-      const { blob, frames } = encodeWav(recL, recR, actx.sampleRate);
-      dlBlob(blob, pName + ".wav");
-      const sl = Math.floor(frames / 8);
-      let insts = "";
-      for (let i = 0; i < 8; i++) {
-        const s0 = i * sl, s1 = (i === 7 ? frames - 1 : (i + 1) * sl - 1);
-        insts += `      <Instrument number="${i + 1}">\n        <Active>True</Active>\n        <Volume>1.000000</Volume>\n        <Mono>True</Mono>\n        <Polyphony>1</Polyphony>\n        <Layers><Layer number="1"><Active>True</Active><SampleName>${pName}</SampleName><SliceStart>${s0}</SliceStart><SliceEnd>${s1}</SliceEnd><SliceLoop>0</SliceLoop></Layer></Layers>\n      </Instrument>\n`;
-      }
-      const xpm = `<?xml version="1.0" encoding="UTF-8"?>\n<MPCVObject>\n  <Version><File_Version>2.1</File_Version><Application>MPC-V</Application></Version>\n  <Program type="Drum">\n    <ProgramName>${pName}</ProgramName>\n    <Instruments>\n${insts}    </Instruments>\n  </Program>\n</MPCVObject>\n`;
-      setTimeout(() => dlBlob(new Blob([xpm], { type: "application/xml" }), pName + ".xpm"), 350);
-      toast("📦 MPC .WAV + .XPM Kit fertig!", C.green);
-    }
-  }, 1500);
-}
-
-async function connectMidi() {
-  if (!navigator.requestMIDIAccess) { toast("Web MIDI benötigt Chrome/Edge", C.red); return; }
-  try {
-    const midi = await navigator.requestMIDIAccess();
-    let ni = 0; midiOuts = [];
-    for (const o of midi.outputs.values()) midiOuts.push(o);
-    for (const inp of midi.inputs.values()) {
-      ni++;
-      inp.onmidimessage = (ev) => {
-        const [sb, d1, d2] = ev.data, type = sb & 0xF0;
-        if (type === 0x90 && d2 > 0) triggerChord(d1 % 8);
-        else if (type === 0xB0) {
-          if (d1 === 9) loadScene(d2 >> 5);
-          else if (d1 >= 12 && d1 <= 15) { st.m[d1-12] = Math.round(d2*100/127); st.eff[d1-12] = st.m[d1-12]; syncKnobUI(); updateAudio(); }
-          else if (d1 === 114) { st.p[0] = Math.min(11, Math.floor(d2*12/128)); syncKnobUI(); updateAudio(); }
-          else if (d1 >= 115 && d1 <= 117) { st.p[d1-114] = Math.round(d2*100/127); syncKnobUI(); updateAudio(); }
-          else if (d1 === 118 && d2 >= 64) doSpark();
-          else if (d1 === 119 && d2 >= 64) doDice();
-        }
-      };
-    }
-    document.getElementById("bMidi").classList.add("midi-on");
-    toast("MIDI: " + ni + " In / " + midiOuts.length + " Out", C.green);
-  } catch (_) { toast("MIDI Zugriff abgelehnt", C.red); }
-}
-function toggleSendFm1() {
-  st.sendFm1 = !st.sendFm1;
-  const b = document.getElementById("bSend");
-  b.textContent = "📡 SEND TO FM-1: " + (st.sendFm1 ? "ON" : "OFF");
-  b.classList.toggle("midi-on", st.sendFm1);
-  if (st.sendFm1 && !midiOuts.length) connectMidi();
-}
-
-function setPack(p) {
-  st.pack = p;
-  for (let i = 0; i < 4; i++) document.getElementById("pPack"+i).classList.toggle("active", i === p);
-  const box = document.getElementById("chordBtns"); box.innerHTML = "";
-  PACKS[p].forEach((ch, i) => {
-    const b = document.createElement("button"); b.className = "chord-btn";
-    b.innerHTML = ch.name + "<br><span style='font-size:9.5px;color:#8c8c96'>Key " + (i+1) + "</span>";
-    b.onmousedown = () => triggerChord(i);
-    box.appendChild(b);
-  });
-}
-setPack(0);
-window.addEventListener("keydown", e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= 8) triggerChord(n - 1); });
-
-const ctx = document.getElementById("lcd").getContext("2d");
-function rrect(x, y, w, h, r, fill) { ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
-function drawSparks(cx, cy) {
-  if (!st.spark) return;
-  const dist = 14 + ((255 - st.spark) * 48) / 255;
-  for (let i = 0; i < 8; i++) {
-    const ang = (i * Math.PI) / 4 + st.seed * 0.1 + (255 - st.spark) * 0.015;
-    ctx.fillStyle = (i & 1) ? C.yellow : KCOL[i & 3];
-    ctx.beginPath(); ctx.arc(cx + Math.cos(ang)*dist, cy + Math.sin(ang)*dist, 1.5 + (st.spark*2)/255, 0, Math.PI*2); ctx.fill();
-  }
-}
-function drawPrismWire(cx, cy, sz, ay, ax, jit, ec, vc, dv) {
-  const V = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
-  const E = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-  const cy_=Math.cos(ay), sy_=Math.sin(ay), cx_=Math.cos(ax), sx_=Math.sin(ax), px=[], py=[];
-  for (let i = 0; i < 8; i++) {
-    const x=V[i][0]*sz, y=V[i][1]*sz, z=V[i][2]*sz, x1=x*cy_+z*sy_, z1=-x*sy_+z*cy_, y2=y*cx_-z1*sx_, z2=y*sx_+z1*cx_;
-    const d=Math.max(80,190-z2), jx=jit?((((i*53+Math.floor(ay*100))&7)-3)*jit/64):0;
-    px.push(cx+(x1*168)/d+jx); py.push(cy+(y2*168)/d);
-  }
-  ctx.strokeStyle=ec; ctx.lineWidth=dv?1.8:1.1;
-  for (const [a,b] of E) { ctx.beginPath(); ctx.moveTo(px[a],py[a]); ctx.lineTo(px[b],py[b]); ctx.stroke(); }
-  if (dv) for (let i=0;i<8;i++){ ctx.fillStyle=(i&1)?vc:C.white; ctx.beginPath(); ctx.arc(px[i],py[i],2.8,0,Math.PI*2); ctx.fill(); }
-}
-
-let lastT = performance.now();
-function loop(now) {
-  const dt = Math.min(50, now - lastT); lastT = now;
-
-  /* Smooth 300ms Scene Crossfade Morph */
-  if (st.morphRem > 0) {
-    st.morphRem--;
-    for (let k = 0; k < 4; k++) {
-      st.m[k] = st.morphRem === 0 ? st.morphTgt[k] : (st.m[k] + (st.morphTgt[k] - st.m[k]) / (st.morphRem + 1));
-      st.eff[k] = st.m[k];
-    }
-    syncKnobUI(); updateAudio();
-  }
-
-  /* Living MOTION LFO */
-  const lRate = st.lfo[0], lDep = st.lfo[1], lShp = st.lfo[2], lDst = st.lfo[3];
-  if (lRate > 0 && lDep > 0) {
-    const mul = [0, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24][lRate];
-    const prev = st.lfoPh; st.lfoPh = (st.lfoPh + dt * 0.001 * mul) % 1;
-    if (st.lfoPh < prev) { st.lfoStep = Math.random()*2-1; st.lfoDrift = Math.random()*2-1; }
-    let w = 0;
-    if (lShp===0) w = Math.sin(st.lfoPh*Math.PI*2);
-    else if (lShp===1) { st.lfoStep += (st.lfoDrift-st.lfoStep)*0.08; w = st.lfoStep; }
-    else if (lShp===2) w = st.lfoStep;
-    else if (lShp===3) { const s=Math.sin(st.lfoPh*Math.PI*2); w=s*Math.abs(s); }
-    else w = st.lfoPh < 0.25 ? 0.95 : -0.65;
-    st.lfoCur = w;
-    const ofs = w * (lDep/100) * 44;
-    st.eff = [...st.m];
-    if (lDst < 4) st.eff[lDst] = Math.max(0, Math.min(100, st.m[lDst]+ofs));
-    else if (lDst===4) { st.eff[0]=Math.max(0,Math.min(100,st.m[0]+ofs)); st.eff[1]=Math.max(0,Math.min(100,st.m[1]-ofs*0.5)); }
-    else { st.eff[0]=Math.max(0,Math.min(100,st.m[0]+ofs)); st.eff[1]=Math.max(0,Math.min(100,st.m[1]+ofs*0.75)); st.eff[2]=Math.max(0,Math.min(100,st.m[2]+ofs*0.25)); st.eff[3]=Math.max(0,Math.min(100,st.m[3]-ofs*0.25)); }
-    updateAudio();
-  } else { st.eff = [...st.m]; st.lfoCur = 0; }
-
-  /* Tape Brake inertia + PUMP/CHOP/Stutter */
-  const tgtSpd = st.p[1] >= 95 ? 0 : Math.round((100 - st.p[1]) * 2.55);
-  st.tapeSpd += (tgtSpd - st.tapeSpd) * 0.14;
-  if (st.p[1] >= 95 && st.tapeSpd < 4) st.tapeSpd = 0;
-  if (stutterGain) {
-    if (st.p[0] === 5) { const q = (now / 500) % 1; stutterGain.gain.setTargetAtTime(q < 0.16 ? 0.18 : (0.2 + q * 0.8), actx.currentTime, 0.01); }
-    else if (st.p[0] === 6) { const s = (now / 125) % 1; stutterGain.gain.setTargetAtTime(s < 0.48 ? 1.0 : 0.06, actx.currentTime, 0.005); }
-    else if (st.p[0] >= 1 && st.p[0] <= 4) { const pd = [0, 250, 125, 62, 31][st.p[0]]; stutterGain.gain.setTargetAtTime(((now % pd)/pd) < 0.65 ? 1.0 : 0.15, actx.currentTime, 0.004); }
-    else stutterGain.gain.setTargetAtTime(1.0, actx.currentTime, 0.015);
-    if (panner) panner.pan.setTargetAtTime(st.p[0] === 11 ? Math.sin(now * 0.006) * 0.78 : 0, actx.currentTime, 0.02);
-  }
-  if (st.p[1] > 0) updateAudio();
-  if (st.sounding && st.envPh < 160) st.envPh = Math.min(160, st.envPh + dt * 0.18);
-  else if (!st.sounding && st.envPh > 0) { st.envPh = (st.envPh < 192 ? 192 : st.envPh) + dt * 0.2; if (st.envPh >= 255) st.envPh = 0; }
-
-  if (analyser) {
-    const tmp = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(tmp);
-    let pk = 0;
-    for (let i = 0; i < 240; i++) { const v = tmp[i*2]||0; st.wave[i] = v; if (Math.abs(v) > pk) pk = Math.abs(v); }
-    const l = Math.min(255, pk * 420); st.level = l > st.level ? st.level*0.3+l*0.7 : st.level*0.85+l*0.15;
-  } else { st.level *= 0.9; st.pkl *= 0.85; st.pkr *= 0.85; }
-
-  st.hit = Math.max(0, st.hit - dt * 0.5); st.spark = Math.max(0, st.spark - dt * 0.35);
-  let spd = (360 + st.level * 2 + st.eff[1] * 2) * (st.tapeSpd / 255);
-  if (st.p[0] === 7) spd *= 0.5;
-  else if (st.p[0] === 8) spd = -spd;
-  else if (st.p[0] === 9) spd *= 2.0;
-  st.phase = (st.phase + (spd * dt) / 16 + 655360) % 65536;
-  st.blink = (st.blink + dt / 16) % 256;
-
-  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, 240, 240);
-  const eng = ENGINES[st.eng], chord = PACKS[st.pack][st.chordIdx], cname = chord.name;
-  const tone = st.eff[0]*2.55, morph = st.eff[1]*2.55, dirt = st.eff[2]*2.55, space = st.eff[3]*2.55;
-  const phRad = (st.phase / 65536) * Math.PI * 2;
-
-  /* Top Header: Active Engine + Toy on left, Preset Name on right */
-  ctx.font = "700 12px Inter, sans-serif";
-  ctx.fillStyle = C.mid; ctx.textAlign = "left"; ctx.fillText("C", 10, 17);
-  ctx.fillStyle = TOYCOL[st.toy]; ctx.textAlign = "center"; ctx.fillText(eng.name + " · " + TOYS[st.toy], 116, 17);
-  ctx.fillStyle = C.mid; ctx.textAlign = "right"; ctx.fillText(eng.preset, 232, 17);
-  ctx.fillStyle = C.surf; ctx.fillRect(0, 23, 240, 1);
-
-  /* 7-Tab OP-1 World Bar (rows 26..38) */
-  for (let i = 0; i < 7; i++) {
-    const tx = 3 + i * 34, act = (i === st.world);
-    rrect(tx, 26, 32, 12, 3, act ? TABCOL[i] : C.surf);
-    ctx.font = "800 8px Inter, sans-serif"; ctx.textAlign = "center";
-    ctx.fillStyle = act ? C.bg : C.mid; ctx.fillText(TABS[i], tx + 16, 35);
-  }
-  if (st.hold) { rrect(226, 42, 12, 13, 2, C.yellow); ctx.font="800 9px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=C.bg; ctx.fillText("H", 232, 52); }
-  st.fxMeter = Math.min(255, Math.round(st.fxEng === 6 ? (128 + Math.sin(phRad*2)*110) : (st.fxP[0]*1.4 + st.level*0.45)));
-
-  /* Main World Stage */
-  const drawTapeDeck = () => {
-    const wobx = Math.sin(phRad*3)*dirt/38, woby = Math.cos(phRad*2)*dirt/64;
-    const shell = dirt > 140 ? "#30241e" : C.surf, stut = st.p[0];
-    const acc = st.tapeSpd < 100 ? C.red : stut===8 ? C.magenta : stut===7 ? C.blue : stut===9 ? C.yellow : stut===10 ? C.orange : stut===11 ? C.blue : st.p[3]>=75 ? C.green : (st.sounding ? C.orange : C.blue);
-    const tag = st.tapeSpd < 100 ? "STOP!" : stut===7 ? "HALF -8" : stut===8 ? "< REV" : stut===9 ? "OCT+8" : stut===10 ? "PHONE" : stut===11 ? "SWIRL" : stut===5 ? "PUMP" : stut===6 ? "CHOP" : stut>0 ? "STUT" : st.p[3]>=75 ? "FREEZ" : st.arp ? "ARP" : "4TRK";
-    rrect(10, 41, 214, 120, 8, shell); rrect(14, 45, 206, 112, 6, C.bg);
-    const lit = st.sounding || stut > 0 || st.tapeSpd < 220 || st.p[3] >= 75;
-    rrect(22, 49, 190, 20, 3, lit ? acc : C.surf);
-    ctx.font = "800 13px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = lit ? C.bg : C.white; ctx.fillText(cname, 28, 63.5);
-    ctx.font = "700 10.5px Inter, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = lit ? C.bg : C.mid; ctx.fillText(tag, 206, 63);
-    ctx.fillStyle = C.surf; ctx.fillRect(70, 91, 94, 9);
-    if (dirt > 20 || stut >= 7) { const g = 24 + (stut >= 7 ? 56 : dirt*64/255); ctx.fillStyle = stut>=7 ? acc : dirt>160 ? C.red : C.yellow; ctx.fillRect(117-g/2, 94, g, 3); }
-    for (let ri = 0; ri < 2; ri++) {
-      const cx=(ri===0?66:168)+(ri===0?wobx:-wobx), cy=95+(ri===0?woby:-woby), sp=19+(ri===0?tone*4/255:morph*4/255)+st.hit/96, rph=phRad+(ri?2.1:0);
-      ctx.strokeStyle = (stut>=7 || st.tapeSpd<100) ? acc : (ri===0?C.blue:C.orange); ctx.lineWidth = 2.8; ctx.beginPath(); ctx.arc(cx,cy,sp,0,Math.PI*2); ctx.stroke();
-      ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,9,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle=C.bg; ctx.beginPath(); ctx.arc(cx,cy,4,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle=C.white; ctx.lineWidth=1.8;
-      for(let k=0;k<3;k++){ const a=rph+k*(Math.PI*2/3); ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*4,cy+Math.sin(a)*4); ctx.lineTo(cx+Math.cos(a)*8.8,cy+Math.sin(a)*8.8); ctx.stroke(); }
-    }
-    /* OP-1 4-Track Tape Strip (T1..T4 + live sweeping playhead) */
-    const tc = [C.blue, C.green, C.yellow, C.orange];
-    const layers = st.sounding ? 2 : 1;
-    for (let ti = 0; ti < 4; ti++) { ctx.fillStyle = ti < layers ? tc[ti] : C.surf; ctx.fillRect(24, 121 + ti*3, 186, 2); }
-    const playX = 24 + ((now / 4000) % 1) * 184;
-    ctx.fillStyle = C.white; ctx.fillRect(playX, 120, 2, 13);
-    ctx.fillStyle=C.line; ctx.fillRect(24,144,186,1);
-    const wc = st.spark ? C.yellow : stut>=7 ? acc : dirt>150 ? C.orange : C.green, amp = 9+st.level/26;
-    for(let x=0;x<176;x+=2){ const sv=st.wave[Math.floor(x*240/176)]||0, py=144-sv*amp; ctx.fillStyle=wc; ctx.fillRect(28+x,py-1,2,2.5); }
-  };
-
-  if (st.world === 1) {
-    /* World 1: Animated ADSR + Glide Envelope Studio */
-    rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
-    rrect(16, 48, 72, 14, 3, st.envShape ? C.orange : C.surf);
-    ctx.font="800 9px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.envShape?C.bg:C.white; ctx.fillText(ENV_SHAPES[st.envShape], 52, 58);
-    rrect(148, 48, 68, 14, 3, st.glide?C.blue:C.surf); ctx.fillStyle=st.glide?C.bg:C.mid; ctx.fillText("GLD "+st.glide+"%", 182, 58);
-    const xs = [20, 26 + st.env[0]*0.48, 0, 0, 0], ys = [140, 68, 140 - st.env[2]*0.7, 0, 140];
-    xs[2] = xs[1] + 6 + st.env[1]*0.46; xs[3] = xs[2] + 32; xs[4] = Math.min(212, xs[3] + 6 + st.env[3]*0.46); ys[3] = ys[2];
-    ctx.fillStyle=C.line; ctx.fillRect(18, 140, 196, 1); ctx.fillStyle=C.surf; ctx.fillRect(18, 104, 196, 1);
-    ctx.strokeStyle=C.white; ctx.lineWidth=2.5; ctx.beginPath();
-    xs.forEach((x,i) => i===0 ? ctx.moveTo(x,ys[i]) : ctx.lineTo(x,ys[i])); ctx.stroke();
-    for(let i=0;i<4;i++){ ctx.fillStyle=KCOL[i]; ctx.beginPath(); ctx.arc(xs[i+1], ys[i+1], 4.5, 0, Math.PI*2); ctx.fill(); }
-    if (st.envPh > 0) {
-      const seg = Math.min(3, Math.floor(st.envPh / 64)), fr = (st.envPh % 64) / 64;
-      const tx = xs[seg] + (xs[seg+1]-xs[seg])*fr, ty = ys[seg] + (ys[seg+1]-ys[seg])*fr;
-      ctx.strokeStyle=C.yellow; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(tx,ty,7.5,0,Math.PI*2); ctx.stroke();
-      ctx.fillStyle=C.white; ctx.beginPath(); ctx.arc(tx,ty,4.5,0,Math.PI*2); ctx.fill();
-    }
-    ctx.font="600 8.5px Inter, sans-serif"; ctx.fillStyle=C.mid; ctx.fillText("ALGO: Glide · SAVE: Shape", 117, 154);
-  } else if (st.world === 2) {
-    /* World 2: 8 Animated OP-1 FX Engines */
-    const en = ["CWO","NTR","PHN","PNC","SPR","PHS","FRM","ENS"], fxe = st.fxEng, on = st.fxEngOn, ac = (fxe && on) ? FX_COLS[fxe] : C.mid, fm = st.fxMeter;
-    rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
-    for (let i = 0; i < 8; i++) {
-      const tx = 14 + i * 25, act = (fxe === i + 1);
-      rrect(tx, 46, 23, 12, 3, act ? ac : C.surf);
-      ctx.font = "800 8px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = act ? C.bg : C.mid; ctx.fillText(en[i], tx + 11.5, 55);
-    }
-    rrect(186, 143, 33, 12, 3, (fxe && on) ? ac : C.surf);
-    ctx.fillStyle = (fxe && on) ? C.bg : C.red; ctx.fillText(!fxe ? "OFF" : on ? "ON" : "BYP", 202.5, 152);
-    if (fxe === 0) {
-      ctx.font = "800 13px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText("OP-1 FX ENGINE", 117, 94);
-      ctx.font = "700 9.5px Inter, sans-serif"; ctx.fillStyle = C.orange; ctx.fillText("PRES: Engine · ALGO: Presets", 117, 112);
-      ctx.fillStyle = C.mid; ctx.fillText("SAVE: Toggle · Turn K1-K4", 117, 128);
-    } else if (fxe === 1) {
-      const cx = 74, cy = 108, ear = fm/32 + st.hit/64;
-      if (on) { ctx.strokeStyle = C.yellow; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 34 + st.fxP[0]/8, phRad*3, phRad*3+3.4); ctx.stroke(); }
-      ctx.strokeStyle = ac; ctx.lineWidth = 2.2; ctx.beginPath();
-      [[cx-24,cy-22],[cx-12,cy-18],[cx+12,cy-18],[cx+24,cy-22],[cx+18,cy+14],[cx-18,cy+14],[cx-24,cy-22]].forEach((q,k)=>k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke();
-      rrect(cx-32,cy-16-ear,10,7,2,ac); rrect(cx+22,cy-16-ear,10,7,2,ac);
-      ctx.fillStyle = on ? C.yellow : C.mid; ctx.beginPath(); ctx.arc(cx-8,cy-4,3,0,Math.PI*2); ctx.arc(cx+8,cy-4,3,0,Math.PI*2); ctx.fill();
-      for (let i = 0; i < 6; i++) { const bh = Math.min(64, 10 + ((st.fxP[2]+i*24+fm*0.4)*44)/160); ctx.fillStyle = (i&1)?ac:C.yellow; ctx.fillRect(128+i*14, 144-bh, 9, bh); }
-    } else if (fxe === 2) {
-      const cutx = 108 + (fm * 100) / 255, res = 10 + (st.fxP[1] * 34) / 100, fh = 10 + (fm * 54) / 255;
-      rrect(24, 72, 44, 72, 10, C.surf); ctx.fillStyle = ac; ctx.fillRect(34, 65, 24, 7);
-      ctx.fillStyle = on ? C.green : C.mid; ctx.fillRect(30, 140 - fh, 32, fh);
-      ctx.fillStyle = C.line; ctx.fillRect(98, 142, 118, 1);
-      ctx.strokeStyle = on ? C.yellow : C.mid; ctx.lineWidth = 2.2; ctx.beginPath();
-      ctx.moveTo(98, st.fxP[3]>=67?92:142); ctx.lineTo(cutx-14, 92); ctx.lineTo(cutx, 92-res); ctx.lineTo(cutx+14, 142); ctx.lineTo(214, 142); ctx.stroke();
-      ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(cutx, 92-res, 4, 0, Math.PI*2); ctx.fill();
-    } else if (fxe === 3) {
-      ctx.strokeStyle = ac; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(38,128); ctx.quadraticCurveTo(80,70,122,118); ctx.stroke();
-      ctx.fillStyle = ac; ctx.beginPath(); ctx.arc(40,130,11,0,Math.PI*2); ctx.arc(122,120,11,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle = on ? C.white : C.mid; ctx.lineWidth = 1.8; ctx.beginPath();
-      for (let i=0;i<12;i++){ const a=phRad*2+i*1.1, x=132+i*7, y=126-Math.sin(a)*(8+st.fxP[1]*0.12); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
-      for (let i=0;i<3;i++){ ctx.strokeStyle=(i===1)?C.yellow:ac; ctx.beginPath(); ctx.arc(178,92,12+i*10+fm/32,-0.8,0.8); ctx.stroke(); }
-    } else if (fxe === 4) {
-      const arm = Math.min(118, 36 + (fm * 58)/255 + st.hit/16), bh = 18 + (st.fxP[1] * 64) / 100;
-      ctx.fillStyle = C.line; ctx.fillRect(18, 106, arm, 12); rrect(18+arm, 88, 34, 48, 10, ac);
-      if (on && (st.hit > 30 || fm > 80)) { ctx.strokeStyle = C.yellow; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(56+arm,112,18+st.hit/32,-1,1); ctx.stroke(); }
-      ctx.fillStyle = C.blue; ctx.fillRect(194, 150-bh, 18, bh); ctx.fillStyle = C.yellow; ctx.fillRect(172, 150-st.fxP[2]*0.7, 16, st.fxP[2]*0.7);
-    } else if (fxe === 5) {
-      const span = 160 - (st.fxP[0] * 32) / 100, x0 = 117 - span / 2, amp = 14 + fm/16 + st.hit/32;
-      ctx.fillStyle = C.line; ctx.beginPath(); ctx.arc(x0,108,5,0,Math.PI*2); ctx.arc(x0+span,108,5,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle = on ? C.yellow : C.mid; ctx.lineWidth = 2; ctx.beginPath();
-      for (let i=0;i<18;i++){ const x=x0+(i*span)/17, y=108+((i&1)?18:-18)+Math.sin(phRad*4+i*0.8)*amp*0.35; i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
-    } else if (fxe === 6) {
-      const a1 = phRad*(1+(st.fxP[0]>>5)), a2 = a1 + Math.PI/2, rr = 22 + st.fxP[1]*0.12;
-      ctx.strokeStyle=C.blue; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(68,106,rr,0,Math.PI*2); ctx.stroke();
-      ctx.strokeStyle=C.orange; ctx.beginPath(); ctx.arc(166,106,rr,0,Math.PI*2); ctx.stroke();
-      ctx.strokeStyle=C.yellow; ctx.beginPath(); ctx.moveTo(68,106); ctx.lineTo(68+Math.cos(a1)*rr, 106+Math.sin(a1)*rr); ctx.stroke();
-      ctx.strokeStyle=ac; ctx.beginPath(); ctx.moveTo(166,106); ctx.lineTo(166+Math.cos(a2)*rr, 106+Math.sin(a2)*rr); ctx.stroke();
-      ctx.fillStyle=C.white; ctx.fillRect(98, 106-((fm-128)*18)/128, 38, 3);
-    } else if (fxe === 7) {
-      const vwl = ["A","E","I","O","U"], vi = Math.min(4, Math.floor((st.fxP[0] * 5) / 101));
-      const mw = 10 + (st.fxP[1]*0.08) + ((vi===1||vi===2)?7:0), mh = 6 + (fm*14/255) + ((vi===0||vi===3)?6:0);
-      ctx.strokeStyle=ac; ctx.lineWidth=2.4; ctx.beginPath(); ctx.arc(82,106,34+st.fxP[2]/8,0,Math.PI*2); ctx.stroke();
-      ctx.fillStyle=C.white; ctx.beginPath(); ctx.arc(70,97,4,0,Math.PI*2); ctx.arc(94,97,4,0,Math.PI*2); ctx.fill();
-      rrect(82-mw, 114-mh/2, mw*2, mh, mh/2, on ? C.yellow : C.mid);
-      rrect(144, 72, 62, 54, 6, C.surf);
-      ctx.font="800 26px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=on?C.yellow:C.white; ctx.fillText(vwl[vi], 175, 108);
-    } else {
-      const cols = [C.blue, C.orange, C.green], amp = 8 + (st.fxP[1]*0.12) + st.level/32, spr = 10 + (st.fxP[2]*0.08);
-      for (let b=0;b<3;b++){ const cy=94+(b-1)*spr; ctx.strokeStyle=on?cols[b]:C.mid; ctx.lineWidth=2.4; ctx.beginPath();
-        for(let i=0;i<12;i++){ const a=phRad*(1+(st.fxP[0]>>5))+b*2.1+i*0.52, x=22+i*16, y=cy+Math.sin(a)*amp; i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke(); }
-    }
-  } else if (st.world === 3) {
-    drawTapeDeck();
-  } else if (st.world === 4) {
-    /* Dedicated LFO Element Oscilloscope */
-    rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
-    const cy = 104, amp = 8 + (lDep * 34) / 100;
-    ctx.fillStyle = C.line; ctx.fillRect(16, cy, 202, 1);
-    ctx.fillStyle = C.surf; ctx.fillRect(16, cy-26, 202, 1); ctx.fillRect(16, cy+26, 202, 1);
-    for (let i=1;i<4;i++) ctx.fillRect(16+i*50, 50, 1, 102);
-    ctx.strokeStyle = lRate ? C.purple : C.mid; ctx.lineWidth = 2; ctx.beginPath();
-    for (let i=0;i<=20;i++) {
-      const a = (i/20 + (lRate?st.lfoPh:0)) % 1;
-      let v = lShp===0 ? Math.sin(a*Math.PI*2) : lShp===1 ? (Math.sin(a*Math.PI*2)+0.5*Math.sin(a*Math.PI*6))/1.5 : lShp===2 ? ((((Math.floor(a*8)*53)&7)-3)/3.5) : lShp===3 ? Math.sin(a*Math.PI*2)*Math.abs(Math.sin(a*Math.PI*2)) : ((a*2)%1)<0.25?0.9:-0.6;
-      const x = 18 + i * 10, y = cy - v * amp;
-      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
-    }
-    ctx.stroke();
-    const px = 18 + st.lfoPh * 200, py = cy - st.lfoCur * amp;
-    ctx.fillStyle = C.line; ctx.fillRect(px, 50, 1, 102);
-    ctx.fillStyle = lRate ? C.yellow : C.mid; ctx.beginPath(); ctx.arc(px, py, lRate?5:3.5, 0, Math.PI*2); ctx.fill();
-    ctx.font = "800 10.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = lRate ? C.yellow : C.mid; ctx.fillText(lRate ? "LFO ON" : "LFO OFF", 20, 58);
-    ctx.textAlign = "right"; ctx.fillStyle = C.purple; ctx.fillText("→ " + LDEST_TXT[lDst], 214, 58);
-  } else if (st.world === 5) {
-    /* Dedicated Sound Lab Matrix (v4.0: 4 Scene Pads + 3 Cards ENG/TOY/PRESET + Dice/Undo Bar) */
-    const scCols = [C.blue, C.orange, C.green, C.yellow];
-    for (let i=0;i<4;i++) {
-      const x = 10 + i*54, act = (i === st.scene);
-      rrect(x, 42, 49, 28, 5, act ? scCols[i] : C.surf);
-      ctx.font = "800 15px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = act ? C.bg : scCols[i];
-      ctx.fillText(String.fromCharCode(65+i), x+24.5, 61.5);
-      if (act && st.morphRem > 0) { ctx.fillStyle = C.white; ctx.fillRect(x+4, 66, ((20-st.morphRem)/20)*41, 2); }
-    }
-    rrect(10, 75, 62, 37, 5, C.surf);
-    ctx.font = "700 8.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = C.mid; ctx.fillText("ENGINE", 16, 88);
-    ctx.font = "800 12.5px Inter, sans-serif"; ctx.fillStyle = C.blue; ctx.fillText(eng.name, 16, 105);
-    rrect(76, 75, 64, 37, 5, C.surf);
-    ctx.font = "700 8.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("TOY", 82, 88);
-    ctx.font = "800 12.5px Inter, sans-serif"; ctx.fillStyle = C.orange; ctx.fillText(TOYS[st.toy], 82, 105);
-    rrect(144, 75, 80, 37, 5, C.surf);
-    ctx.font = "700 8.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("PRESET", 150, 88);
-    ctx.font = "800 11px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText(PRESETS[st.vibe].name.slice(0,11), 150, 105);
-    const dcol = st.spark ? C.yellow : C.magenta;
-    rrect(10, 118, 214, 41, 6, C.surf); rrect(17, 126, 24, 24, 4, dcol);
-    ctx.fillStyle = C.bg; ctx.beginPath(); ctx.arc(24,133,2.2,0,Math.PI*2); ctx.arc(34,143,2.2,0,Math.PI*2); ctx.arc(29,138,2.2,0,Math.PI*2); ctx.fill();
-    ctx.font = "800 11px Inter, sans-serif"; ctx.fillStyle = st.undoSnap ? C.yellow : dcol;
-    ctx.fillText(st.undoSnap ? "K4+: DICE  ·  K4-: UNDO!" : "K4+: DICE  ·  K4-: SPARK", 49, 135);
-    ctx.font = "600 9.5px Inter, sans-serif"; ctx.fillStyle = C.mid; ctx.fillText("PRES: Eng · ALGO: BPM · SAVE", 49, 151);
-  } else if (st.world === 6) {
-    /* Dedicated PLAY World: OP-1 HARMONY + ENDLESS 8-Pad Chord Strip */
-    const mcol = st.seqRun ? C.green : st.hold ? C.yellow : st.arp ? C.orange : C.blue;
-    rrect(10, 42, 214, 118, 6, C.surf); rrect(13, 45, 208, 112, 4, C.bg);
-    rrect(16, 47, 108, 14, 3, C.surf);
-    ctx.font = "700 9.5px Inter, sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = C.blue; ctx.fillText(PACK_NAMES[st.pack].toUpperCase(), 21, 57.5);
-    rrect(130, 47, 88, 14, 3, (st.seqRun||st.arp||st.hold) ? mcol : C.surf);
-    ctx.textAlign = "center"; ctx.fillStyle = (st.seqRun||st.arp||st.hold) ? C.bg : C.mid;
-    ctx.fillText(st.seqRun ? ("SEQ " + SEQ_GRV[st.seqGroove].slice(0,3)) : st.hold ? "HOLD ON" : st.arp ? "ARP" : "PROG PAD", 174, 57.5);
-    ctx.font = "800 28px Inter, sans-serif"; ctx.fillStyle = C.white; ctx.fillText(cname, 117, 94);
-    const nnames = ["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
-    const ns = chord.notes.slice(0, 7), span = ns.length > 1 ? 172 / ns.length : 40, x0 = 117 - ((ns.length-1)*span)/2;
-    ns.forEach((mn, i) => {
-      const act = st.arp && st.arpPos === i, nx = x0 + i * span, ny = act ? 116 : (121 - st.hit / 128);
-      ctx.fillStyle = act ? C.yellow : C.surf; ctx.beginPath(); ctx.arc(nx, ny, act ? 8 : 6, 0, Math.PI*2); ctx.fill();
-      ctx.font = "700 8px Inter, sans-serif"; ctx.fillStyle = act ? C.bg : (i===0 ? C.orange : C.white);
-      ctx.fillText(nnames[mn%12] + Math.floor(mn/12-1), nx, ny + 3);
-    });
-    for (let i = 0; i < 8; i++) {
-      const px = 18 + i * 25, act = st.seqRun ? (st.seqPos === i) : (st.chordIdx === i && st.sounding);
-      rrect(px, 134, 22, 11, 2, act ? mcol : C.line);
-    }
-    const bw = Math.max(st.level, st.hit) * 192 / 255;
-    ctx.fillStyle = C.surf; ctx.fillRect(21, 150, 192, 3);
-    if (bw > 0) { ctx.fillStyle = mcol; ctx.fillRect(21, 150, bw, 3); }
-  } else if (st.world === 7) {
-    /* FX RACK Module (MIX / REV / CHO / DLY / DRV / FLT) */
-    const ft = ["MIX","REV","CHO","DLY","DRV","FLT"], fc = [C.white,C.green,C.blue,C.orange,C.red,C.yellow];
-    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
-    for (let i=0;i<6;i++) {
-      const tx=13+i*31, act=(i===st.fxTab);
-      rrect(tx, 33, 29, 12, 3, act?fc[i]:C.surf);
-      ctx.font="800 8.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=act?C.bg:C.mid; ctx.fillText(ft[i], tx+14.5, 42);
-    }
-    rrect(200, 33, 27, 12, 3, fc[st.fxTab]); ctx.fillStyle=C.bg; ctx.fillText("ON", 213.5, 42);
-    if (st.fxTab===0) {
-      [C.red,C.blue,C.orange,C.green].forEach((mc, i)=>{
-        const fx=28+i*48, fh=st.fx[i]*0.82, lh=fh*(0.4+st.level/300), ky=144-fh;
-        rrect(fx,56,30,92,4,C.surf); ctx.fillStyle=C.bg; ctx.fillRect(fx+13,62,4,82);
-        ctx.fillStyle=mc; ctx.fillRect(fx+11,144-lh,8,lh); rrect(fx+4,ky-4,22,8,2,C.white);
-      });
-    } else if (st.fxTab===1) {
-      const sz=st.fx[0], dec=st.fx[2], wob=Math.sin(phRad*3)*(4+(dec*12+st.level*10)/255);
-      for(let i=0;i<3;i++){ const rw=96+sz-i*28, rh=50+sz*0.4-i*14; ctx.strokeStyle=C.surf; ctx.lineWidth=2; ctx.strokeRect(117-rw/2,102-rh/2,rw,rh); }
-      ctx.strokeStyle=dec>=95?C.yellow:C.green; ctx.lineWidth=2; ctx.beginPath();
-      for(let i=0;i<=10;i++){ const x=117+(i&1?16:-16)+(i>0&&i<10?wob:0), y=62+i*8; i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
-      ctx.fillStyle=C.green; ctx.beginPath(); ctx.arc(117+wob,102,8+st.level/32,0,Math.PI*2); ctx.fill();
-    } else if (st.fxTab===2) {
-      const dep=6+st.fx[1]*0.3+st.level/32, wid=4+st.fx[2]*0.1;
-      [C.blue,C.orange].forEach((col,k)=>{ ctx.strokeStyle=col; ctx.lineWidth=2.2; ctx.beginPath();
-        for(let i=0;i<16;i++){ const a=phRad*(1+(st.fx[0]>>5))+i*0.4+(k?wid*0.2:0), x=18+i*13, y=102-Math.sin(a)*dep; i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
-      });
-    } else if (st.fxTab===3) {
-      const gap=14+st.fx[0]*0.18, pulse=Math.floor((phRad*3)%6);
-      for(let i=0;i<6;i++){ const ex=Math.min(214,26+i*gap), ey=136-(6-i)*(12+st.level/32), r=9-i+(i===pulse?2:0);
-        ctx.fillStyle=i===pulse?C.yellow:C.orange; ctx.fillRect(ex-2,ey,4,148-ey); ctx.beginPath(); ctx.arc(ex,ey,r,0,Math.PI*2); ctx.fill(); }
-    } else if (st.fxTab===4) {
-      const rail=10+(100-st.fx[3])*0.34;
-      ctx.fillStyle=C.red; ctx.fillRect(16,102-rail,208,1); ctx.fillRect(16,102+rail,208,1);
-      for(let i=0;i<98;i++){ const sv=(st.wave[Math.floor(i*240/98)]||0)*(1+st.fx[3]/70), dy=Math.max(-rail,Math.min(rail,sv*42));
-        ctx.fillStyle=Math.abs(sv*42)>rail?C.yellow:C.red; ctx.fillRect(22+i*2,102-dy-1,2,2.5); }
-    } else {
-      const lc=20+st.fx[0]*1.8, hc=Math.max(lc+14,20+st.fx[1]*1.8);
-      for(let i=0;i<12;i++){ const bx=22+i*16, h=8+Math.abs(st.wave[i*18]||0)*68; ctx.fillStyle=(bx>=lc&&bx<=hc)?C.orange:C.surf; ctx.fillRect(bx,148-h,11,h); }
-      ctx.strokeStyle=C.yellow; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(16,148); ctx.lineTo(lc,62); ctx.lineTo(hc,62); ctx.lineTo(224,148); ctx.stroke();
-    }
-  } else if (st.world === 8) {
-    /* TOMBOLA ARP Module */
-    const cx=62, cy=104, r=30+(st.arp?st.hit/32:0), ac=st.arp?C.yellow:C.mid;
-    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
-    rrect(15, 34, 108, 16, 4, st.arp?ac:C.surf);
-    ctx.font="800 10.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.arp?C.bg:C.mid; ctx.fillText(st.arp?"ARPEGGIATE":"ARP OFF", 69, 45.5);
-    ctx.textAlign="right"; ctx.fillStyle=C.white; ctx.fillText(cname, 218, 46);
-    ctx.strokeStyle=ac; ctx.lineWidth=2; ctx.beginPath();
-    for(let i=0;i<=6;i++){ const a=phRad+(i%6)*(Math.PI/3), px=cx+Math.cos(a)*r, py=cy+Math.sin(a)*r; i===0?ctx.moveTo(px,py):ctx.lineTo(px,py); } ctx.stroke();
-    ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,9+st.hit/64,0,Math.PI*2); ctx.fill();
-    ctx.textAlign="center"; ctx.fillStyle=ac; ctx.fillText("UP", cx, cy+4);
-    const nnames=["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
-    chord.notes.slice(0,6).forEach((mn,i)=>{ const act=st.arp&&st.arpPos===i, nx=144+(i&1)*48, ny=66+(i>>1)*24;
-      rrect(nx-21,ny-9,42,18,5,act?C.yellow:C.surf); ctx.fillStyle=act?C.bg:C.white; ctx.fillText(nnames[mn%12]+Math.floor(mn/12-1), nx, ny+4);
-    });
-    ctx.fillStyle=C.surf; ctx.fillRect(120,146,100,4); ctx.fillStyle=ac; ctx.fillRect(120,146,70,4);
-  } else if (st.world === 9) {
-    /* SUB WOOFER Bass Module */
-    const cx=62, cy=104, th=st.bassOn?(st.level+st.hit)/56:0, oc=st.bassOn?C.orange:C.mid;
-    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
-    ["CHORD","UNIS","SNGL","SOLO"].forEach((m,i)=>{ const px=16+i*52, act=i===st.bassMode;
-      rrect(px,34,48,13,3,act?oc:C.surf); ctx.font="800 8.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=act?C.bg:C.mid; ctx.fillText(m, px+24, 43.5);
-    });
-    ctx.strokeStyle=oc; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(cx,cy,28+th,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,20+th/2,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle=st.bassOn?C.yellow:C.line; ctx.beginPath(); ctx.arc(cx,cy,10+st.hit/32,0,Math.PI*2); ctx.fill();
-    ctx.font="800 12.5px Inter, sans-serif"; ctx.textAlign="left"; ctx.fillStyle=C.white; ctx.fillText("SUB BASS", 116, 70);
-    ctx.strokeStyle=oc; ctx.lineWidth=2.2; ctx.beginPath();
-    for(let i=0;i<18;i++){ const a=phRad+i*0.35*(1+(st.play[1]+2>>1)), x=118+i*6, y=108-Math.sin(a)*(6+st.bassLvl*0.14); i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); } ctx.stroke();
-    ctx.fillStyle=C.surf; ctx.fillRect(116,144,106,5); ctx.fillStyle=oc; ctx.fillRect(116,144,st.bassLvl*1.06,5);
-  } else if (st.world === 10) {
-    /* OP-1 CHROMATIC SCALE WHEEL Module (SEL) */
-    const cx=62, cy=96, r=36, sm=SMASKS[st.scaleIdx], rt=st.tonic%12;
-    const cm = st.sounding ? chord.notes.reduce((a,n)=>a|(1<<(n%12)), 0) : 0;
-    const nnames=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
-    rrect(6, 26, 228, 138, 7, C.surf); rrect(9, 29, 222, 132, 5, C.bg);
-    ctx.strokeStyle=C.line; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
-    if (st.keyOn) { const a=-Math.PI/2+rt*Math.PI/6; ctx.strokeStyle=C.yellow; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+Math.cos(a)*r, cy+Math.sin(a)*r); ctx.stroke(); }
-    ctx.fillStyle=C.surf; ctx.beginPath(); ctx.arc(cx,cy,11,0,Math.PI*2); ctx.fill();
-    ctx.font="800 8.5px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.keyOn?C.green:C.mid; ctx.fillText(st.keyOn?"SCL":"ALL", cx, cy+3.5);
-    for (let i=0;i<12;i++){
-      const a=-Math.PI/2+i*Math.PI/6, nx=cx+Math.cos(a)*r, ny=cy+Math.sin(a)*r;
-      const inSc=(sm>>i)&1, sndN=(cm>>i)&1, isRt=(i===rt&&st.keyOn);
-      ctx.fillStyle=sndN?C.yellow:isRt?C.orange:inSc?C.green:C.surf;
-      ctx.beginPath(); ctx.arc(nx,ny,isRt?7.5:sndN?6.5:inSc?5:3,0,Math.PI*2); ctx.fill();
-    }
-    rrect(116,34,108,15,4,st.keyOn?C.green:C.surf); ctx.fillStyle=st.keyOn?C.bg:C.mid; ctx.fillText("KEY · 1/3", 170, 44.5);
-    ctx.font="800 22px Inter, sans-serif"; ctx.textAlign="left"; ctx.fillStyle=st.keyOn?C.yellow:C.mid; ctx.fillText(nnames[rt], 118, 76);
-    ctx.font="800 11.5px Inter, sans-serif"; ctx.fillStyle=C.blue; ctx.fillText(SCALES[st.scaleIdx], 150, 74);
-    const wpc=[0,2,4,5,7,9,11], bpc=[1,3,6,8,10], bx=[127,142,172,187,202];
-    wpc.forEach((pc,i)=>{ const col=(cm>>pc)&1?C.yellow:(pc===rt&&st.keyOn)?C.orange:(sm>>pc)&1?C.green:C.mid; rrect(117+i*15,118,13,36,2,col); });
-    bpc.forEach((pc,i)=>{ const col=(cm>>pc)&1?C.yellow:(pc===rt&&st.keyOn)?C.orange:(sm>>pc)&1?C.blue:C.surf; rrect(bx[i],118,10,21,2,col); });
-  } else {
-    /* SYN World (8 animated OP-1 toys) */
-    if (st.toy === 0) drawTapeDeck();
-    else if (st.toy === 1) {
-      const cx=116, cy=102, r1=22+tone*8/255, r2=38+morph*8/255, r3=50+space*10/255;
-      ctx.strokeStyle=C.green; ctx.lineWidth=1.5; ctx.setLineDash([4,6]); ctx.beginPath(); ctx.arc(cx,cy,r3,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
-      ctx.strokeStyle=C.orange; ctx.beginPath(); ctx.arc(cx,cy,r2,-phRad,-phRad+5); ctx.stroke();
-      ctx.strokeStyle=C.blue; ctx.lineWidth=1.8; ctx.beginPath(); ctx.arc(cx,cy,r1,phRad,phRad+5.4); ctx.stroke();
-      const sides=3+Math.floor(morph*5/255), cr=11+st.level*8/255+st.hit*5/255;
-      ctx.strokeStyle=dirt>150?C.red:C.white; ctx.lineWidth=2; ctx.beginPath();
-      for(let i=0;i<=sides;i++){ const a=phRad+(i%sides)*(Math.PI*2/sides), rr=cr+((i&1)?dirt*6/255:-dirt*3/255); i===0?ctx.moveTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr):ctx.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr); } ctx.stroke();
-      chord.notes.forEach((_, i)=>{ const ring=i%3, rad=ring===0?r1:ring===1?r2:r3, a=(ring===0?phRad*2:ring===1?-phRad:phRad*0.5)+i*(Math.PI*2/chord.notes.length), mx=cx+Math.cos(a)*rad, my=cy+Math.sin(a)*rad; ctx.fillStyle=st.arpPos===i?C.yellow:KCOL[i&3]; ctx.beginPath(); ctx.arc(mx,my,st.arpPos===i?5:3.8,0,Math.PI*2); ctx.fill(); });
-    } else if (st.toy === 2) {
-      const cx=116, cy=108-st.hit*6/255, body=dirt>160?C.orange:(st.spark?C.yellow:C.blue);
-      rrect(cx-54,cy-36,108,74,8,body); rrect(cx-50,cy-32,100,66,6,C.bg);
-      [-22,22].forEach(dx=>{ ctx.fillStyle=C.white; ctx.beginPath(); ctx.arc(cx+dx,cy-10,9,0,Math.PI*2); ctx.fill(); ctx.fillStyle=C.bg; ctx.beginPath(); ctx.arc(cx+dx+Math.sin(phRad)*3,cy-10,4.5,0,Math.PI*2); ctx.fill(); });
-      for(let x=0;x<72;x+=2){ const sv=st.wave[Math.floor(x*240/72)]||0; ctx.fillStyle=st.sounding?C.green:C.white; ctx.fillRect(cx-36+x,cy+14-sv*12,2,2.5); }
-    } else if (st.toy === 3) {
-      const hop=st.hit*7/255, cx=100, cy=118-hop;
-      ctx.fillStyle=tone>140?C.yellow:C.orange; ctx.beginPath(); ctx.arc(188,92-tone*36/255,10+tone/36,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle="#103022"; ctx.fillRect(0,146,226,18); ctx.fillStyle=C.green; ctx.fillRect(0,144,226,3);
-      rrect(cx-32,cy-15,66,34,7,C.white); ctx.fillStyle=C.bg; ctx.beginPath(); ctx.arc(cx-14,cy-3,8,0,Math.PI*2); ctx.arc(cx+8,cy+4,6,0,Math.PI*2); ctx.fill();
-      rrect(cx+26,cy-20,28,24,5,C.white); rrect(cx+36,cy-7,22,13,5,C.orange);
-    } else if (st.toy === 4) {
-      drawPrismWire(116, 102, 24+tone*11/255+st.level*5/255, phRad, phRad*0.5+morph/80, dirt>120?dirt-120:0, dirt>160?C.orange:C.blue, C.magenta, true);
-    } else if (st.toy === 5) {
-      const carve=Math.sin(phRad*2)*(16+morph*28/255), sx=116+carve, sy=128-st.hit*12/255;
-      ctx.strokeStyle=C.blue; ctx.lineWidth=1.8; ctx.beginPath(); ctx.moveTo(0,102); ctx.lineTo(44,72); ctx.lineTo(92,98); ctx.lineTo(146,68); ctx.lineTo(198,96); ctx.lineTo(226,84); ctx.stroke();
-      rrect(sx-6,sy-6,12,16,3,C.orange); ctx.fillStyle=C.white; ctx.beginPath(); ctx.arc(sx,sy-11,5,0,Math.PI*2); ctx.fill();
-    } else if (st.toy === 6) {
-      const cy=104, amp=26+st.level*12/255;
-      for(let i=0;i<14;i++){ const x=18+i*14, ang=phRad+i*(0.28+tone/450), dy=Math.sin(ang)*amp; ctx.strokeStyle=C.mid; ctx.beginPath(); ctx.moveTo(x,cy-dy); ctx.lineTo(x,cy+dy); ctx.stroke(); ctx.fillStyle=C.blue; ctx.beginPath(); ctx.arc(x,cy-dy,4,0,Math.PI*2); ctx.fill(); ctx.fillStyle=C.orange; ctx.beginPath(); ctx.arc(x,cy+dy,4,0,Math.PI*2); ctx.fill(); }
-    } else {
-      const cutx=22+tone*180/255;
-      for(let i=0;i<12;i++){ const bx=14+i*17, h=Math.max(5,Math.min(86,Math.abs(st.wave[i*18])*120+st.level*0.2+(Math.abs(bx-cutx)<18?morph*0.1:0))); ctx.fillStyle=i<4?C.blue:i<8?C.green:C.orange; ctx.fillRect(bx,152-h,12,h); ctx.fillStyle=C.white; ctx.fillRect(bx,147-h,12,2.5); }
-    }
-    if (st.toy !== 0) { ctx.font="800 16px Inter, sans-serif"; ctx.textAlign="left"; ctx.fillStyle=C.white; ctx.fillText(cname,10,62); }
-    /* 4-Scene A B C D micro-pills + Active FX Engine Badge */
-    for (let i=0;i<4;i++){ ctx.fillStyle=i===st.scene?C.yellow:C.surf; ctx.fillRect(8+i*9,41,7,3); }
-    if (st.fxEngOn && st.fxEng > 0) {
-      rrect(192,42,30,11,2,C.orange); ctx.font="800 8px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=C.bg; ctx.fillText(FX_SHORT[st.fxEng],207,50);
-    }
-    if (st.seqRun) {
-      rrect(158,42,30,11,2,C.green); ctx.font="800 8px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=C.bg; ctx.fillText("SEQ",173,50);
-    }
-  }
-
-  /* Live Dual Stereo 8-LED VU Meter on right edge (x=229..237) */
-  for (let i = 0; i < 8; i++) {
-    const vy = 152 - i * 13, thr = (i + 1) * 28, lc = i>=6 ? C.red : i>=4 ? C.yellow : C.green;
-    ctx.fillStyle = st.pkl >= thr ? lc : C.surf; ctx.fillRect(229, vy, 3, 9);
-    ctx.fillStyle = st.pkr >= thr ? lc : C.surf; ctx.fillRect(234, vy, 3, 9);
-  }
-  drawSparks(116, 102);
-
-  /* Bottom 4 Color-Coded OP-1 Knobs */
-  const fxK = FX_KNOBS[st.fxEng ? (st.fxEng - 1) % 8 : 0];
-  const nti = st.fxP[3] < 34 ? 0 : st.fxP[3] < 67 ? 1 : st.fxP[3] < 86 ? 2 : 3;
-  const fxVals = st.fxP.map((x,k) => (st.fxEng===2 && k===3) ? ["LP","BP","HP","NTCH"][nti] : (st.fxEng===2 && k===2) ? ((x>=50?"+":"")+(x-50)) : x+"%");
-  const kNames = [
-    ["TONE","MORPH","DIRT","SPACE"], ["ATK","DEC","SUS","REL"], fxK, ["HEAD","BRAKE","CRUSH","FREEZ"],
-    ["RATE","DEPTH","SHAPE","DEST"], ["SCENE","TOY","PRST",st.undoSnap?"UNDO":"DICE"], ["VOIC","BASS","PERF","FX"],
-    ["PAR 1","PAR 2","PAR 3","SEND"], ["MODE","RATE","GATE","VOIC"], ["MODE","REG","ON","LVL"], ["ROOT","SCALE","MODE","KEY"]
-  ][st.world];
-  const kVals = [
-    st.eff.map(v => Math.round(v)+"%"),
-    st.env.map(v => v+"%"),
-    fxVals,
-    [STUT_TXT[st.p[0]], st.p[1]>=95?"STOP":!st.p[1]?"run":st.p[1]+"%", st.p[2]+"%", st.p[3]>=75?"INF":!st.p[3]?"off":st.p[3]+"%"],
-    [LRATE_TXT[st.lfo[0]], st.lfo[1]+"%", LSHAPE_TXT[st.lfo[2]], LDEST_TXT[st.lfo[3]]],
-    [String.fromCharCode(65+st.scene), TOYS[st.toy], (st.vibe+1)+"/20", st.undoSnap?"UNDO":"ROLL"],
-    [(st.play[0]>=0?"+":"")+st.play[0], st.play[1]+"", st.arp?"ARP":"off", st.play[3]+"%"],
-    st.fx.map(v => v+"%"),
-    [st.arp?"ARP":"off", "1/8", "70%", (st.play[0]>=0?"+":"")+st.play[0]],
-    [["CHRD","UNIS","SNGL","SOLO"][st.bassMode], (st.play[1]>=0?"+":"")+st.play[1], st.bassOn?"ON":"off", st.bassLvl+"%"],
-    [["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][st.tonic], SCALES[st.scaleIdx].slice(0,5), "CHRD", st.keyOn?"ON":"OFF"]
-  ][st.world];
-  const kPcts = [
-    st.eff.map(v=>v/100), st.env.map(v=>v/100), st.fxP.map(v=>v/100), [st.p[0]/11, st.p[1]/100, st.p[2]/100, st.p[3]/100],
-    [st.lfo[0]/8, st.lfo[1]/100, st.lfo[2]/4, st.lfo[3]/6], [st.scene/3, st.toy/7, st.vibe/19, st.spark?1:0.5],
-    [(st.play[0]+6)/12, (st.play[1]+1)/2, st.arp?0.8:0, st.play[3]/100],
-    st.fx.map(v=>v/100), [st.arp?1:0, 0.5, 0.7, (st.play[0]+6)/12], [st.bassMode/3, (st.play[1]+2)/6, st.bassOn?1:0, st.bassLvl/100],
-    [st.tonic/11, st.scaleIdx/5, 0.5, st.keyOn?1:0]
-  ][st.world];
-  for (let i = 0; i < 4; i++) {
-    const x=i*60, cx=x+30, kc=KCOL[i], hot=st.hotKnob===i && now<st.hotUntil;
-    rrect(x+2, 169, 56, 68, 5, hot?kc:C.surf); rrect(x+3, 170, 54, 66, 4, C.bg);
-    ctx.font="700 10px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=kc; ctx.fillText(kNames[i], cx, 181);
-    ctx.strokeStyle=C.line; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(cx,200,12,Math.PI*0.75,Math.PI*2.25); ctx.stroke();
-    ctx.strokeStyle=kc; ctx.lineWidth=2.8; ctx.beginPath(); ctx.arc(cx,200,12,Math.PI*0.75,Math.PI*(0.75+kPcts[i]*1.5)); ctx.stroke();
-    if (hot) { rrect(x+6,217,48,17,3,kc); ctx.fillStyle=C.bg; } else ctx.fillStyle=kc;
-    ctx.font="700 11.5px Inter, sans-serif"; ctx.fillText(kVals[i], cx, 230);
-    ctx.fillStyle=kc; ctx.fillRect(x+4,238,52,2);
-  }
-  if (now < st.toastUntil && st.toast) {
-    rrect(26,102,188,34,6,C.surf); ctx.strokeStyle=st.toastCol; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(26,102,188,34,6); ctx.stroke();
-    ctx.font="700 13px Inter, sans-serif"; ctx.textAlign="center"; ctx.fillStyle=st.toastCol; ctx.fillText(st.toast,120,124);
-  }
-  requestAnimationFrame(loop);
-}
-syncKnobUI();
-requestAnimationFrame(loop);
+const tabsEl=document.getElementById("tabs");
+TABS.forEach((t,i)=>{ const b=document.createElement("button"); b.textContent=t; b.className=t.toLowerCase()+(i===0?" act":""); b.onclick=()=>{ st.tab=i; [...tabsEl.children].forEach((c,j)=>c.classList.toggle("act",j===i)); draw(); }; tabsEl.appendChild(b); });
+const vEl=document.getElementById("vsts");
+VST.forEach((v,i)=>{ const b=document.createElement("button"); b.textContent=v; b.className=i===st.vs?"act":""; b.onclick=()=>{ st.vs=i; [...vEl.children].forEach((c,j)=>c.classList.toggle("act",j===i)); draw(); }; vEl.appendChild(b); });
+const cEl=document.getElementById("chords");
+CHORDS.forEach((ch,i)=>{ const b=document.createElement("button"); b.textContent=ch.r+ch.q+ch.s; b.className=i===0?"act":""; b.onclick=()=>{ st.ci=i; [...cEl.children].forEach((c,j)=>c.classList.toggle("act",j===i)); draw(); }; cEl.appendChild(b); });
+document.getElementById("bExt").classList.add("act");
+setInterval(()=>{ st.ph+=0.08; st.beat=(Date.now()%652)<160; draw(); }, 100);
+draw();
 </script>
 </body>
 </html>

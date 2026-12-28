@@ -573,9 +573,11 @@ static void cu_op_toggle_punch(void);
 static void cu_op_punch_release_all(void);
 static int cu_op_punch_key(uint32_t k, int down);
 static void cu_op_seq_tr_step(int32_t s);
-static void cu_op_knob(uint32_t knob, int32_t s);
-static int cu_op_is_play(void);
-static int cu_op_punch_mask(void);
+static void cu_op_vstyle_step(int32_t s);
+static void cu_op_scene_step(int32_t s);
+static void cu_op_scale_step(int32_t s);
+static void cu_op_scl_tap(void);
+static void cu_op_eng_step(int32_t s);
 static void cu_op_toggle_view(void);
 static void cu_op_toy_next(void);
 static void cu_op_spark(void);
@@ -4064,8 +4066,8 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
 #endif
     switch (b) {                                  /* (OP-1 Studio OS: 1-tap opens animated modules, 2nd tap toggles!) */
     case BT_KEY:
-        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && cu.lock != L_KEY) {
-            cu_opened(BT_KEY);
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && !cu_layer()) {
+            cu_op_scl_tap();
             break;
         }
         if (cu_prog_kbd()) {                      /* Keyboard: Prog: the tap toggles Prog and the Chords keyboard (the
@@ -4197,14 +4199,18 @@ static void cu_tap(uint32_t b)                    /* a button tapped (released b
         else
             cu_save_open(cu.page == PG_EDIT ? ce.part : 0u);
         break;
-    case BT_METRO:                                /* SEQ: the loop editor (the click: the PLAY menu's page 2, GLO +
-                                                   * SEQ, and SEQ in its own layer) */
+    case BT_METRO:                                /* TinyOS Cockpit: 1-tap SEQ toggles TAPE deck! */
+        if (cs.view == V_PLAY && cu.page == PG_NONE && !cu.opt_open && !cu_layer()) {
+            cu_op_toggle_punch();
+            break;
+        }
         cu_seq_tap();
         break;
-    case BT_LOOP:                                 /* OP-1 Endless Play/Stop when looper empty, else ChoralRoot Looper */
+    case BT_LOOP:                                 /* Endless Play/Stop when looper empty, else Looper */
         if ((cu_op_seq_state() & 1u) ||
             (cs.view == V_PLAY && !cu_layer() && !cu.opt_open && cu.page == PG_NONE &&
-             cr_snap.lstate == CRL_EMPTY && cr_snap.lcap == CRL_CAP_NONE && (cu_op_in(6u) || cs.prog_on))) {
+             cr_snap.lstate == CRL_EMPTY && cr_snap.lcap == CRL_CAP_NONE &&
+             (cu_op_in(0u) || cu_op_in(5u) || cu_op_in(6u) || cs.prog_on))) {
             cu_op_seq_toggle();
             break;
         }
@@ -6619,16 +6625,16 @@ static void cu_knob(uint32_t role, int32_t s)
         return;
     }
     if (cs.view == V_PLAY && !cu_layer() && !cu.page && !cu.opt_open && cu_shift()) {
-        if (role == EN_PRESET && cu_op_is_play()) {
-            cu_op_seq_tr_step(s);                  /* OPT + PRESETS in 7 · PLAY: Endless Groove */
+        if (role == EN_SELECT) {
+            cu_op_world_step(s);                   /* OPT + SELECT: cycle Cockpit decks */
             return;
         }
-        if (role == EN_K1) {
-            cu_op_knob(0, s);                      /* OPT + K1 in 7 · PLAY: Voicing; else Coarse-Snap */
+        if (role == EN_ALGO) {
+            cu_op_eng_step(s);                     /* OPT + ALGORITHM: raw Synth Engine switch */
             return;
         }
-        if (role == EN_K3 && cu_op_is_play()) {
-            cu_op_knob(2, s);                      /* OPT + K3 in 7 · PLAY: Global Humanize */
+        if (role >= EN_K1 && role <= EN_K4) {
+            cu_op_knob(role - EN_K1, s);           /* OPT + K1..K4: deck shift action / coarse snap */
             return;
         }
     }
@@ -6840,17 +6846,11 @@ static void cu_knob(uint32_t role, int32_t s)
         cu_trace("send: knob 4 %s %u (%u%%)\n", CU_FX[cs.fx_sel].name, (unsigned)cu_send(0, CU_FX[cs.fx_sel].send),
                  (unsigned)cu_send_pct(cu_send(0, CU_FX[cs.fx_sel].send)));
         break;
-    case EN_PRESET:                                /* the chord part's engine's pool, wrapping */
-        if (cs.view == V_PLAY && cu_op_in(5u)) {
-            cu_op_eng_step(s);                    /* OP-1 LAB world: PRESETS switches Synth Engine directly! */
-            break;
-        }
-        if (cs.view == V_PLAY && cu_op_in(2u)) {
-            cu_op_fx_step(s);                     /* OP-1 FX world: PRESETS cycles OP-1 FX Engines! */
-            break;
-        }
-        if (cs.view == V_PLAY && cu_op_in(6u)) {
-            cu_op_seq_tr_step(s);                 /* OP-1 PLAY world: PRESETS = Transpose (SHIFT = Groove)! */
+    case EN_PRESET:
+        if (cs.view == V_PLAY) {
+            if (cu_op_in(5u)) cu_op_scale_step(s);         /* DICE: Scale type */
+            else if (cu_op_in(6u)) cu_op_seq_tr_step(s);   /* FEEL: Live Transpose */
+            else cu_op_preset_step(s);                     /* JAM/ENV/FX/TAPE/LFO: 20 Tiny-Desk Presets */
             break;
         }
         {
@@ -6863,23 +6863,19 @@ static void cu_knob(uint32_t role, int32_t s)
             cu_trace("sound: part 0 pos %u %s\n", (unsigned)cs.sound, psnd[0].name);
         }
         break;
-    case EN_ALGO:                                  /* OFF, then the bass part's engine's pool, wrapping */
-        if (cs.view == V_PLAY && cu_op_in(1u)) {
-            cu_op_glide_step(s);
-            break;
-        }
-        if (cs.view == V_PLAY && (cu_op_in(0u) || cu_op_in(2u))) {
-            cu_op_preset_step(s);                 /* OP-1 SYN/FX: ALGORITHM browses 20 Signature Presets! */
-            break;
-        }
-        if (cs.view == V_PLAY && (cu_op_in(5u) || cu_op_in(3u))) {
-            if (!(cr_route.clock_in && crl.ext_on))
-                cu_set_tempo((int32_t)cs.bpm + s);
-            cu_popup_num(cs.bpm, 0, "", "bpm", CR_COL_WHITE, 20, 300, 14);
-            break;
-        }
-        if (cs.view == V_PLAY && cu_op_in(6u)) {
-            cu_op_prog_step(s);                   /* OP-1 PLAY world: ALGORITHM switches 1-Finger Progressions directly! */
+    case EN_ALGO:
+        if (cs.view == V_PLAY) {
+            if (cu_op_in(2u)) cu_op_fx_step(s);            /* FX: FX Engine */
+            else if (cu_op_in(1u)) cu_op_glide_step(s);    /* ENV: Glide */
+            else if (cu_op_in(3u)) {                       /* TAPE: BPM */
+                if (!(cr_route.clock_in && crl.ext_on))
+                    cu_set_tempo((int32_t)cs.bpm + s);
+                cu_popup_num(cs.bpm, 0, "", "bpm", CR_COL_WHITE, 20, 300, 14);
+            } else if (cu_op_in(5u) || cu_op_in(6u)) {     /* DICE / FEEL: Progressions & Genres */
+                cu_op_prog_step(s);
+            } else {                                       /* JAM / LFO: Voicing Style directly! */
+                cu_op_vstyle_step(s);
+            }
             break;
         }
         {
@@ -6893,8 +6889,8 @@ static void cu_knob(uint32_t role, int32_t s)
         cu_trace("sound: part 1 pos %u %s\n", (unsigned)cs.bass_sound, cs.bass_sound ? psnd[1].name : "off");
         break;
     case EN_SELECT:
-        if (cs.view == V_PLAY) {                  /* OP-1 Studio OS: SELECT glides across SYN / TAPE / LFO / LAB / PLAY! */
-            cu_op_world_step(s);
+        if (cs.view == V_PLAY) {                  /* TinyOS Cockpit: SELECT = Scene A/B/C/D Smooth-Morph! */
+            cu_op_scene_step(s);
             break;
         }
         if (cr_route.clock_in && crl.ext_on) {    /* (GitHub issue 39) the clock's tempo, shown, not changed: a turn
@@ -8073,10 +8069,11 @@ static void cr_leds(void)
         if (cu_op_in(4u))
             cu_led(nl, panel.btn[BT_LATCH], 1);
     }
-    cu_led(nl, panel.btn[BT_METRO], l == L_LOOP && (!cu.ledit || blink));   /* SEQ's cycle: blinking with EDIT in the
-                                                                       * loop editor, lit in the PLAY menu (one more
-                                                                       * tap: the view), dark on the view. The click:
-                                                                       * the PLAY menu's cell */
+    cu_led(nl, panel.btn[BT_METRO],
+           (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open && cu_op_in(3u)) ||
+               (l == L_LOOP && (!cu.ledit || blink)));
+    if (cs.view == V_PLAY && !l && !cu.page && !cu.opt_open && cu_op_in(5u))
+        cu_led(nl, panel.btn[BT_KEY], 1);
     {                                                    /* REC: blinks capturing, lit armed; LOOP: a loop */
         uint32_t cap = sn->lcap, seqs = cs.view == V_PLAY ? cu_op_seq_state() : 0u;
         cu_led(nl, panel.btn[BT_REC], cap == CRL_CAP_ARMED || cap == CRL_CAP_OD_ARMED || cap == CRL_CAP_STEP ||
