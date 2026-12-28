@@ -41,7 +41,7 @@
 #define FM6_RX_EN          0
 #define CZ_RX_EN           0
 #define ENG_POOL_SEC       __attribute__((section(".pool")))
-#define ENG_POOL_AUX       /* placed in .bss so .pool keeps >= 17 KiB free */
+#define ENG_POOL_AUX       __attribute__((section(".pool")))
 #ifndef TC_HOST_AUDIT
 #define P5_RAM             1
 #endif

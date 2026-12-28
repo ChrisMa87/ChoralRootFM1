@@ -17,7 +17,7 @@
 #define TC_CLOUD_MASK   65535u
 #define TC_PREAP_N      512u
 #define TC_PREAP_MASK   511u
-#define TC_FDN_N        3072u
+#define TC_FDN_N        2848u
 #define TC_DX7_NSLOTS   8u
 #define TC_DX7_SLOT0    32u
 
