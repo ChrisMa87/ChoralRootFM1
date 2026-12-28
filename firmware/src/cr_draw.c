@@ -3382,11 +3382,6 @@ static __attribute__((noinline)) void cr_op_pill(int32_t x, int32_t y, int32_t w
     cv_rrect(x, y, w, h, r, bg, T_BG);
     cr_otxtc(x + w / 2, ty, t, sz, fg, bg);
 }
-static __attribute__((noinline)) void cr_op_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint16_t c)
-{
-    int16_t p[4] = {(int16_t)(x0 * 16), (int16_t)(y0 * 16), (int16_t)(x1 * 16), (int16_t)(y1 * 16)};
-    cr_poly(p, 2, w, 0, 0, c);
-}
 static __attribute__((noinline)) void cr_op_bar(int32_t x, int32_t y, int32_t w, int32_t h, int32_t fw, uint16_t col)
 {
     cr_fill(x, y, w, h, T_SURF);
@@ -3420,18 +3415,11 @@ static const uint8_t OP_TAB_C[7] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE, CR_COL_YE
 static const uint8_t OP_KEY_WPC[7] AF_RES = {0, 2, 4, 5, 7, 9, 11};
 static const uint8_t OP_KEY_BPC[5] AF_RES = {1, 3, 6, 8, 10};
 static const uint8_t OP_KEY_BX[5] AF_RES = {127, 142, 172, 187, 202};
-static const int8_t OP_CUBE_V[8][3] AF_RES = {
-    {-1,-1,-1}, { 1,-1,-1}, { 1, 1,-1}, {-1, 1,-1},
-    {-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1}
-};
-static const uint8_t OP_CUBE_E[12][2] AF_RES = {
-    {0,1},{1,2},{2,3},{3,0}, {4,5},{5,6},{6,7},{7,4}, {0,4},{1,5},{2,6},{3,7}
-};
 static const char OP_DRW_FT[6][4] AF_RES = {"MIX", "REV", "CHO", "DLY", "DRV", "FLT"};
 static const char OP_DRW_BM[4][6] AF_RES = {"CHORD", "UNIS", "SNGL", "SOLO"};
 static const char OP_DRW_SHP[7][7] AF_RES = {"CUSTOM", "PLUCK", "STAB", "KEYS", "PAD", "SWELL", "DRONE"};
 static const char OP_DRW_DST[7][6] AF_RES = {"TONE", "MORPH", "DIRT", "SPACE", "T+M", "ALL", "FX K1"};
-static const char OP_DRW_TOY[8][6] AF_RES = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
+static const char OP_DRW_TOY[2][6] AF_RES = {"MACRO", "TAPE"};
 static const char OP_DRW_GRV[6][8] AF_RES = {"SEQ WHL", "SEQ HLF", "SEQ BAP", "SEQ HSE", "SEQ BRK", "SEQ FLW"};
 static const uint8_t OP_DRW_EC[8] AF_RES = {CR_COL_ORANGE, CR_COL_GREEN, CR_COL_BLUE, CR_COL_RED,
                                             CR_COL_YELLOW, CR_COL_PURPLE, CR_COL_BLUE, CR_COL_GREEN};
@@ -3878,527 +3866,50 @@ static void cr_op_tape(const cr_screen_t *s)
     }
 }
 
-static void cr_op_orbit(const cr_screen_t *s)
+/* Minimalist shared OP-1 Macro & Live Scope visualizer (replaces 7 decorative toys to reclaim XIP) */
+static void cr_op_macro_stage(const cr_screen_t *s)
 {
-    uint32_t ph, spark = s->wv[9], n = s->n_notes ? s->n_notes : 3u, i;
-    int32_t m[6], lvl, hit, tone, morph, dirt, space;
-    int32_t cx = 120, cy = 98, r1, r2, r3;
+    uint32_t ph;
+    int32_t m[6], lvl, hit, i;
+    if (!cr_in_strip(40, 162)) return;
     cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    r1 = 22 + tone * 8 / 255;
-    r2 = 38 + morph * 8 / 255;
-    r3 = 52 + space * 10 / 255;
+    lvl = m[0]; hit = m[1];
+    cr_op_box(10, 42, 214, 118, 6, 3, T_SURF);
 
-    if (!cr_in_strip(28, 168)) return;
+    if (s->name.root[0])
+        cr_name(&s->name, P8(20), P8(61), 16, 72, 4096);
+    if (s->sub[0])
+        cr_text_fit(P8(216), P8(60), s->sub, 10, 0, CR_R, T_MID, T_SURF, P8(108));
 
-    /* Three concentric OP-1 orbital tracks */
-    cr_arc(cx * 16, cy * 16, r3 * 16, 20, ph >> 1, 65536u, 0, 48, 112, CR_NAMED[CR_COL_GREEN]);
-    cr_oarc(cx, cy, r2, 20, (65536u - ph) & 65535u, 52000u, CR_NAMED[CR_COL_ORANGE]);
-    cr_oarc(cx, cy, r1, 24, ph, 58000u, CR_NAMED[CR_COL_BLUE]);
-
-    /* Pulsing morphing geometric synth core */
+    for (i = 0; i < 4; i++) {
+        int32_t bx = 24 + i * 44, bh = (m[2 + i] * 48) / 255;
+        uint16_t col = cr_rgb(i == 0 ? CR_COL_BLUE : i == 1 ? CR_COL_ORANGE : i == 2 ? CR_COL_WHITE : CR_COL_GREEN, CR_WHITE);
+        int32_t pulse = (i == 0) ? (hit >> 6) : 0;
+        if (bh < 2) bh = 2;
+        if (bh + pulse > 50) bh = 50 - pulse;
+        cr_fill(bx, 72, 26, 50, T_BG);
+        cr_fill(bx + 2, 120 - bh - pulse, 22, bh + pulse, col);
+        cr_fill(bx, 122, 26, 2, col);
+    }
     {
-        uint32_t sides = 3u + ((uint32_t)morph * 5u) / 255u; /* 3..8 sides */
-        int16_t pts[18];
-        int32_t cr = 11 + (lvl * 8 / 255) + (hit * 5 / 255);
-        for (i = 0; i <= sides; i++) {
-            uint32_t k = i % sides;
-            uint32_t ang = (ph + k * (65536u / sides)) & 65535u;
-            int32_t rr = cr + ((k & 1u) ? (dirt * 6 / 255) : -(dirt * 3 / 255));
-            pts[i * 2u] = (int16_t)(cx * 16 + ((cr_cos(ang) * rr * 16) >> 14));
-            pts[i * 2u + 1u] = (int16_t)(cy * 16 + ((cr_sin(ang) * rr * 16) >> 14));
-        }
-        cr_odisc(cx, cy, (6 + (hit >> 5)) * 16, hit > 80 ? CR_YELLOW : CR_WHITE);
-        cr_poly(pts, sides + 1u, 32, 0, 0, dirt > 150 ? CR_RED : CR_WHITE);
+        int32_t lh = (lvl * 48) / 255 + (hit >> 6);
+        if (lh > 50) lh = 50;
+        cr_fill(202, 72, 10, 50, T_BG);
+        if (lh > 0) cr_fill(204, 120 - lh, 6, lh, hit > 80 ? CR_YELLOW : CR_NAMED[CR_COL_GREEN]);
     }
 
-    /* Orbiting chord / arpeggio moons */
-    for (i = 0; i < n && i < CR_NOTES_MAX; i++) {
-        uint32_t ring = i % 3u;
-        int32_t rad = ring == 0u ? r1 : ring == 1u ? r2 : r3;
-        uint32_t spd = ring == 0u ? ph * 2u : ring == 1u ? (65536u - ph) : (ph >> 1);
-        uint32_t ang = (spd + i * (65536u / n)) & 65535u;
-        int32_t mx = cx * 16 + ((cr_cos(ang) * rad * 16) >> 14);
-        int32_t my = cy * 16 + ((cr_sin(ang) * rad * 16) >> 14);
-        int active = s->pos == (int8_t)i;
-        uint16_t mc = active ? CR_YELLOW : (s->n_notes ? cr_ccol(i & 3u, 1) : T_DIM);
-        if (active) {
-            int16_t beam[4] = {(int16_t)(cx * 16), (int16_t)(cy * 16), (int16_t)mx, (int16_t)my};
-            cr_poly(beam, 2, 20, 32, 64, CR_YELLOW);
-            cr_arc(mx, my, 128, 24, 0, 65536u, 0, 0, 0, CR_YELLOW);
-            cr_disc(mx, my, 80, CR_WHITE);
-        } else {
-            cr_disc(mx, my, s->n_notes ? 64 : 40, mc);
+    cr_fill(20, 141, 194, 1, T_LINE);
+    if (cr_in_strip(126, 156)) {
+        int32_t r0 = cr_row0() * 16, r1 = cr_row1() * 16, x;
+        int32_t amp = (10 + (lvl * 4 / 255)) * 16;
+        uint16_t wc = (s->wv[12] & 1u) ? CR_NAMED[CR_COL_GREEN] : CR_WHITE;
+        for (x = 0; x < 194; x += 2) {
+            int32_t idx = (x * (int32_t)CR_WAVE_N) / 194;
+            int32_t py = 141 * 16 - (s->wave[idx] * amp) / 127;
+            if (py + 28 > r0 && py - 28 < r1)
+                cr_frect((20 + x) * 16, py - 16, 32, 32, wc);
         }
     }
-
-    if (s->n_notes) {
-        char nb[8];
-        nb[0] = (char)('0' + (s->n_notes % 10u));
-        nb[1] = 'N';
-        nb[2] = 0;
-        cr_tx(226, 48, nb, CR_TX(13, 1, CR_R), T_MID, T_BG);
-    }
-    if (spark)
-        cr_oring(cx, cy, 20 + (int32_t)(255u - spark) * 44 / 255, 36, CR_YELLOW);
-}
-
-static void cr_op_wave(const cr_screen_t *s)
-{
-    uint32_t ph, spark = s->wv[9], focus = s->wv[10], blink = s->wv[11];
-    int32_t m[6], lvl, hit, tone, morph, dirt, space, hop, cx = 120, cy, lookx, looky;
-    uint16_t body;
-    cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    hop = hit * 6 / 255;
-    cy = 104 - hop;
-    body = dirt > 160 ? CR_NAMED[CR_COL_ORANGE] : (spark ? CR_YELLOW : CR_NAMED[CR_COL_BLUE]);
-    lookx = focus < 4u ? (-4 + (int32_t)focus * 3) : ((cr_sin(ph) * 3) >> 14);
-    looky = focus < 4u ? 2 : 0;
-
-    if (!cr_in_strip(28, 168)) return;
-
-    /* Space aura sound ripples radiating outward */
-    if (space > 36) {
-        int32_t rr = 56 + ((int32_t)(ph >> 10) & 31);
-        cr_oarc(cx, cy, rr, 20, 34000u, 29000u, CR_NAMED[CR_COL_GREEN]);
-        if (space > 128)
-            cr_arc(cx * 16, cy * 16, (rr + 14) * 16, 16, 36000u, 25000u, 1, 48, 96, CR_NAMED[CR_COL_BLUE]);
-    }
-
-    /* Morphing antennae / ears */
-    {
-        int32_t sway = (cr_sin((ph * 2u) & 65535u) * (4 + morph / 32)) >> 14;
-        int32_t spread = 24 + tone * 14 / 255;
-        int32_t tipy = cy - 46 - (morph * 10 / 255);
-        int32_t lx = cx - spread + sway, rx = cx + spread + sway;
-        cr_op_line(cx - 24, cy - 36, lx, tipy, 36, CR_NAMED[CR_COL_ORANGE]);
-        cr_op_line(cx + 24, cy - 36, rx, tipy, 36, CR_NAMED[CR_COL_ORANGE]);
-        cr_odisc(lx, tipy, (4 + (hit >> 6)) * 16, CR_YELLOW);
-        cr_odisc(rx, tipy, (4 + (hit >> 6)) * 16, CR_YELLOW);
-    }
-
-    /* Geometric creature head */
-    cv_rrect(cx - 58, cy - 38, 116, 78, 8, body, T_BG);
-    cv_rrect(cx - 54, cy - 34, 108, 70, 6, T_BG, body);
-
-    /* Expressive eyes (follow last turned knob + natural blink!) */
-    {
-        int32_t ex[2] = {cx - 24, cx + 24}, ey = cy - 12, ei;
-        int32_t er = 10 + (hit > 120 ? 2 : 0);
-        for (ei = 0; ei < 2; ei++) {
-            if (blink > 246u && hit < 60) {
-                cr_fill(ex[ei] - 9, ey, 18, 3, CR_WHITE);
-            } else {
-                cr_odisc(ex[ei], ey, er * 16, CR_WHITE);
-                cr_odisc(ex[ei] + lookx, ey + looky, 5 * 16, T_BG);
-                cr_odisc(ex[ei] + lookx - 2, ey + looky - 2, 20, CR_WHITE);
-            }
-        }
-    }
-
-    /* Dirt blush cheeks */
-    if (dirt > 70) {
-        uint16_t bc = dirt > 170 ? CR_RED : CR_NAMED[CR_COL_ORANGE];
-        cr_fill(cx - 44, cy + 2, 10, 4, bc);
-        cr_fill(cx + 34, cy + 2, 10, 4, bc);
-    }
-
-    /* Live oscilloscope singing mouth */
-    {
-        int32_t my = (cy + 16) * 16, amp = (9 + (lvl * 8 / 255)) * 16, x;
-        int32_t r0 = cr_row0() * 16, r1 = cr_row1() * 16;
-        uint16_t mc = (s->wv[12] & 1u) ? CR_NAMED[CR_COL_GREEN] : CR_WHITE;
-        if (cr_in_strip(cy, cy + 34)) {
-            for (x = 0; x < 76; x += 2) {
-                int32_t idx = (x * (int32_t)CR_WAVE_N) / 76;
-                int32_t py = my - (s->wave[idx] * amp) / 127;
-                if (py + 28 > r0 && py - 28 < r1)
-                    cr_frect((cx - 38 + x) * 16, py - 20, 32, 40, mc);
-            }
-        }
-    }
-
-    /* (chord pill & sparks drawn once in cr_p_playground) */
-}
-
-/* Toy 3: Iconic OP-1 Synth Cow on a Meadow (Tone = Sun height, Morph = Head/Ears, Dirt = Zaps, Space = Clouds) */
-static void cr_op_cow(const cr_screen_t *s)
-{
-    uint32_t ph, blink = s->wv[11], snd = s->wv[12] & 1u;
-    int32_t m[6], lvl, hit, tone, morph, dirt, space, hop, suny, cx = 104, cy, nod, wag;
-    cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    hop = (hit * 8) / 255 + (lvl >> 6);
-    suny = 92 - (tone * 42) / 255;
-    cy = 114 - hop;
-    nod = ((cr_sin(ph) * (2 + morph / 48)) >> 14) - (hit >> 6);
-    wag = (cr_sin((ph * 3u) & 65535u) * 8) >> 14;
-
-    if (!cr_in_strip(28, 168)) return;
-
-    /* Rising OP-1 Sun & rays */
-    cr_odisc(194, suny, (10 + (tone >> 5)) * 16, tone > 140 ? CR_YELLOW : CR_NAMED[CR_COL_ORANGE]);
-    if (tone > 110) {
-        uint32_t ri;
-        for (ri = 0; ri < 6u; ri++) {
-            uint32_t a = (ph + ri * 10922u) & 65535u;
-            int32_t ca = cr_cos(a), sa = cr_sin(a);
-            cr_op_seg(194 * 16 + ((ca * 240) >> 14), suny * 16 + ((sa * 240) >> 14),
-                      194 * 16 + ((ca * 340) >> 14), suny * 16 + ((sa * 340) >> 14), 20, CR_YELLOW);
-        }
-    }
-
-    /* Drifting Space Clouds */
-    if (space > 35) {
-        int32_t clx = 24 + (int32_t)((ph >> 8) % 150u);
-        cv_rrect(clx, 42, 34, 9, 4, T_SURF, T_BG);
-        cv_rrect(clx + 8, 37, 18, 9, 4, CR_NAMED[CR_COL_BLUE], T_BG);
-        if (space > 125) {
-            int32_t clx2 = 200 - (int32_t)((ph >> 9) % 140u);
-            cv_rrect(clx2, 58, 28, 8, 4, T_SURF, T_BG);
-        }
-    }
-
-    /* Rolling Green Meadow Horizon */
-    cr_fill(0, 144, 240, 22, CR_RGB(16, 48, 34));
-    cr_fill(0, 142, 240, 3, CR_NAMED[CR_COL_GREEN]);
-
-    /* Wagging tail */
-    {
-        int16_t tl[6] = {
-            (int16_t)((cx - 32) * 16), (int16_t)((cy - 8) * 16),
-            (int16_t)((cx - 44) * 16), (int16_t)((cy - 2 + wag / 2) * 16),
-            (int16_t)((cx - 48) * 16), (int16_t)((cy + 10 + wag) * 16)
-        };
-        cr_poly(tl, 3, 28, 0, 0, CR_WHITE);
-        cr_disc(tl[4], tl[5], 44, CR_NAMED[CR_COL_ORANGE]);
-    }
-
-    /* Legs (lift slightly during chord bounce) */
-    cr_fill(cx - 26, cy + 16, 7, 16 - (hop >> 1), CR_WHITE);
-    cr_fill(cx - 12, cy + 16, 7, 15 - (hop >> 1), T_MID);
-    cr_fill(cx + 12, cy + 16, 7, 16 - (hop >> 1), CR_WHITE);
-    cr_fill(cx + 24, cy + 16, 7, 15 - (hop >> 1), T_MID);
-
-    /* Cow body + spots */
-    cv_rrect(cx - 34, cy - 16, 70, 36, 7, CR_WHITE, T_BG);
-    cr_odisc(cx - 16, cy - 4, 9 * 16, T_BG);
-    cr_odisc(cx + 8, cy + 4, 7 * 16, T_BG);
-    cr_odisc(cx + 2, cy - 10, (4 + (morph >> 6)) * 16, CR_NAMED[CR_COL_BLUE]);
-
-    /* Cow head, ears, horns & expressive snout */
-    {
-        int32_t hx = cx + 30, hy = cy - 22 + nod;
-        /* Ears */
-        cr_op_line(hx, hy + 2, hx - 12 - (morph >> 5), hy - 4, 40, CR_WHITE);
-        cr_op_line(hx + 24, hy + 2, hx + 34 + (morph >> 5), hy - 4, 40, CR_WHITE);
-        /* Horns */
-        cr_fill(hx + 3, hy - 7, 4, 7, CR_YELLOW);
-        cr_fill(hx + 18, hy - 7, 4, 7, CR_YELLOW);
-        /* Head & pink/orange snout */
-        cv_rrect(hx - 2, hy, 30, 26, 5, CR_WHITE, T_BG);
-        cv_rrect(hx + 10, hy + 14, 24, 14, 5, CR_NAMED[CR_COL_ORANGE], T_BG);
-        /* Eyes */
-        if (blink > 246u && hit < 60) {
-            cr_fill(hx + 5, hy + 7, 6, 2, T_BG);
-            cr_fill(hx + 16, hy + 7, 6, 2, T_BG);
-        } else {
-            cr_odisc(hx + 7, hy + 8, 40, T_BG);
-            cr_odisc(hx + 19, hy + 8, 40, T_BG);
-        }
-        /* Nostrils */
-        cr_odisc(hx + 18, hy + 21, 24, T_BG);
-        cr_odisc(hx + 27, hy + 21, 24, T_BG);
-        /* Sound wave moo-arcs when sounding */
-        if (snd || hit > 24) {
-            int32_t wr = 10 + ((ph >> 11) & 15);
-            cr_oarc(hx + 34, hy + 18, wr, 24, 57000u, 17000u, CR_NAMED[CR_COL_GREEN]);
-            cr_oarc(hx + 34, hy + 18, wr + 9, 20, 58000u, 15000u, CR_YELLOW);
-        }
-        /* Dirt/Crush comic electric zaps */
-        if (dirt > 100 || s->wv[18] > 60) {
-            int16_t zap[6] = {
-                (int16_t)((hx + 10) * 16), (int16_t)((hy - 12) * 16),
-                (int16_t)((hx + 18) * 16), (int16_t)((hy - 20) * 16),
-                (int16_t)((hx + 12) * 16), (int16_t)((hy - 28) * 16)
-            };
-            cr_poly(zap, 3, 28, 0, 0, CR_RED);
-        }
-    }
-}
-
-/* Toy 4: True Fixed-Point 3D Isometric Rotating Wireframe Cube + Inner Crystal */
-static void cr_op_prism_wire(int32_t cx, int32_t cy, int32_t sz, uint32_t ay, uint32_t ax, int32_t jit,
-                             uint16_t edge_c, uint16_t vert_c, int draw_verts)
-{
-    int32_t cy_ = cr_cos(ay), sy_ = cr_sin(ay), cx_ = cr_cos(ax), sx_ = cr_sin(ax);
-    int16_t px[8], py[8];
-    uint32_t i;
-    if (!cr_res_ok) return;
-    for (i = 0; i < 8u; i++) {
-        int32_t x = OP_CUBE_V[i][0] * sz, y = OP_CUBE_V[i][1] * sz, z = OP_CUBE_V[i][2] * sz;
-        int32_t x1 = (x * cy_ + z * sy_) >> 14;
-        int32_t z1 = (-x * sy_ + z * cy_) >> 14;
-        int32_t y2 = (y * cx_ - z1 * sx_) >> 14;
-        int32_t z2 = (y * sx_ + z1 * cx_) >> 14;
-        int32_t d = 190 - z2;
-        int32_t jx = jit ? ((int32_t)(((i * 53u + ay) & 7u) - 3) * jit / 64) : 0;
-        if (d < 80) d = 80;
-        px[i] = (int16_t)(cx * 16 + (x1 * 168 * 16) / d + jx * 16);
-        py[i] = (int16_t)(cy * 16 + (y2 * 168 * 16) / d);
-    }
-    for (i = 0; i < 12u; i++)
-        cr_op_seg(px[OP_CUBE_E[i][0]], py[OP_CUBE_E[i][0]], px[OP_CUBE_E[i][1]], py[OP_CUBE_E[i][1]], draw_verts ? 28 : 16, edge_c);
-    if (draw_verts) {
-        for (i = 0; i < 8u; i++)
-            cr_disc(px[i], py[i], 44, (i & 1u) ? vert_c : CR_WHITE);
-    }
-}
-
-static void cr_op_prism(const cr_screen_t *s)
-{
-    uint32_t ph, crush = s->wv[18], ay, ax;
-    int32_t m[6], lvl, hit, tone, morph, dirt, space, cx = 120, cy = 98, sz, jit;
-    cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    sz = 24 + (tone * 12) / 255 + (lvl * 6) / 255 + (hit * 5) / 255;
-    jit = (dirt > 120 ? (dirt - 120) : 0) + (int32_t)(crush >> 1);
-    ay = ph;
-    ax = ((ph >> 1) + (uint32_t)morph * 128u) & 65535u;
-
-    if (!cr_in_strip(28, 168)) return;
-
-    /* Ghost wireframe trail when SPACE > 35% */
-    if (space > 90)
-        cr_op_prism_wire(cx, cy, sz + 3, (ay - 3800u) & 65535u, (ax - 2200u) & 65535u, 0,
-                         CR_NAMED[CR_COL_GREEN], CR_NAMED[CR_COL_BLUE], 0);
-
-    /* Main 3D Cube */
-    cr_op_prism_wire(cx, cy, sz, ay, ax, jit,
-                     dirt > 160 ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_BLUE],
-                     hit > 80 ? CR_YELLOW : cr_rgb(CR_COL_MAGENTA, CR_RED), 1);
-
-    /* Counter-rotating Inner 3D Diamond */
-    {
-        int32_t isz = 11 + (morph * 11) / 255 + (hit >> 5);
-        uint32_t iay = (65536u - ph * 2u) & 65535u;
-        int16_t dpts[10];
-        uint32_t k;
-        for (k = 0; k <= 4u; k++) {
-            uint32_t a = (iay + k * 16384u) & 65535u;
-            dpts[k * 2u] = (int16_t)(cx * 16 + ((cr_cos(a) * isz * 16) >> 14));
-            dpts[k * 2u + 1u] = (int16_t)(cy * 16 + ((cr_sin(a) * isz * 10) >> 14));
-        }
-        cr_poly(dpts, 5, 24, 0, 0, CR_YELLOW);
-        cr_odisc(cx, cy, (4 + (hit >> 6)) * 16, CR_WHITE);
-    }
-}
-
-/* Toy 5: OP-1 Endless Mountain Skier (scrolling wireframe peaks, pine trees, carving skier jumping on chord hits!) */
-static void cr_op_skier(const cr_screen_t *s)
-{
-    uint32_t ph, i;
-    int32_t m[6], lvl, hit, tone, morph, dirt, space, scroll, hop, carve, sx, sy;
-    cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    scroll = (int32_t)((ph >> 7) & 511u);
-    hop = (hit * 14) / 255;
-    carve = ((cr_sin((ph * 2u) & 65535u) * (16 + (morph * 32 / 255))) >> 14);
-    sx = 120 + carve; sy = 124 - hop;
-
-    if (!cr_in_strip(28, 168)) return;
-
-    /* Distant wireframe OP-1 mountain range (height reacts to TONE) */
-    {
-        int32_t pk = 22 + (tone * 24) / 255;
-        int16_t mtn[12] = {
-            0, (int16_t)(98 * 16),
-            (int16_t)(44 * 16), (int16_t)((92 - pk) * 16),
-            (int16_t)(92 * 16), (int16_t)(96 * 16),
-            (int16_t)(146 * 16), (int16_t)((86 - pk) * 16),
-            (int16_t)(198 * 16), (int16_t)(94 * 16),
-            (int16_t)(240 * 16), (int16_t)(80 * 16)
-        };
-        cr_poly(mtn, 6, 24, 0, 0, CR_NAMED[CR_COL_BLUE]);
-    }
-
-    /* Scrolling snow slope grid lines */
-    for (i = 0; i < 4u; i++) {
-        int32_t gy = 102 + (int32_t)(((i * 18u + (uint32_t)(scroll >> 2)) % 64u));
-        if (gy < 164)
-            cr_fill(0, gy, 240, 1, T_SURF);
-    }
-
-    /* Scrolling geometric pine trees rushing past */
-    for (i = 0; i < 5u; i++) {
-        int32_t tprog = (int32_t)(((i * 97u + (uint32_t)scroll) & 255u));
-        int32_t ty = 98 + (tprog * 66) / 255;
-        int32_t side = (i & 1u) ? 1 : -1;
-        int32_t tx = 120 + side * (28 + (tprog * 84) / 255);
-        int32_t th = 7 + (tprog * 14) / 255;
-        int16_t tri[8] = {
-            (int16_t)(tx * 16), (int16_t)((ty - th) * 16),
-            (int16_t)((tx - th / 2) * 16), (int16_t)(ty * 16),
-            (int16_t)((tx + th / 2) * 16), (int16_t)(ty * 16),
-            (int16_t)(tx * 16), (int16_t)((ty - th) * 16)
-        };
-        cr_poly(tri, 4, 24, 0, 0, CR_NAMED[CR_COL_GREEN]);
-    }
-
-    /* Falling Space snow flakes */
-    if (space > 25) {
-        uint32_t nf = 4u + (uint32_t)(space >> 5);
-        for (i = 0; i < nf; i++) {
-            int32_t fx = (int32_t)((i * 37u + (ph >> 8)) % 236u) + 2;
-            int32_t fy = 32 + (int32_t)((i * 29u + (ph >> 7)) % 128u);
-            cr_odisc(fx, fy, 20, (i & 1u) ? CR_WHITE : CR_NAMED[CR_COL_BLUE]);
-        }
-    }
-
-    /* Twin carving ski tracks trailing behind */
-    {
-        int16_t trl[6] = {
-            (int16_t)((sx - 5) * 16), (int16_t)(134 * 16),
-            (int16_t)((sx - carve / 3 - 8) * 16), (int16_t)(150 * 16),
-            (int16_t)((sx - carve / 2 - 12) * 16), (int16_t)(164 * 16)
-        };
-        cr_poly(trl, 3, 20, 32, 64, dirt > 140 ? CR_NAMED[CR_COL_ORANGE] : CR_NAMED[CR_COL_BLUE]);
-    }
-
-    /* Shadow on snow when jumping */
-    cr_fill(sx - 9, 134, 18, 3, T_SURF);
-
-    /* Bold OP-1 Skier character */
-    {
-        uint16_t suit = dirt > 150 ? CR_RED : CR_NAMED[CR_COL_ORANGE];
-        int32_t lean = carve > 8 ? 3 : carve < -8 ? -3 : 0;
-        /* Skis */
-        cr_op_line(sx - 10, sy + 10, sx + 2, sy + 14, 28, CR_WHITE);
-        cr_op_line(sx - 2, sy + 10, sx + 10, sy + 14, 28, CR_WHITE);
-        /* Body & scarf */
-        cv_rrect(sx - 6 + lean, sy - 6, 12, 16, 3, suit, T_BG);
-        cr_odisc(sx + lean, sy - 11, 5 * 16, CR_WHITE);
-        /* Flowing neon scarf reacting to audio level */
-        cr_op_line(sx + lean, sy - 6, sx - 12 - (lvl >> 4), sy - 10 + (hop >> 1), 32, CR_YELLOW);
-    }
-}
-
-/* Toy 6: OP-1 3D Rotating DNA Double Helix (harmonic strand twist + racing note energy pulses!) */
-static void cr_op_dna(const cr_screen_t *s)
-{
-    uint32_t ph, i, twist, pwave;
-    int32_t m[6], lvl, hit, tone, morph, dirt, space, cy = 100, amp;
-    cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    amp = 28 + (lvl * 14) / 255 + (hit * 8) / 255;
-    twist = 2600u + (uint32_t)tone * 22u;
-    pwave = (255u - (uint32_t)hit) * 15u / 255u;
-
-    if (!cr_in_strip(28, 168)) return;
-
-    /* Subtle centerline guide */
-    cr_fill(14, cy, 212, 1, T_SURF);
-
-    /* 15 3D helix rungs across x = 22..218 */
-    for (i = 0; i < 15u; i++) {
-        int32_t x = 22 + (int32_t)i * 14;
-        uint32_t ang = (ph + i * twist + (uint32_t)morph * 48u) & 65535u;
-        int32_t sa = cr_sin(ang), ca = cr_cos(ang);
-        int32_t dy = (sa * amp) >> 14;
-        int32_t y1 = cy - dy, y2 = cy + dy;
-        int32_t jit = dirt > 110 ? (((int32_t)((i * 37u + (ph >> 8)) & 7u) - 3) * (dirt - 110) / 145) : 0;
-        int front = ca >= 0;
-        int hot = (hit > 24 && (i == pwave || i + 1u == pwave)) || (s->pos >= 0 && (int)(i % (s->n_notes ? s->n_notes : 1u)) == s->pos);
-        uint16_t rc = hot ? CR_YELLOW : (dirt > 165 ? CR_RED : (front ? T_MID : T_LINE));
-        cr_op_line(x + jit, y1, x - jit, y2, hot ? 32 : 18, rc);
-        /* Space halo rings on active rungs */
-        if (space > 80 && (hot || (i & 3u) == 0u))
-            cr_oring(x, y1, 7 + (space >> 6), 16, CR_NAMED[CR_COL_GREEN]);
-
-        /* Depth-sorted strand spheres (Blue & Orange) */
-        if (front) {
-            cr_odisc(x - jit, y2, (hot ? 72 : 44), CR_NAMED[CR_COL_ORANGE]);
-            cr_odisc(x + jit, y1, (hot ? 88 : 60), hot ? CR_YELLOW : CR_NAMED[CR_COL_BLUE]);
-        } else {
-            cr_odisc(x + jit, y1, (hot ? 72 : 44), CR_NAMED[CR_COL_BLUE]);
-            cr_odisc(x - jit, y2, (hot ? 88 : 60), hot ? CR_YELLOW : CR_NAMED[CR_COL_ORANGE]);
-        }
-    }
-}
-
-/* Toy 7: OP-1 NITRO — 12-Band Graphic Spectrum Bars + Sweeping Filter Curve + Peak Caps */
-static void cr_op_nitro(const cr_screen_t *s)
-{
-    uint32_t ph, i;
-    int32_t m[6], lvl, hit, tone, morph, dirt, space, basey = 148, cutx;
-    int16_t fcurve[26];
-    cr_op_unpack(s, &ph, m);
-    lvl = m[0]; hit = m[1]; tone = m[2]; morph = m[3]; dirt = m[4]; space = m[5];
-    cutx = 24 + (tone * 192) / 255;
-
-    if (!cr_in_strip(28, 168)) return;
-
-    /* Subtle studio dB grid lines */
-    cr_fill(12, 62, 216, 1, T_SURF);
-    cr_fill(12, 92, 216, 1, T_SURF);
-    cr_fill(12, 122, 216, 1, T_SURF);
-    cr_fill(12, basey, 216, 2, T_LINE);
-
-    /* 12 Live Reactive Spectrum Columns derived from s->wave[] energy + harmonics */
-    for (i = 0; i < 12u; i++) {
-        int32_t bx = 16 + (int32_t)i * 18, acc = 0, j;
-        int32_t h, peaky;
-        uint16_t bc;
-        for (j = 0; j < 18; j += 2) {
-            int32_t v = s->wave[i * 18u + (uint32_t)j];
-            if (v < 0) v = -v;
-            acc += v;
-        }
-        /* Spectral tilt follows TONE & harmonic resonance follows MORPH */
-        h = (acc * 7) / 64 + (lvl >> 3) + (hit >> 4);
-        if ((int32_t)i * 21 > tone + 32)
-            h = (h * 4) / 10;
-        if (bx + 8 >= cutx - 16 && bx <= cutx + 16)
-            h += (morph * 26) / 255; /* resonant filter bump right at cutoff! */
-        h += ((cr_sin((ph + i * 5461u) & 65535u) * (4 + (lvl >> 5))) >> 14);
-        if (h < 4) h = 4;
-        if (h > 96) h = 96;
-
-        bc = i < 4u ? CR_NAMED[CR_COL_BLUE] : i < 8u ? CR_NAMED[CR_COL_GREEN] : CR_NAMED[CR_COL_ORANGE];
-        if (dirt > 155 && h > 58) bc = CR_RED;
-        cr_fill(bx, basey - h, 13, h, bc);
-        /* Bright peak cap */
-        peaky = basey - h - 5 - (hit >> 6);
-        if (peaky < 34) peaky = 34;
-        cr_fill(bx, peaky, 13, 3, h > 68 ? CR_YELLOW : CR_WHITE);
-        /* Space floor reflection */
-        if (space > 40) {
-            int32_t rh = (h * space) >> 10;
-            if (rh > 10) rh = 10;
-            if (rh > 0) cr_fill(bx, basey + 3, 13, rh, T_SURF);
-        }
-    }
-
-    /* Sweeping OP-1 Filter Silhouette Curve over the bars */
-    for (i = 0; i <= 12u; i++) {
-        int32_t fx = 16 + (int32_t)i * 17;
-        int32_t dist = fx - cutx;
-        int32_t fy;
-        if (dist < -18) {
-            fy = 74;
-        } else if (dist <= 18) {
-            int32_t bump = (18 - (dist < 0 ? -dist : dist)) * morph / 140;
-            fy = 74 - bump;
-        } else {
-            fy = 74 + (dist - 18) * 3 / 2;
-            if (fy > basey) fy = basey;
-        }
-        fcurve[i * 2u] = (int16_t)(fx * 16);
-        fcurve[i * 2u + 1u] = (int16_t)(fy * 16);
-    }
-    cr_poly(fcurve, 13u, 32, 0, 0, CR_WHITE);
-    cr_odisc(cutx, 74 - (morph * 18 / 140), 48, CR_YELLOW);
 }
 
 /* Dedicated World 1: OP-1 Animated ADSR + Glide Envelope Studio */
@@ -4527,7 +4038,7 @@ static void cr_op_lfo_stage(const cr_screen_t *s)
 static void cr_op_lab_stage(const cr_screen_t *s)
 {
     uint32_t sc = s->rt_order[2] & 3u, mr = s->rt_order[3], i;
-    uint32_t toy = s->wv[0] & 7u, hit = s->wv[4], spark = s->wv[9];
+    uint32_t toy = s->wv[0] & 1u, hit = s->wv[4], spark = s->wv[9];
 
     /* 4 Big Illuminated Scene Pads [A] [B] [C] [D] */
     for (i = 0; i < 4u; i++) {
@@ -4883,18 +4394,8 @@ static void cr_p_playground(const cr_screen_t *s)
         } else if (kmode == 6u) {
             cr_op_play_stage(s);      /* PLAY world: Dedicated OP-1 Harmony & Tombola Arp Stage! */
         } else {
-            switch (s->wv[0]) {
-            case 1u: cr_op_orbit(s); break;
-            case 2u: cr_op_wave(s); break;
-            case 3u: cr_op_cow(s); break;
-            case 4u: cr_op_prism(s); break;
-            case 5u: cr_op_skier(s); break;
-            case 6u: cr_op_dna(s); break;
-            case 7u: cr_op_nitro(s); break;
-            default: cr_op_tape(s); break;
-            }
-            if (s->wv[0] != 0u && s->name.root[0])
-                cr_name(&s->name, P8(44), P8(60), 20, 72, 4096);
+            if ((s->wv[0] & 1u) == 0u) cr_op_macro_stage(s);
+            else cr_op_tape(s);
         }
         if (s->wv[9])
             cr_op_sparks(116, 102, s->wv[9], s->wv[14]);

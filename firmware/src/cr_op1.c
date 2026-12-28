@@ -19,7 +19,14 @@
 #define OP_SESS_MAGIC_V5 0xA2u
 #define CU_ENDLESS_TRIG 47u
 
-enum { OP_TOY_TAPE, OP_TOY_ORBIT, OP_TOY_WAVE, OP_TOY_COW, OP_TOY_PRISM, OP_TOY_SKIER, OP_TOY_DNA, OP_TOY_NITRO, OP_TOY_N };
+enum { OP_TOY_MACRO = 0, OP_TOY_TAPE = 1, OP_TOY_N = 2 };
+#define OP_TOY_ORBIT OP_TOY_MACRO
+#define OP_TOY_WAVE  OP_TOY_MACRO
+#define OP_TOY_COW   OP_TOY_MACRO
+#define OP_TOY_PRISM OP_TOY_MACRO
+#define OP_TOY_SKIER OP_TOY_MACRO
+#define OP_TOY_DNA   OP_TOY_MACRO
+#define OP_TOY_NITRO OP_TOY_MACRO
 enum { OP_M_TONE, OP_M_MORPH, OP_M_DIRT, OP_M_SPACE, OP_M_N };
 enum { OP_P_STUT, OP_P_BRAKE, OP_P_CRUSH, OP_P_FREEZE, OP_P_N };
 enum { OP_L_RATE, OP_L_DEPTH, OP_L_SHAPE, OP_L_DEST, OP_L_N };
@@ -31,9 +38,8 @@ enum { OP_KMODE_SCULPT, OP_KMODE_ENV, OP_KMODE_FX, OP_KMODE_PUNCH, OP_KMODE_MOTI
 #define OP_SEQ_REST 0xFFu
 #define OP_SEQ_NGRV 6u
 
-static const char OP_TOY_NAME[OP_TOY_N][6] AF_RES = {"TAPE", "ORBIT", "WAVE", "COW", "PRISM", "SKIER", "DNA", "NITRO"};
-static const uint8_t OP_TOY_COL[OP_TOY_N] AF_RES = {CR_COL_ORANGE, CR_COL_BLUE, CR_COL_GREEN, CR_COL_YELLOW,
-                                                   CR_COL_MAGENTA, CR_COL_WHITE, CR_COL_PURPLE, CR_COL_RED};
+static const char OP_TOY_NAME[OP_TOY_N][6] AF_RES = {"MACRO", "TAPE"};
+static const uint8_t OP_TOY_COL[OP_TOY_N] AF_RES = {CR_COL_BLUE, CR_COL_ORANGE};
 static const char OP_MAC_NAME[OP_M_N][6] AF_RES = {"TONE", "MORPH", "DIRT", "SPACE"};
 static const char OP_ENV_NAME[4][4] AF_RES = {"ATK", "DEC", "SUS", "REL"};
 static const char OP_PUNCH_NAME[OP_P_N][6] AF_RES = {"HEAD", "BRAKE", "CRUSH", "FREEZ"};
@@ -341,7 +347,7 @@ static void cu_op_init(void)
     cu_op.init_done = 1;
     cu_op.sculpt_on = 0;
     cu_op.kmode = OP_KMODE_SCULPT;
-    cu_op.toy = OP_TOY_TAPE;
+    cu_op.toy = OP_TOY_MACRO;
     cu_op.prev_view = V_CHORD;
     cu_op.m[OP_M_TONE] = 75;
     cu_op.m[OP_M_MORPH] = 35;
@@ -2023,7 +2029,7 @@ static void cu_op_screen(cr_screen_t *s, uint32_t now)
                 c->pct = (uint8_t)((cu_op.scene & 3u) * 85u);
                 cu_cpy(c->value, sb, sizeof c->value);
             } else if (k == 1u) {
-                c->pct = (uint8_t)((cu_op.toy % OP_TOY_N) * 36u);
+                c->pct = (cu_op.toy & 1u) ? 255u : 64u;
                 cu_cpy(c->value, OP_STR(OP_TOY_NAME, cu_op.toy % OP_TOY_N), sizeof c->value);
             } else if (k == 2u) {
                 c->pct = (uint8_t)(((cu_op.vibe % OP_NPRESETS) * 255u) / (OP_NPRESETS - 1u));
